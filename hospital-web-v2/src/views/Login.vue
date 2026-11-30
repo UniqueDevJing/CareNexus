@@ -3,7 +3,7 @@
     <section class="login-story" aria-labelledby="login-story-title">
       <div class="login-story-top">
         <div class="login-brand">
-          <span class="brand-mark" aria-hidden="true"><i></i></span>
+          <span class="brand-mark" aria-hidden="true"><i></i><b></b><em></em></span>
           <span>CareNexus</span>
         </div>
         <span class="login-location">门诊服务中心 · 2026</span>

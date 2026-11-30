@@ -6,6 +6,9 @@ import 'element-plus/dist/index.css'
 import App from './App.vue'
 import router from './router'
 import './styles.css'
+import './design/tokens.css'
+import './design/foundation.css'
+import './design/patient-trace.css'
 
 const app = createApp(App)
 

@@ -1,6 +1,6 @@
 <template>
-  <section class="workspace patient-space" :inert="busy" :aria-busy="busy" aria-label="智能预问诊工作区">
-    <header class="patient-page-head">
+  <section class="workspace patient-space care-trace-page" :inert="busy" :aria-busy="busy" aria-label="智能预问诊工作区">
+    <header class="patient-page-head care-trace-header">
       <div>
         <span class="eyebrow">患者服务 / 就诊准备</span>
         <h2>把这次不舒服，先说给人听</h2>
@@ -9,7 +9,7 @@
       <div class="patient-head-note"><span class="care-seal"><i></i></span><div><strong>隐私就诊</strong><small>信息只在本次就诊链路内使用</small></div></div>
     </header>
 
-    <nav class="care-steps" aria-label="就诊准备进度">
+    <nav class="care-steps care-trace-path" aria-label="就诊准备进度">
       <span :class="['care-step', { 'is-current': sessionId && !suggested }]" ><b>01</b><strong>描述需求</strong><small>{{ sessionId ? '正在沟通' : '待开始' }}</small></span>
       <i aria-hidden="true"></i>
       <span :class="['care-step', { 'is-current': suggested && !registered }]" ><b>02</b><strong>选择安排</strong><small>{{ suggested ? '请选择时间' : '自动匹配' }}</small></span>
@@ -17,8 +17,8 @@
       <span :class="['care-step', { 'is-current': registered }]" ><b>03</b><strong>确认预约</strong><small>{{ registered ? '已完成' : '待确认' }}</small></span>
     </nav>
 
-    <section class="patient-consult-layout">
-      <article class="consultation-panel">
+    <section class="patient-consult-layout care-trace-layout">
+      <article class="consultation-panel trace-console">
         <header class="chat-header">
           <div class="care-contact">
             <span class="care-avatar care-avatar--triage" aria-hidden="true"><i></i></span>
