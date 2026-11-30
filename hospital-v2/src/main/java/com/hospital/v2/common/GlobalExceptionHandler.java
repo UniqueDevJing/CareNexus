@@ -1,6 +1,7 @@
 package com.hospital.v2.common;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -22,6 +23,12 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     public Result<?> handleProviderUnavailable(ProviderUnavailableException e) {
         return Result.fail(503, e.getMessage());
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
+    public Result<?> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
+        return Result.fail(405, "不支持该请求方法");
     }
 
     @ExceptionHandler(Exception.class)

@@ -44,7 +44,8 @@ INSERT INTO doctor (id, name, department_id, title, specialty, good_at) VALUES
     (15, '沈书瑶', 3,  '主治医师',   '消化内镜',       '胃肠镜检查、息肉切除'),
     (16, '韩雪',   4,  '主治医师',   '神经免疫',       '重症肌无力、周围神经病');
 
-UPDATE doctor SET user_id=2 WHERE id=1;
+-- 演示医生账号必须绑定默认分诊会命中的医生，确保患者→医生接诊验收链路可闭环。
+UPDATE doctor SET user_id=2 WHERE id=2;
 
 -- 4. 排班（2026-11-11 ~ 11-17 一周，AM/PM；部分号源已被消耗以体现使用率）
 INSERT INTO doctor_schedule (doctor_id, department_id, work_date, period, total_num, remain_num, status) VALUES

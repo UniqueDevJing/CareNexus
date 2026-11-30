@@ -31,11 +31,12 @@ services:
       MYSQL_USER: ${MYSQL_USER:-carenexus}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
+      CARENEXUS_AES_KEY: "${CARENEXUS_AES_KEY:?Set CARENEXUS_AES_KEY explicitly}"
       # Must be set explicitly: use false for the bundled HTTP demo, true only behind HTTPS.
       AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:?Set AUTH_COOKIE_SECURE explicitly}"
       LLM_MODE: ${LLM_MODE:-real}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
-      LLM_API_KEY: ${LLM_API_KEY}
+      LLM_API_KEY: "${LLM_API_KEY:?Set LLM_API_KEY explicitly}"
       LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-qwen-flash}
       LLM_EMBEDDING_MODEL: ${LLM_EMBEDDING_MODEL:-text-embedding-v3}
       # Demo data is opt-in. Production remains fail-closed on an empty volume.
@@ -43,6 +44,11 @@ services:
       HOSPITAL_SEED_DEMO_SCHEDULES: ${HOSPITAL_SEED_DEMO_SCHEDULES:-false}
     expose:
       - "18092"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:18092/v2/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
 
   frontend:
     build:
@@ -51,7 +57,8 @@ services:
     container_name: carenexus-frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "80:80"
 

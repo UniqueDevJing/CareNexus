@@ -160,13 +160,6 @@ public class PatientController {
         return Result.ok(out);
     }
 
-    /** 预问诊多轮 SSE 真流式。 */
-    @GetMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter chat(@RequestParam long sessionId, @RequestParam(required = false) String msg,
-                           @AuthenticationPrincipal AuthPrincipal principal) {
-        return streamChat(sessionId, msg, principal);
-    }
-
     /** Sensitive patient text travels in the request body, not in URL/query logs. */
     @PostMapping(value = "/chat", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chatPost(@RequestBody ChatRequest request,

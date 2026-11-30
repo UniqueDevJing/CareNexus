@@ -60,6 +60,16 @@ class PatientNurseBoundaryTest {
     }
 
     @Test
+    void patient_chat_does_not_accept_sensitive_text_in_get_query_parameters() throws Exception {
+        String patient = login("patient", "123456");
+        mvc.perform(get("/api/patient/chat")
+                        .header("Authorization", "Bearer " + patient)
+                        .param("sessionId", "1")
+                        .param("msg", "胸痛和过敏史"))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
     void registration_rejects_malformed_age_and_multibyte_bcrypt_overflow() throws Exception {
         String malformedAge = json.createObjectNode()
                 .put("username", "age" + (System.nanoTime() % 100000000))

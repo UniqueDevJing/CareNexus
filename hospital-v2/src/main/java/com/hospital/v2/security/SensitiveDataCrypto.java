@@ -1,6 +1,7 @@
 package com.hospital.v2.security;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -27,27 +28,40 @@ public final class SensitiveDataCrypto {
     private final byte[] key;
     private final SecureRandom random = new SecureRandom();
 
-    public SensitiveDataCrypto(@Value("${hospital.crypto.aes-key}") String encodedKey) {
+    @Autowired
+    public SensitiveDataCrypto(@Value("${hospital.crypto.aes-key}") String encodedKey,
+                               @Value("${spring.profiles.active:}") String activeProfile) {
+        boolean productionProfile = activeProfile != null
+                && activeProfile.toLowerCase(java.util.Locale.ROOT).contains("mysql");
         try {
             byte[] decoded = null;
             try {
                 decoded = Base64.getDecoder().decode(encodedKey);
             } catch (IllegalArgumentException ignored) {
-                // Existing installations may provide a raw JWT secret.
+                // The production profile rejects raw strings below. Local H2 keeps
+                // the legacy bridge so existing isolated fixtures remain readable.
             }
             if (decoded != null && decoded.length == 32) {
                 this.key = decoded;
-            } else if (encodedKey != null && encodedKey.getBytes(StandardCharsets.UTF_8).length >= 32) {
+            } else if (!productionProfile && encodedKey != null
+                    && encodedKey.getBytes(StandardCharsets.UTF_8).length >= 32) {
                 // Backward-compatible bridge for existing servers that only
                 // have AUTH_JWT_SECRET. Provision CARENEXUS_AES_KEY separately
                 // before treating the deployment as fully production-hardened.
                 this.key = MessageDigest.getInstance("SHA-256").digest(encodedKey.getBytes(StandardCharsets.UTF_8));
             } else {
-                throw new IllegalStateException("hospital.crypto.aes-key 必须是 Base64 32 字节密钥，或至少 32 字符的旧 JWT 密钥");
+                throw new IllegalStateException(productionProfile
+                        ? "生产环境 hospital.crypto.aes-key 必须是独立的 Base64 32 字节 AES-256 密钥"
+                        : "hospital.crypto.aes-key 必须是 Base64 32 字节密钥，或至少 32 字符的旧 JWT 密钥");
             }
         } catch (Exception e) {
             throw new IllegalStateException("hospital.crypto.aes-key 初始化失败", e);
         }
+    }
+
+    /** Kept for focused local tests and legacy integrations. */
+    public SensitiveDataCrypto(String encodedKey) {
+        this(encodedKey, "");
     }
 
     public String encrypt(String value) {

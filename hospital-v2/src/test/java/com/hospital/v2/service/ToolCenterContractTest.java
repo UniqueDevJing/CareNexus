@@ -1,10 +1,16 @@
 package com.hospital.v2.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.dao.Db;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.time.LocalDate;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,5 +31,21 @@ class ToolCenterContractTest {
                 "SELECT status,output_json FROM mcp_tool_call_log ORDER BY id DESC LIMIT 1", Map.of());
         assertEquals("FAILED", log.get("status"));
         assertTrue(String.valueOf(log.get("output_json")).contains("有效 JSON"));
+    }
+
+    @Test
+    void schedule_fallback_does_not_return_slots_beyond_seven_days() {
+        String result = tools.execute("schedule_query", "{\"doctor_id\":1,\"work_date\":\"2099-01-01\"}",
+                null, null, "manual");
+        Map<String, Object> payload = JsonUtils.fromJson(result, new TypeReference<>() {});
+        LocalDate limit = LocalDate.now().plusDays(7);
+        for (Object item : (List<?>) payload.get("schedules")) {
+            Map<?, ?> row = (Map<?, ?>) item;
+            Object value = row.get("work_date");
+            LocalDate workDate = value instanceof Number number
+                    ? Instant.ofEpochMilli(number.longValue()).atZone(ZoneId.of("Asia/Shanghai")).toLocalDate()
+                    : LocalDate.parse(String.valueOf(value));
+            assertTrue(!workDate.isAfter(limit));
+        }
     }
 }

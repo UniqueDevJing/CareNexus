@@ -278,6 +278,9 @@ class HospitalV2FlowTest {
                 && String.valueOf(hit.get("source_url")).startsWith("https://")
                 && hit.get("source_notice") != null));
         assertTrue(hits.stream().noneMatch(hit -> uploadId == ((Number) hit.get("doc_id")).longValue()));
+
+        List<Map<String, Object>> capped = knowledge.retrieve("哮喘如何评估和管理", 1L, 10000);
+        assertTrue(capped.size() <= 20, "RAG retrieval must enforce an absolute topK cap");
     }
 
     @Test

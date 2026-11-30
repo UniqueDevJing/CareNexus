@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SensitiveDataCryptoTest {
@@ -33,5 +34,11 @@ class SensitiveDataCryptoTest {
         SensitiveDataCrypto legacyCrypto = new SensitiveDataCrypto("legacy-jwt-secret-that-is-at-least-32-chars");
         String ciphertext = legacyCrypto.encrypt("13800138000");
         assertEquals("13800138000", legacyCrypto.decrypt(ciphertext));
+    }
+
+    @Test
+    void production_profile_rejects_raw_legacy_jwt_key() {
+        assertThrows(IllegalStateException.class,
+                () -> new SensitiveDataCrypto("legacy-jwt-secret-that-is-at-least-32-chars", "mysql"));
     }
 }

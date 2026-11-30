@@ -11,17 +11,18 @@ spring:
       mode: never
 
 hospital:
+  environment: ${CARENEXUS_ENV:production}
   auth:
     jwt-secret: ${AUTH_JWT_SECRET}
     refresh-days: ${AUTH_REFRESH_DAYS:30}
     # Production profile must receive an explicit protocol decision from the environment.
     cookie-secure: ${AUTH_COOKIE_SECURE}
   crypto:
-    # Prefer an independent Base64 AES key. The JWT fallback keeps existing
-    # installations bootable until CARENEXUS_AES_KEY is provisioned separately.
-    aes-key: ${CARENEXUS_AES_KEY:${AUTH_JWT_SECRET}}
+    # Sensitive data encryption must not share the JWT signing key.
+    aes-key: ${CARENEXUS_AES_KEY}
   llm:
     mode: ${LLM_MODE:real}
+    allow-mock: ${CARENEXUS_ALLOW_MOCK_PROVIDER:false}
     base-url: ${LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     # 生产启用 real 模式时必须显式注入阿里云百炼 Key，避免静默降级或空凭据启动。
     api-key: ${LLM_API_KEY}
@@ -31,6 +32,9 @@ hospital:
     # 演示服务器若数据库中排班已全部过期，自动按现有医生补齐未来可预约号源。
     # 接入真实医院排班系统时设置 HOSPITAL_SEED_DEMO_SCHEDULES=false。
     seed-demo: ${HOSPITAL_SEED_DEMO_SCHEDULES:false}
+  security:
+    rate-limit:
+      enabled: ${CARENEXUS_RATE_LIMIT_ENABLED:true}
   # 空数据库默认拒绝启动，避免把公开演示账号和固定排班带入生产。
   # 仅在隔离演示环境显式设置 HOSPITAL_SEED_DEMO_DATA=true。
   seed-demo-data: ${HOSPITAL_SEED_DEMO_DATA:false}

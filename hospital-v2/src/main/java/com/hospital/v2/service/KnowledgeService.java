@@ -15,6 +15,7 @@ import java.util.Set;
 /** 医学知识库 RAG：来源审核 + 按库收窄 + 内存余弦 TopK。 */
 @Service
 public class KnowledgeService {
+    private static final int MAX_RETRIEVE_TOP_K = 20;
     private final Db db;
     private final EmbeddingGateway embed;
     private final HospitalProps props;
@@ -140,7 +141,8 @@ public class KnowledgeService {
         List<Map<String, Object>> cands = db.query(sql, p);
 
         float[] q = embed.embed(query);
-        int k = Math.min(topK <= 0 ? props.getRag().getTopK() : topK, cands.size());
+        int requestedK = topK <= 0 ? props.getRag().getTopK() : topK;
+        int k = Math.min(Math.max(requestedK, 1), Math.min(MAX_RETRIEVE_TOP_K, cands.size()));
         List<Map<String, Object>> scored = new ArrayList<>();
         for (Map<String, Object> c : cands) {
             float[] v = EmbeddingGateway.fromJson((String) c.get("embedding"));

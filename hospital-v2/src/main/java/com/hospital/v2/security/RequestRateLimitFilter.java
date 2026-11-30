@@ -4,6 +4,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -21,14 +23,27 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RequestRateLimitFilter extends OncePerRequestFilter {
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
     private final Clock clock;
+    private final boolean enabled;
 
-    public RequestRateLimitFilter() { this(Clock.systemUTC()); }
+    @Autowired
+    public RequestRateLimitFilter(@Value("${hospital.security.rate-limit.enabled:true}") boolean enabled) {
+        this(Clock.systemUTC(), enabled);
+    }
 
-    RequestRateLimitFilter(Clock clock) { this.clock = clock; }
+    RequestRateLimitFilter(Clock clock) { this(clock, true); }
+
+    RequestRateLimitFilter(Clock clock, boolean enabled) {
+        this.clock = clock;
+        this.enabled = enabled;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        if (!enabled) {
+            chain.doFilter(request, response);
+            return;
+        }
         Policy policy = policy(request.getRequestURI());
         if (policy == null) {
             chain.doFilter(request, response);

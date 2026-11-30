@@ -1,0 +1,63 @@
+services:
+  mysql-validation:
+    image: mysql:8.0
+    container_name: carenexus-mysql-validation
+    environment:
+      MYSQL_DATABASE: care_audit
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      TZ: Asia/Shanghai
+    ports:
+      - "13316:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  backend-validation:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    container_name: carenexus-backend-validation
+    depends_on:
+      mysql-validation:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql-validation
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: care_audit
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ""
+      AUTH_JWT_SECRET: validation-jwt-secret-1234567890-abcdef
+      CARENEXUS_AES_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      AUTH_COOKIE_SECURE: "false"
+      CARENEXUS_ENV: validation
+      CARENEXUS_ALLOW_MOCK_PROVIDER: "true"
+      LLM_MODE: mock
+      LLM_API_KEY: validation-not-a-real-key
+      HOSPITAL_SEED_DEMO_DATA: "true"
+      HOSPITAL_SEED_DEMO_SCHEDULES: "true"
+    ports:
+      - "18093:18092"
+    networks:
+      default:
+        aliases:
+          - backend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:18092/v2/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  frontend-validation:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+    container_name: carenexus-frontend-validation
+    depends_on:
+      backend-validation:
+        condition: service_healthy
+    ports:
+      - "8083:80"

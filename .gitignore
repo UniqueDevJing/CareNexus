@@ -28,4 +28,6 @@ Thumbs.db
 .workbuddy/
 *.tar.gz
 hospital-v2/test-output.txt
+.playwright-cli/
+output/
 hospital-web-v2/test-results/

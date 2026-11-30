@@ -1180,3 +1180,14 @@ body { background: var(--paper); color: var(--ink); }
   }
   .evidence-ledger-shell .el-dialog__body { max-height: min(62vh, 520px); overflow-y: auto; }
 }
+
+/* Sticky chrome must fully cover the route content while the page scrolls.
+   A translucent header lets large route headings bleed through it and makes
+   the page look like it has duplicated or clipped text. */
+.evidence-ledger-shell .topbar {
+  z-index: 40;
+  isolation: isolate;
+  background: var(--surface);
+  box-shadow: 0 8px 18px rgba(53, 45, 32, .06);
+  backdrop-filter: none;
+}
