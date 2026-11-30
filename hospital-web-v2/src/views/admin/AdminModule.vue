@@ -21,22 +21,22 @@
     </section>
     <section v-else-if="mode === 'toolLogs' || mode === 'agentRuns'" class="execution-records">
       <section class="execution-metrics" aria-label="执行记录摘要">
-        <article class="execution-metric"><span>记录总数 <em>TRACE</em></span><strong>{{ rows.length }}</strong><small>当前接口返回的记录</small></article>
+        <article class="execution-metric"><span>记录总数 <em>TRACE</em></span><strong>{{ rows.length }}</strong><small>{{ mode === 'toolLogs' ? '最近 100 条工具调用' : '最近 20 次 Agent 运行' }}</small></article>
         <article class="execution-metric execution-metric--ok"><span>完成记录 <em>SUCCESS</em></span><strong>{{ successCount }}</strong><small>状态为成功或完成</small></article>
         <article :class="['execution-metric', { 'execution-metric--risk': attentionCount > 0 }]" aria-live="polite"><span>需关注 <em>REVIEW</em></span><strong>{{ attentionCount }}</strong><small>{{ attentionCount ? '建议打开详情核对原因' : '当前没有异常状态' }}</small></article>
         <article class="execution-metric"><span>平均耗时 <em>LATENCY</em></span><strong>{{ averageDuration }}<i>ms</i></strong><small>仅基于有耗时字段的记录</small></article>
       </section>
       <section class="execution-layout">
         <article class="surface execution-feed">
-          <header class="panel-head"><div><span class="eyebrow">{{ mode === 'toolLogs' ? '工具调用 · Tool log' : '运行回放 · Agent trace' }}</span><h3>{{ mode === 'toolLogs' ? '工具调用日志' : 'Agent 执行时间线' }}</h3><p class="panel-note">每条记录保留状态、来源、耗时和原始详情，便于从异常回到一次具体运行。</p></div><span class="execution-count">{{ filteredRows.length }} / {{ rows.length }}</span></header>
-          <div class="execution-filters" role="group" aria-label="记录筛选"><button v-for="filter in executionFilters" :key="filter.value" :class="{ active: executionFilter === filter.value }" type="button" @click="executionFilter = filter.value">{{ filter.label }} <span>{{ filterCount(filter.value) }}</span></button></div>
-          <div v-if="loading" class="module-state" role="status">正在同步运行记录…</div><div v-else-if="loadError" class="module-state module-state--error" role="alert"><strong>运行记录暂时无法加载</strong><span>{{ loadError }}</span><button class="text-button" type="button" @click="load">重新加载</button></div><div v-else-if="!rows.length" class="execution-empty"><span>∅</span><strong>当前没有可展示记录</strong><p>当 Agent 或工具产生一次运行后，这里会保留可回放的状态和上下文。</p></div><div v-else-if="!filteredRows.length" class="execution-empty"><span>⌁</span><strong>没有符合条件的记录</strong><p>切换筛选条件即可返回全部执行记录。</p></div><div v-else class="execution-list"><button v-for="r in filteredRows" :key="r.id || r.run_id" class="execution-row" type="button" @click="openDetail(r)"><span :class="['execution-state', isSuccessful(r) ? 'ok' : 'risk']" aria-hidden="true"></span><span class="execution-primary"><strong>{{ recordName(r) }}</strong><small>{{ r.source || r.final_department_name || '系统运行' }}</small></span><span class="execution-status" :class="{ 'execution-status--risk': !isSuccessful(r) }">{{ statusLabel(r) }}</span><span class="execution-meta"><b>{{ duration(r) }} ms</b><small>{{ r.create_time || '实时记录' }}</small></span><span class="execution-action">查看详情 <i>↗</i></span></button></div>
+          <header class="panel-head"><div><span class="eyebrow">{{ mode === 'toolLogs' ? '工具调用 · Tool log' : '运行回放 · Agent trace' }}</span><h3>{{ mode === 'toolLogs' ? '工具调用日志' : 'Agent 执行时间线' }}</h3><p class="panel-note">先用状态、来源或关键词缩小范围，再打开一条记录查看步骤、工具和原始载荷。</p></div><span class="execution-count">{{ filteredRows.length }} / {{ rows.length }}</span></header>
+          <div class="execution-toolbar"><label class="execution-search"><span>查找记录</span><input v-model="executionQuery" type="search" :placeholder="mode === 'toolLogs' ? '工具码、来源或 Run ID' : 'Run ID、科室或医生'" /></label><div class="execution-filters" role="group" aria-label="记录状态筛选"><button v-for="filter in executionFilters" :key="filter.value" :class="{ active: executionFilter === filter.value }" type="button" @click="executionFilter = filter.value">{{ filter.label }} <span>{{ filterCount(filter.value) }}</span></button></div><div v-if="mode === 'toolLogs'" class="execution-filters execution-filters--source" role="group" aria-label="调用来源筛选"><button v-for="filter in sourceFilters" :key="filter.value" :class="{ active: executionSource === filter.value }" type="button" @click="executionSource = filter.value">{{ filter.label }}</button></div></div>
+          <div v-if="loading" class="module-state" role="status">正在同步运行记录…</div><div v-else-if="loadError" class="module-state module-state--error" role="alert"><strong>运行记录暂时无法加载</strong><span>{{ loadError }}</span><button class="text-button" type="button" @click="load">重新加载</button></div><div v-else-if="!rows.length" class="execution-empty"><span>∅</span><strong>当前没有可展示记录</strong><p>{{ mode === 'toolLogs' ? '当工具被 Agent 或人工测试调用后，这里会保留完整的成功、失败和来源信息。' : '当 Agent 完成一次分诊运行后，这里会保留可回放的步骤和上下文。' }}</p></div><div v-else-if="!filteredRows.length" class="execution-empty"><span>⌁</span><strong>没有符合条件的记录</strong><p>切换筛选条件或清空搜索词即可返回全部执行记录。</p><button class="text-button" type="button" @click="clearExecutionFilters">清除筛选</button></div><div v-else class="execution-list"><button v-for="r in filteredRows" :key="r.id || r.run_id" class="execution-row" :class="{ 'execution-row--running': isRunning(r) }" type="button" @click="openDetail(r)"><span :class="['execution-state', isSuccessful(r) ? 'ok' : isRunning(r) ? 'running' : 'risk']" aria-hidden="true"></span><span class="execution-primary"><strong>{{ recordName(r) }}</strong><small>{{ secondaryLabel(r) }}</small></span><span class="execution-status" :class="{ 'execution-status--risk': isAttention(r), 'execution-status--running': isRunning(r) }">{{ statusLabel(r) }}</span><span class="execution-meta"><b>{{ duration(r) }} ms</b><small>{{ r.create_time || '实时记录' }}</small></span><span class="execution-action">查看详情 <i>↗</i></span></button></div>
         </article>
-        <aside class="surface execution-guide"><span class="eyebrow">Traceability / 可追踪性</span><h3>从一次运行回到可核验事实</h3><p>记录状态本身不是临床结论。异常运行应结合原始输入、模型版本、工具调用和人工复核记录判断。</p><div class="execution-guide-list"><div><b>01</b><span><strong>先看状态</strong><small>区分成功、失败和未完成。</small></span></div><div><b>02</b><span><strong>再看耗时</strong><small>定位慢调用或外部依赖。</small></span></div><div><b>03</b><span><strong>最后看详情</strong><small>保留原始字段供审计。</small></span></div></div></aside>
+        <aside class="surface execution-guide"><span class="eyebrow">Traceability / 可追踪性</span><h3>从一次运行回到可核验事实</h3><p>记录状态本身不是临床结论。异常运行应结合原始输入、模型版本、工具调用和人工复核记录判断。</p><div class="execution-guide-list"><div><b>01</b><span><strong>先看状态</strong><small>区分成功、失败和未完成。</small></span></div><div><b>02</b><span><strong>再看耗时</strong><small>定位慢调用或外部依赖。</small></span></div><div><b>03</b><span><strong>最后看详情</strong><small>从 Run 关联到步骤和工具日志。</small></span></div></div></aside>
       </section>
     </section>
     <section v-else class="surface"><div class="module-note-grid"><div><span class="eyebrow">运营能力 · Care operations</span><h3>模块已接入</h3><p>管理、知识库、Agent 与观测能力已按产品业务域拆分，可独立访问和审计。</p></div><router-link class="primary-button" to="/admin/dashboard">打开运营看板</router-link></div></section>
-    <el-dialog v-model="detailVisible" title="调用详情" width="620px"><pre class="readout">{{ JSON.stringify(detail, null, 2) }}</pre></el-dialog>
+    <el-dialog v-model="detailVisible" :title="detailTitle" width="780px" class="execution-detail-dialog"><div v-if="detail" class="execution-detail"><header class="execution-detail-head"><div><span class="eyebrow">{{ mode === 'toolLogs' ? 'Tool call / 调用回放' : 'Agent run / 运行回放' }}</span><h3>{{ recordName(detail) }}</h3><p>{{ secondaryLabel(detail) }}</p></div><span :class="['execution-status', { 'execution-status--risk': isAttention(detail), 'execution-status--running': isRunning(detail) }]">{{ statusLabel(detail) }}</span></header><div class="execution-detail-facts"><span><small>Run ID</small><b>{{ detail.run_id || '—' }}</b></span><span><small>来源</small><b>{{ sourceLabel(detail) }}</b></span><span><small>耗时</small><b>{{ duration(detail) }} ms</b></span><span><small>记录时间</small><b>{{ detail.create_time || '—' }}</b></span></div><div v-if="detailLoading" class="module-state" role="status">正在读取关联步骤…</div><div v-else-if="detailError" class="module-state module-state--error" role="alert">{{ detailError }}</div><div v-else class="execution-detail-grid"><section class="execution-timeline"><header><div><span class="eyebrow">Run steps · 步骤回放</span><h4>{{ timeline.length ? `${timeline.length} 个步骤` : '没有步骤记录' }}</h4></div><small>按 step_index 排序</small></header><div v-if="timeline.length" class="execution-step-list"><article v-for="step in timeline" :key="step.id || step.step_index" class="execution-step"><span class="execution-step-index">{{ String(step.step_index ?? 0).padStart(2, '0') }}</span><div><strong>{{ step.tool_code || 'Agent 推理步骤' }}</strong><p>{{ step.thought || '该步骤未记录可展示的说明。' }}</p><small v-if="step.input_json">输入 {{ formatPayload(step.input_json) }}</small></div><b>{{ duration(step) }} ms</b></article></div><div v-else class="execution-detail-empty">当前 Run 没有可回放的 Agent step。</div></section><aside class="execution-payload"><header><span class="eyebrow">Payload · 原始载荷</span><small>仅限管理端核验</small></header><div><strong>输入</strong><pre>{{ formatPayload(detail.input_json || firstStep?.input_json) }}</pre></div><div><strong>输出</strong><pre>{{ formatPayload(detail.output_json || firstStep?.output_json) }}</pre></div></aside></div><section v-if="relatedToolLogs.length" class="execution-related"><header><div><span class="eyebrow">Related tool calls · 关联工具</span><h4>{{ relatedToolLogs.length }} 条工具调用</h4></div><small>成功与失败均保留</small></header><div class="execution-related-list"><button v-for="log in relatedToolLogs" :key="log.id" type="button" @click="selectRelatedLog(log)"><span :class="['execution-state', isSuccessful(log) ? 'ok' : 'risk']"></span><strong>{{ log.tool_code }}</strong><small>{{ sourceLabel(log) }} · {{ duration(log) }} ms</small><em>{{ statusLabel(log) }}</em></button></div></section></div></el-dialog>
   </section>
 </template>
 
@@ -52,14 +52,15 @@ const title = computed(() => titles[mode.value] || 'AI能力模块')
 const kicker = computed(() => mode.value.startsWith('knowledge') ? '医学知识库 / RAG' : mode.value.startsWith('tool') || mode.value.startsWith('agent') ? 'Agent工具中心 / OBSERVABILITY' : 'AI能力配置')
 const description = computed(() => ({ prompts: '把变量、版本和用途放在一个可审计的配置页面。', knowledgeDocs: '上传后的原始文档与解析状态。', knowledgeChunks: '文档切片、向量化状态与召回准备度。', knowledgeSearch: '用真实检索结果验证进入 Agent 上下文的知识片段。', toolLogs: '成功失败都留痕，停用工具后可追溯调用变化。', agentRuns: '按运行实例回放分诊 Agent 的步骤、工具与耗时。' }[mode.value] || 'AI 管理模块'))
 const prompts = ref([{ name: '预问诊与分诊 Agent', description: '症状理解、风险识别与科室推荐。', template: '请基于患者症状{{symptoms}}，输出结构化分诊建议。', originalTemplate: '请基于患者症状{{symptoms}}，输出结构化分诊建议。', variables: ['{{symptoms}}'], modelRow: null, dirty: false, saving: false, error: '' }])
-const docs = ref([]); const rows = ref([]); const hits = ref([]); const query = ref(''); const searched = ref(false); const detailVisible = ref(false); const detail = ref(null)
+const docs = ref([]); const rows = ref([]); const hits = ref([]); const query = ref(''); const searched = ref(false); const detailVisible = ref(false); const detail = ref(null); const timeline = ref([]); const relatedToolLogs = ref([]); const detailLoading = ref(false); const detailError = ref('')
 const knowledgeBases = ref([]); const knowledgeBaseId = ref(null)
 const loading = ref(false); const loadError = ref(''); const searching = ref(false); const searchError = ref('')
-const executionFilter = ref('all')
-const executionFilters = [{ value: 'all', label: '全部' }, { value: 'success', label: '已完成' }, { value: 'attention', label: '需关注' }]
-const filteredRows = computed(() => executionFilter.value === 'all' ? rows.value : rows.value.filter(row => executionFilter.value === (isSuccessful(row) ? 'success' : 'attention')))
+const executionFilter = ref('all'); const executionSource = ref('all'); const executionQuery = ref('')
+const executionFilters = [{ value: 'all', label: '全部' }, { value: 'success', label: '已完成' }, { value: 'running', label: '运行中' }, { value: 'attention', label: '需关注' }]
+const sourceFilters = [{ value: 'all', label: '全部来源' }, { value: 'agent', label: 'Agent' }, { value: 'manual', label: '人工测试' }]
+const filteredRows = computed(() => rows.value.filter(row => { const q = executionQuery.value.trim().toLowerCase(); const statusMatch = executionFilter.value === 'all' || (executionFilter.value === 'success' && isSuccessful(row)) || (executionFilter.value === 'running' && isRunning(row)) || (executionFilter.value === 'attention' && isAttention(row)); const sourceMatch = mode.value !== 'toolLogs' || executionSource.value === 'all' || String(row.source || '').toLowerCase() === executionSource.value; const text = `${recordName(row)} ${secondaryLabel(row)} ${row.run_id || ''} ${row.tool_code || ''} ${row.source || ''}`.toLowerCase(); return statusMatch && sourceMatch && (!q || text.includes(q)) }))
 const successCount = computed(() => rows.value.filter(isSuccessful).length)
-const attentionCount = computed(() => rows.value.length - successCount.value)
+const attentionCount = computed(() => rows.value.filter(isAttention).length)
 const averageDuration = computed(() => { const values = rows.value.map(row => Number(row.cost_ms ?? row.duration_ms)).filter(Number.isFinite); return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0 })
 const dirtyPromptCount = computed(() => prompts.value.filter(prompt => prompt.dirty).length)
 const variableCount = computed(() => prompts.value.reduce((count, prompt) => count + prompt.variables.length, 0))
@@ -71,10 +72,18 @@ function extractVariables(template) { return [...new Set(String(template || '').
 function markPromptDirty(prompt) { prompt.variables = extractVariables(prompt.template); prompt.error = ''; prompt.dirty = prompt.template !== prompt.originalTemplate }
 function resetPrompt(prompt) { prompt.template = prompt.originalTemplate; prompt.variables = extractVariables(prompt.template); prompt.error = ''; prompt.dirty = false }
 function isSuccessful(row) { return ['SUCCESS', 'DONE', 'COMPLETED', '成功', '完成'].includes(String(row?.status || '').toUpperCase()) }
-function statusLabel(row) { return isSuccessful(row) ? '已完成' : (row?.status || '需关注') }
-function recordName(row) { return mode.value === 'toolLogs' ? (row.tool_code || row.tool_name || '未命名工具') : `Run #${row.run_id || row.id || '—'}` }
+function isRunning(row) { return ['RUNNING', 'PENDING', '进行中'].includes(String(row?.status || '').toUpperCase()) }
+function isAttention(row) { return !isSuccessful(row) && !isRunning(row) }
+function statusLabel(row) { const status = String(row?.status || '').toUpperCase(); return ({ SUCCESS: '调用成功', DONE: '已完成', COMPLETED: '已完成', FAILED: '失败', RUNNING: '运行中', PENDING: '等待中', NEED_MORE_INFO: '待补充' }[status] || row?.status || '需关注') }
+function sourceLabel(row) { return row?.source === 'manual' ? '人工测试' : row?.source === 'agent' ? 'Agent' : row?.source || '系统运行' }
+function recordName(row) { return row?.tool_code ? (row.tool_code || row.tool_name || '未命名工具') : `Run #${row?.run_id || row?.id || '—'}` }
+function secondaryLabel(row) { return mode.value === 'toolLogs' ? `${sourceLabel(row)}${row.run_id ? ` · Run #${row.run_id}` : ' · 未关联 Agent run'}` : `${row.department || row.final_department_name || '未分配科室'} · ${row.doctor || row.final_doctor_name || '未分配医生'}` }
 function duration(row) { const value = Number(row?.cost_ms ?? row?.duration_ms); return Number.isFinite(value) ? value : 0 }
-function filterCount(value) { return value === 'all' ? rows.value.length : value === 'success' ? successCount.value : attentionCount.value }
+function filterCount(value) { return value === 'all' ? rows.value.length : value === 'success' ? successCount.value : value === 'running' ? rows.value.filter(isRunning).length : attentionCount.value }
+function clearExecutionFilters() { executionFilter.value = 'all'; executionSource.value = 'all'; executionQuery.value = '' }
+function formatPayload(value) { if (value == null || value === '') return '暂无记录'; try { return JSON.stringify(typeof value === 'string' ? JSON.parse(value) : value, null, 2) } catch (_) { return String(value) } }
+const firstStep = computed(() => timeline.value[0] || null)
+const detailTitle = computed(() => detail.value ? `${detail.value.tool_code ? '工具调用' : 'Agent 运行'} · ${recordName(detail.value)}` : '执行详情')
 function reviewStatusLabel(status) { return { SOURCE_VERIFIED: '来源已核验', CLINICIAN_APPROVED: '医生已审核', PENDING_REVIEW: '待审核', RETIRED: '已撤回' }[status] || '状态待确认' }
 async function load() {
   loading.value = true
@@ -83,11 +92,14 @@ async function load() {
   rows.value = []
   detailVisible.value = false
   detail.value = null
+  timeline.value = []
+  relatedToolLogs.value = []
+  detailError.value = ''
   try {
     if (mode.value === 'prompts') { const models = listOrEmpty(await api.get('/admin/ai-models')); prompts.value = models.filter(m => m.purpose === 'CHAT').map(m => { const template = m.prompt_template || '请基于患者症状{{symptoms}}输出结构化、可核验的医疗建议。'; return { name: `${m.name || m.model} · Prompt`, description: '症状理解、风险识别与科室推荐。', template, originalTemplate: template, variables: extractVariables(template), modelRow: m, dirty: false, saving: false, error: '' } }) }
     else if (mode.value === 'knowledgeDocs' || mode.value === 'knowledgeChunks' || mode.value === 'knowledgeSearch') { knowledgeBases.value = listOrEmpty(await api.get('/admin/knowledge/bases')); knowledgeBaseId.value = knowledgeBases.value[0]?.id || null; docs.value = knowledgeBaseId.value ? listOrEmpty(await api.get('/admin/knowledge/docs', { baseId: knowledgeBaseId.value })) : [] }
     else if (mode.value === 'agentRuns') rows.value = listOrEmpty(await api.get('/admin/dashboard/runs'))
-    else if (mode.value === 'toolLogs') { const runs = listOrEmpty(await api.get('/admin/dashboard/runs')); rows.value = runs.length ? listOrEmpty(await api.get('/admin/dashboard/tool-logs', { runId: runs[0].run_id })) : [] }
+    else if (mode.value === 'toolLogs') rows.value = listOrEmpty(await api.get('/admin/dashboard/tool-logs'))
   } catch (e) { loadError.value = e.response?.data?.msg || e.message || '加载失败'; ElMessage.error(loadError.value) }
   finally { loading.value = false }
 }
@@ -102,7 +114,8 @@ async function savePrompt(p) {
   catch (e) { p.error = e.response?.data?.msg || e.message || 'Prompt 保存失败'; ElMessage.error(p.error) }
   finally { p.saving = false }
 }
-function openDetail(r) { detail.value = r; detailVisible.value = true }
+async function openDetail(row) { detail.value = row; detailVisible.value = true; detailLoading.value = true; detailError.value = ''; timeline.value = []; relatedToolLogs.value = row.source === 'manual' && !row.run_id ? [row] : []; const runId = row.run_id || (mode.value === 'agentRuns' ? row.id : null); if (!runId) { detailLoading.value = false; return } try { const [steps, logs] = await Promise.all([api.get('/admin/dashboard/timeline', { runId }), api.get('/admin/dashboard/tool-logs', { runId })]); timeline.value = listOrEmpty(steps); relatedToolLogs.value = listOrEmpty(logs) } catch (e) { detailError.value = e.response?.data?.msg || e.message || '关联执行详情加载失败' } finally { detailLoading.value = false } }
+function selectRelatedLog(log) { detail.value = log; if (log.run_id) return; timeline.value = []; relatedToolLogs.value = [log] }
 onMounted(load)
 watch(() => props.mode, load)
 </script>

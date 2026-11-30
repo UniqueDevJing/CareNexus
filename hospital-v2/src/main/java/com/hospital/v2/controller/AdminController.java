@@ -115,7 +115,9 @@ public class AdminController {
     public Result<?> timeline(@RequestParam long runId) { return Result.ok(dashboard.timeline(runId)); }
 
     @GetMapping("/dashboard/tool-logs")
-    public Result<?> toolLogs(@RequestParam long runId) { return Result.ok(dashboard.toolLogs(runId)); }
+    public Result<?> toolLogs(@RequestParam(required = false) Long runId) {
+        return Result.ok(dashboard.toolLogs(runId));
+    }
 
     @GetMapping("/dashboard/manual-review")
     public Result<?> manualReview() { return Result.ok(dashboard.manualReview()); }

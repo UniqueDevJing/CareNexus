@@ -60,15 +60,21 @@ public class DashboardService {
     }
 
     public List<Map<String, Object>> timeline(long runId) {
-        return db.query("SELECT step_index, thought, tool_code, input_json, output_json, cost_ms "
+        return db.query("SELECT id, step_index, thought, tool_code, input_json, output_json, cost_ms, create_time "
                 + "FROM agent_step WHERE run_id=:r ORDER BY step_index", Map.of("r", runId));
     }
 
-    public List<Map<String, Object>> toolLogs(long runId) {
+    public List<Map<String, Object>> toolLogs(Long runId) {
         Map<String, Object> p = new LinkedHashMap<>();
-        p.put("r", runId);
-        return db.query("SELECT id, tool_code, source, status, cost_ms, create_time FROM mcp_tool_call_log "
-                + "WHERE run_id=:r ORDER BY id", p);
+        String where = "";
+        if (runId != null) {
+            p.put("r", runId);
+            where = "WHERE l.run_id=:r";
+        }
+        return db.query("SELECT l.id, l.run_id, l.step_id, l.tool_code, l.source, l.status, l.cost_ms, "
+                + "l.input_json, l.output_json, l.create_time, r.status run_status, r.create_time run_create_time "
+                + "FROM mcp_tool_call_log l LEFT JOIN agent_run r ON r.id=l.run_id "
+                + where + " ORDER BY l.id DESC" + (runId == null ? " LIMIT 100" : ""), p);
     }
 
     public List<Map<String, Object>> manualReview() {
