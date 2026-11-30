@@ -1,5 +1,5 @@
 <template>
-  <section class="workspace command-center" aria-label="运营看板工作区">
+  <section class="workspace command-center precision-calm-admin" aria-label="运营看板工作区">
     <section class="work-header ops-header">
       <div><span class="eyebrow">运营中心 / 实时状态</span><h2>今天的就诊链路，哪里需要你介入？</h2><p>优先处理低证据、危急征象和号源异常；其余流程保持自动运行并留下可审计记录。</p></div>
       <div class="work-header-actions"><span class="ops-health"><i></i><strong>系统运行中</strong><small>{{ ov.doctorOnline || 0 }} 位医生在线</small></span><button class="secondary-button" @click="load">刷新数据</button></div>
@@ -103,13 +103,27 @@ const toolLogs = ref([])
 const reviewNotes = reactive({})
 const loading = ref(false)
 const loadError = ref('')
+const listOrEmpty = value => Array.isArray(value) ? value : []
 
 function short(s) { if (!s) return '—'; return s.length > 60 ? s.slice(0, 60) + '…' : s }
 function capacity(d) { return d.slots ? Math.min(Math.round((d.used / d.slots) * 100), 100) : 0 }
 function statusLabel(status) { return status === 'NEED_MORE_INFO' ? '等待患者补充' : status === 'PENDING' ? '待临床复核' : status || '待处理' }
 async function load() {
   loading.value = true; loadError.value = ''; byDept.value = []; runs.value = []; enh.value = {}; manualReviews.value = []; selected.value = null; timeline.value = []; toolLogs.value = []
-  try { ov.value = await api.get('/admin/dashboard/overview') || {}; byDept.value = await api.get('/admin/dashboard/by-department') || []; runs.value = await api.get('/admin/dashboard/runs') || []; enh.value = await api.get('/admin/dashboard/enhanced') || {}; manualReviews.value = await api.get('/admin/dashboard/manual-review') || [] }
+  try {
+    const [overview, departments, runRows, enhanced, reviewRows] = await Promise.all([
+      api.get('/admin/dashboard/overview'),
+      api.get('/admin/dashboard/by-department'),
+      api.get('/admin/dashboard/runs'),
+      api.get('/admin/dashboard/enhanced'),
+      api.get('/admin/dashboard/manual-review')
+    ])
+    ov.value = overview && typeof overview === 'object' && !Array.isArray(overview) ? overview : {}
+    byDept.value = listOrEmpty(departments)
+    runs.value = listOrEmpty(runRows)
+    enh.value = enhanced && typeof enhanced === 'object' && !Array.isArray(enhanced) ? enhanced : {}
+    manualReviews.value = listOrEmpty(reviewRows)
+  }
   catch (e) { loadError.value = e.response?.data?.msg || e.message || '运营数据加载失败' }
   finally { loading.value = false }
 }
@@ -121,7 +135,14 @@ async function resolveReview(item, action) {
 }
 async function selectRun(runId) {
   selected.value = runId
-  try { timeline.value = await api.get('/admin/dashboard/timeline', { runId }) || []; toolLogs.value = await api.get('/admin/dashboard/tool-logs', { runId }) || [] }
+  try {
+    const [timelineRows, logRows] = await Promise.all([
+      api.get('/admin/dashboard/timeline', { runId }),
+      api.get('/admin/dashboard/tool-logs', { runId })
+    ])
+    timeline.value = listOrEmpty(timelineRows)
+    toolLogs.value = listOrEmpty(logRows)
+  }
   catch (e) { timeline.value = []; toolLogs.value = []; loadError.value = e.response?.data?.msg || e.message || '执行详情加载失败' }
 }
 onMounted(load)

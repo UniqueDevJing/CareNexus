@@ -1,0 +1,336 @@
+/* Operations workspace: make metrics explain the next action, not decorate the screen. */
+.precision-calm-admin {
+  --admin-surface: var(--pc-surface);
+  --admin-muted-surface: var(--pc-surface-muted);
+  --admin-line: var(--pc-line);
+  --admin-ink: var(--pc-ink);
+  --admin-muted: var(--pc-muted);
+  --admin-signal: var(--pc-signal);
+  --admin-signal-strong: var(--pc-signal-strong);
+  --admin-mint: var(--pc-mint);
+  --admin-mint-strong: var(--pc-mint-strong);
+  --admin-risk: var(--pc-risk);
+  gap: 24px;
+  color: var(--admin-ink);
+}
+
+.precision-calm-admin .ops-header h2,
+.precision-calm-admin .panel-head h3,
+.precision-calm-admin .metric-tile strong {
+  font-family: var(--body);
+  letter-spacing: -.035em;
+}
+
+.precision-calm-admin .ops-header h2 {
+  max-width: 800px;
+  color: var(--admin-ink);
+  font-size: clamp(30px, 3.1vw, 42px);
+  font-weight: 650;
+  line-height: 1.12;
+}
+
+.precision-calm-admin .ops-header p {
+  max-width: 720px;
+  color: var(--admin-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.precision-calm-admin .ops-health {
+  color: var(--admin-ink);
+}
+
+.precision-calm-admin .ops-health small {
+  color: var(--admin-muted);
+}
+
+.precision-calm-admin .ops-health i {
+  background: var(--admin-mint-strong);
+  box-shadow: 0 0 0 6px var(--admin-mint);
+}
+
+.precision-calm-admin .metric-tile,
+.precision-calm-admin .review-panel,
+.precision-calm-admin .pipeline-panel,
+.precision-calm-admin .department-panel,
+.precision-calm-admin .capacity-panel,
+.precision-calm-admin .trace-panel {
+  border: 1px solid var(--admin-line);
+  border-radius: 16px;
+  background: var(--admin-surface);
+  box-shadow: 0 12px 28px rgba(22, 35, 43, .05);
+}
+
+.precision-calm-admin .metric-tile {
+  position: relative;
+  min-height: 132px;
+  padding: 20px;
+  overflow: hidden;
+}
+
+.precision-calm-admin .metric-tile::before {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 20px;
+  height: 3px;
+  content: "";
+  background: var(--admin-mint-strong);
+}
+
+.precision-calm-admin .metric-tile:nth-child(2)::before {
+  background: var(--admin-signal);
+}
+
+.precision-calm-admin .metric-tile:nth-child(3)::before {
+  background: var(--pc-focus);
+}
+
+.precision-calm-admin .metric-tile:nth-child(4)::before,
+.precision-calm-admin .metric-tile--alert::before {
+  background: var(--admin-risk);
+}
+
+.precision-calm-admin .metric-tile > span,
+.precision-calm-admin .metric-tile > small {
+  color: var(--admin-muted);
+  font-size: 11px;
+}
+
+.precision-calm-admin .metric-tile strong {
+  margin: 20px 0 11px;
+  color: var(--admin-ink);
+  font-size: 35px;
+  font-weight: 650;
+}
+
+.precision-calm-admin .metric-tile strong em {
+  color: var(--admin-muted);
+  font-family: var(--body);
+}
+
+.precision-calm-admin .metric-tile--alert {
+  border-color: #e7c1c6;
+  background: #fff8f8;
+}
+
+.precision-calm-admin .metric-tile--alert strong {
+  color: var(--admin-risk);
+}
+
+.precision-calm-admin .review-panel {
+  border-left: 3px solid var(--admin-risk);
+  padding: 20px 22px 14px;
+}
+
+.precision-calm-admin .panel-head h3 {
+  color: var(--admin-ink);
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.precision-calm-admin .panel-note {
+  color: var(--admin-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.precision-calm-admin .review-row {
+  grid-template-columns: 8px minmax(190px, 1fr) minmax(220px, .9fr) auto;
+  gap: 14px;
+  padding: 15px 3px;
+  border-bottom-color: var(--admin-line);
+}
+
+.precision-calm-admin .review-row strong {
+  color: var(--admin-ink);
+  font-size: 13px;
+}
+
+.precision-calm-admin .review-row small {
+  color: var(--admin-muted);
+  line-height: 1.55;
+}
+
+.precision-calm-admin .review-note {
+  min-height: 44px;
+  color: var(--admin-ink);
+  border-color: #c7d5d0;
+  border-radius: 8px;
+  background: var(--admin-surface);
+}
+
+.precision-calm-admin .review-note:focus {
+  border-color: var(--admin-signal);
+  box-shadow: 0 0 0 3px rgba(237, 104, 70, .13);
+  outline: 0;
+}
+
+.precision-calm-admin .review-actions {
+  align-items: center;
+}
+
+.precision-calm-admin .dashboard-grid {
+  gap: 24px;
+}
+
+.precision-calm-admin .pipeline-panel,
+.precision-calm-admin .department-panel,
+.precision-calm-admin .capacity-panel,
+.precision-calm-admin .trace-panel {
+  padding: 22px;
+}
+
+.precision-calm-admin .live-badge {
+  color: var(--admin-mint-strong);
+}
+
+.precision-calm-admin .live-badge i {
+  background: var(--admin-mint-strong);
+}
+
+.precision-calm-admin .pipeline-map {
+  gap: 14px;
+  padding: 20px;
+  border-color: var(--admin-line);
+  border-radius: 12px;
+  background: var(--admin-muted-surface);
+  background-image: none;
+}
+
+.precision-calm-admin .pipeline-map > i {
+  background: var(--admin-line);
+}
+
+.precision-calm-admin .pipeline-node > span {
+  color: var(--admin-mint-strong);
+  background: var(--admin-mint);
+}
+
+.precision-calm-admin .pipeline-node--active > span {
+  color: #ffffff;
+  background: var(--admin-signal-strong);
+}
+
+.precision-calm-admin .pipeline-node b {
+  color: var(--admin-ink);
+}
+
+.precision-calm-admin .pipeline-node small,
+.precision-calm-admin .run-row > span:not(.run-state) {
+  color: var(--admin-muted);
+}
+
+.precision-calm-admin .run-row {
+  min-height: 52px;
+  padding: 10px 8px;
+  border-bottom-color: var(--admin-line);
+}
+
+.precision-calm-admin .run-row:hover,
+.precision-calm-admin .run-row.active {
+  background: var(--admin-muted-surface);
+}
+
+.precision-calm-admin .run-row b,
+.precision-calm-admin .run-row code {
+  color: var(--admin-ink);
+}
+
+.precision-calm-admin .rank-row {
+  min-height: 70px;
+  border-bottom-color: var(--admin-line);
+}
+
+.precision-calm-admin .rank-row b,
+.precision-calm-admin .doctor-meta b,
+.precision-calm-admin .capacity-readout strong {
+  color: var(--admin-ink);
+}
+
+.precision-calm-admin .rank-row small,
+.precision-calm-admin .doctor-meta small,
+.precision-calm-admin .capacity-readout small {
+  color: var(--admin-muted);
+}
+
+.precision-calm-admin .rank-row strong {
+  color: var(--admin-signal-strong);
+}
+
+.precision-calm-admin .progress-track {
+  background: #dfeae5;
+}
+
+.precision-calm-admin .progress-track i {
+  background: var(--admin-signal);
+}
+
+.precision-calm-admin .doctor-capacity {
+  min-height: 92px;
+  border-color: var(--admin-line);
+  border-radius: 11px;
+  background: var(--admin-muted-surface);
+}
+
+.precision-calm-admin .trace-panel {
+  border-left: 3px solid var(--pc-focus);
+}
+
+.precision-calm-admin .timeline-step,
+.precision-calm-admin .tool-log-list article {
+  border: 1px solid var(--admin-line);
+  background: var(--admin-muted-surface);
+}
+
+@media (max-width: 1199px) {
+  .precision-calm-admin .review-row {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+
+  .precision-calm-admin .review-note,
+  .precision-calm-admin .review-actions {
+    grid-column: 2 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .precision-calm-admin .metric-grid--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .precision-calm-admin .metric-tile {
+    min-height: 116px;
+    padding: 16px;
+  }
+
+  .precision-calm-admin .metric-tile strong {
+    margin: 16px 0 9px;
+    font-size: 28px;
+  }
+
+  .precision-calm-admin .review-panel,
+  .precision-calm-admin .pipeline-panel,
+  .precision-calm-admin .department-panel,
+  .precision-calm-admin .capacity-panel,
+  .precision-calm-admin .trace-panel {
+    padding-inline: 17px;
+  }
+
+  .precision-calm-admin .review-row {
+    grid-template-columns: 8px minmax(0, 1fr);
+  }
+
+  .precision-calm-admin .review-note,
+  .precision-calm-admin .review-actions {
+    grid-column: 2;
+  }
+
+  .precision-calm-admin .pipeline-map {
+    grid-template-columns: 1fr;
+  }
+
+  .precision-calm-admin .pipeline-map > i {
+    display: none;
+  }
+}

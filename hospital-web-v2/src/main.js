@@ -14,6 +14,7 @@ import './design/layout-structure.css'
 import './design/precision-calm.css'
 import './design/doctor-workspace.css'
 import './design/nurse-workspace.css'
+import './design/admin-workspace.css'
 
 const app = createApp(App)
 
