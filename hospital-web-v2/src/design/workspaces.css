@@ -1,0 +1,192 @@
+/* Role workspaces share the Care Trace vocabulary but keep their operational density. */
+.doctor-space .work-header h2,
+.nurse-space .work-header h2,
+.command-center .work-header h2 {
+  max-width: 820px;
+  font-size: clamp(38px, 4.8vw, 64px);
+  line-height: 1.04;
+}
+
+.doctor-space .work-header h2::after,
+.nurse-space .work-header h2::after,
+.command-center .work-header h2::after {
+  display: block;
+  width: 72px;
+  height: 3px;
+  margin-top: 20px;
+  content: "";
+  background: var(--cn-copper);
+}
+
+.doctor-space .clinical-grid {
+  gap: var(--cn-space-4);
+}
+
+.doctor-space .patient-queue,
+.doctor-space .clinical-canvas,
+.nurse-space .nurse-list,
+.nurse-space .nurse-detail {
+  border-color: var(--cn-border);
+  border-radius: var(--cn-radius-lg);
+  box-shadow: 0 14px 34px rgba(24, 27, 29, .055);
+}
+
+.doctor-space .patient-queue {
+  border-top: 3px solid var(--cn-copper);
+}
+
+.doctor-space .patient-row.active,
+.doctor-space .patient-row:hover,
+.nurse-space .nurse-row.active,
+.nurse-space .nurse-row:hover {
+  background: #f8ddd3;
+}
+
+.doctor-space .queue-filter button.active,
+.nurse-space .nurse-tabs button.active {
+  color: var(--cn-copper-dark);
+  border-color: #e5b7a8;
+  background: #fff0ea;
+}
+
+.doctor-space .clinical-canvas,
+.nurse-space .nurse-detail {
+  border-top: 3px solid var(--cn-ink);
+}
+
+.doctor-space .patient-hero,
+.nurse-space .patient-hero {
+  background: var(--cn-surface);
+}
+
+.doctor-space .record-progress span.filled i,
+.nurse-space .nurse-facts div:first-child {
+  border-color: var(--cn-copper);
+  background: #fff0ea;
+}
+
+.doctor-space .record-form-title h4,
+.nurse-space .nurse-detail h3 {
+  color: var(--cn-ink);
+}
+
+.doctor-space .clinical-orders,
+.doctor-space .record-actions {
+  border-color: var(--cn-border);
+}
+
+.nurse-space .nurse-tabs {
+  gap: 6px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.nurse-space .nurse-tabs button {
+  border-radius: 9px 9px 0 0;
+}
+
+.nurse-space .nurse-list {
+  border-top: 3px solid var(--cn-copper);
+}
+
+.nurse-space .nurse-detail {
+  min-height: 520px;
+}
+
+.nurse-space .nurse-actions .primary-button,
+.doctor-space .record-actions .primary-button {
+  background: var(--cn-copper-dark);
+  border-color: var(--cn-copper-dark);
+}
+
+.nurse-space .nurse-actions .primary-button:hover,
+.doctor-space .record-actions .primary-button:hover {
+  background: var(--cn-ink);
+}
+
+.command-center .metric-grid {
+  gap: var(--cn-space-3);
+}
+
+.command-center .metric-tile {
+  border-color: var(--cn-border);
+  border-top: 3px solid var(--cn-ink);
+  border-radius: var(--cn-radius-md);
+  box-shadow: 0 12px 26px rgba(24, 27, 29, .045);
+}
+
+.command-center .metric-tile:nth-child(2) {
+  border-top-color: var(--cn-copper);
+}
+
+.command-center .metric-tile:nth-child(3) {
+  border-top-color: var(--cn-mineral);
+}
+
+.command-center .metric-tile--alert {
+  border-top-color: var(--cn-danger);
+}
+
+.command-center .metric-tile strong,
+.command-center .rank-row strong {
+  color: var(--cn-copper-dark);
+}
+
+.command-center .pipeline-panel,
+.command-center .department-panel,
+.command-center .capacity-panel,
+.command-center .review-panel,
+.command-center .trace-panel {
+  border-color: var(--cn-border);
+  border-radius: var(--cn-radius-lg);
+  box-shadow: 0 14px 32px rgba(24, 27, 29, .05);
+}
+
+.command-center .pipeline-node--active > span {
+  background: var(--cn-copper-dark);
+}
+
+.command-center .progress-track i,
+.command-center .score-bar i {
+  background: var(--cn-copper);
+}
+
+.module-workspace .page-intro h2 {
+  max-width: 820px;
+  font-size: clamp(36px, 4.4vw, 58px);
+}
+
+.module-workspace .page-intro h2::after {
+  display: block;
+  width: 64px;
+  height: 3px;
+  margin-top: 18px;
+  content: "";
+  background: var(--cn-copper);
+}
+
+.module-workspace .module-card-grid > *,
+.module-workspace .module-table-card,
+.module-workspace .retrieval-module {
+  border-color: var(--cn-border);
+  border-radius: var(--cn-radius-lg);
+  box-shadow: 0 12px 28px rgba(24, 27, 29, .045);
+}
+
+.module-workspace .module-card-grid > article {
+  border-top: 3px solid var(--cn-copper);
+}
+
+.module-workspace .chip.ok {
+  color: #536b3b;
+  background: #edf2df;
+}
+
+@media (max-width: 600px) {
+  .doctor-space .work-header h2,
+  .nurse-space .work-header h2,
+  .command-center .work-header h2,
+  .module-workspace .page-intro h2 {
+    font-size: clamp(36px, 10vw, 50px);
+  }
+}
