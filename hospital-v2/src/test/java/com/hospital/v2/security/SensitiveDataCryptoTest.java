@@ -41,4 +41,18 @@ class SensitiveDataCryptoTest {
         assertThrows(IllegalStateException.class,
                 () -> new SensitiveDataCrypto("legacy-jwt-secret-that-is-at-least-32-chars", "mysql"));
     }
+
+    @Test
+    void production_key_can_read_ciphertext_from_legacy_jwt_derived_key() {
+        String legacyJwt = "legacy-jwt-secret-that-is-at-least-32-chars";
+        SensitiveDataCrypto oldCrypto = new SensitiveDataCrypto(legacyJwt);
+        SensitiveDataCrypto migratedCrypto = new SensitiveDataCrypto(
+                "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+                "mysql",
+                legacyJwt);
+
+        String oldCiphertext = oldCrypto.encrypt("13800138000");
+        assertEquals("13800138000", migratedCrypto.decrypt(oldCiphertext));
+        assertEquals("13800138000", migratedCrypto.decrypt(migratedCrypto.encrypt("13800138000")));
+    }
 }

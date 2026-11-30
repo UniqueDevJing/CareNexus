@@ -20,6 +20,9 @@ hospital:
   crypto:
     # Sensitive data encryption must not share the JWT signing key.
     aes-key: ${CARENEXUS_AES_KEY}
+    # Read-only migration fallback for values encrypted before CARENEXUS_AES_KEY
+    # was provisioned. New writes always use aes-key above.
+    legacy-aes-key: ${AUTH_JWT_SECRET}
   llm:
     mode: ${LLM_MODE:real}
     allow-mock: ${CARENEXUS_ALLOW_MOCK_PROVIDER:false}

@@ -26,34 +26,27 @@ public final class SensitiveDataCrypto {
     private static final int TAG_BITS = 128;
 
     private final byte[] key;
+    private final byte[] legacyKey;
     private final SecureRandom random = new SecureRandom();
 
+    public SensitiveDataCrypto(String encodedKey, String activeProfile) {
+        this(encodedKey, activeProfile, "");
+    }
+
+    /**
+     * Supports a one-way key migration: old ciphertext can still be read with
+     * the JWT-derived key while every new value is encrypted with the primary
+     * independent AES key.
+     */
     @Autowired
     public SensitiveDataCrypto(@Value("${hospital.crypto.aes-key}") String encodedKey,
-                               @Value("${spring.profiles.active:}") String activeProfile) {
+                               @Value("${spring.profiles.active:}") String activeProfile,
+                               @Value("${hospital.crypto.legacy-aes-key:}") String legacyEncodedKey) {
         boolean productionProfile = activeProfile != null
                 && activeProfile.toLowerCase(java.util.Locale.ROOT).contains("mysql");
         try {
-            byte[] decoded = null;
-            try {
-                decoded = Base64.getDecoder().decode(encodedKey);
-            } catch (IllegalArgumentException ignored) {
-                // The production profile rejects raw strings below. Local H2 keeps
-                // the legacy bridge so existing isolated fixtures remain readable.
-            }
-            if (decoded != null && decoded.length == 32) {
-                this.key = decoded;
-            } else if (!productionProfile && encodedKey != null
-                    && encodedKey.getBytes(StandardCharsets.UTF_8).length >= 32) {
-                // Backward-compatible bridge for existing servers that only
-                // have AUTH_JWT_SECRET. Provision CARENEXUS_AES_KEY separately
-                // before treating the deployment as fully production-hardened.
-                this.key = MessageDigest.getInstance("SHA-256").digest(encodedKey.getBytes(StandardCharsets.UTF_8));
-            } else {
-                throw new IllegalStateException(productionProfile
-                        ? "生产环境 hospital.crypto.aes-key 必须是独立的 Base64 32 字节 AES-256 密钥"
-                        : "hospital.crypto.aes-key 必须是 Base64 32 字节密钥，或至少 32 字符的旧 JWT 密钥");
-            }
+            this.key = decodePrimaryKey(encodedKey, productionProfile);
+            this.legacyKey = resolveLegacyKey(legacyEncodedKey);
         } catch (Exception e) {
             throw new IllegalStateException("hospital.crypto.aes-key 初始化失败", e);
         }
@@ -61,7 +54,7 @@ public final class SensitiveDataCrypto {
 
     /** Kept for focused local tests and legacy integrations. */
     public SensitiveDataCrypto(String encodedKey) {
-        this(encodedKey, "");
+        this(encodedKey, "", "");
     }
 
     public String encrypt(String value) {
@@ -88,12 +81,45 @@ public final class SensitiveDataCrypto {
             if (packed.length <= IV_LENGTH) throw new IllegalArgumentException("密文长度错误");
             byte[] iv = java.util.Arrays.copyOfRange(packed, 0, IV_LENGTH);
             byte[] payload = java.util.Arrays.copyOfRange(packed, IV_LENGTH, packed.length);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, iv));
-            return new String(cipher.doFinal(payload), StandardCharsets.UTF_8);
+            try {
+                return decryptWithKey(iv, payload, key);
+            } catch (Exception primaryFailure) {
+                if (legacyKey == null) throw primaryFailure;
+                return decryptWithKey(iv, payload, legacyKey);
+            }
         } catch (Exception e) {
             throw new IllegalStateException("敏感字段解密失败，请检查 CARENEXUS_AES_KEY", e);
         }
+    }
+
+    private static byte[] decodePrimaryKey(String encodedKey, boolean productionProfile) throws Exception {
+        byte[] decoded = null;
+        try {
+            decoded = Base64.getDecoder().decode(encodedKey);
+        } catch (IllegalArgumentException ignored) {
+            // The production profile rejects raw strings below. Local H2 keeps
+            // the legacy bridge so existing isolated fixtures remain readable.
+        }
+        if (decoded != null && decoded.length == 32) return decoded;
+        if (!productionProfile && encodedKey != null
+                && encodedKey.getBytes(StandardCharsets.UTF_8).length >= 32) {
+            return MessageDigest.getInstance("SHA-256").digest(encodedKey.getBytes(StandardCharsets.UTF_8));
+        }
+        throw new IllegalStateException(productionProfile
+                ? "生产环境 hospital.crypto.aes-key 必须是独立的 Base64 32 字节 AES-256 密钥"
+                : "hospital.crypto.aes-key 必须是 Base64 32 字节密钥，或至少 32 字符的旧 JWT 密钥");
+    }
+
+    private static byte[] resolveLegacyKey(String legacyEncodedKey) throws Exception {
+        if (legacyEncodedKey == null || legacyEncodedKey.isBlank()) return null;
+        return MessageDigest.getInstance("SHA-256")
+                .digest(legacyEncodedKey.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String decryptWithKey(byte[] iv, byte[] payload, byte[] candidateKey) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(candidateKey, "AES"), new GCMParameterSpec(TAG_BITS, iv));
+        return new String(cipher.doFinal(payload), StandardCharsets.UTF_8);
     }
 
     /** SHA-256 is only for exact-match lookup; it must not be used to display the value. */

@@ -90,6 +90,49 @@ jobs:
           printf '%s\n' "$PROD_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
 
+      - name: Provision production AES key when absent
+        env:
+          CARENEXUS_AES_KEY: ${{ secrets.CARENEXUS_AES_KEY }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CARENEXUS_AES_KEY:-}" ]; then
+            echo 'Missing GitHub production secret CARENEXUS_AES_KEY; refusing to generate or print a key in CI.' >&2
+            exit 1
+          fi
+          printf '%s\n' "$CARENEXUS_AES_KEY" | ssh -p "${PROD_PORT:-22}" \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=4 \
+            -o TCPKeepAlive=yes \
+            "${PROD_USER}@${PROD_HOST}" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          service_env="$(systemctl show hospital-v2.service --property=Environment --value 2>/dev/null || true)"
+          if printf '%s\n' "$service_env" | grep -Eq '(^|[[:space:]])CARENEXUS_AES_KEY='; then
+            echo 'CARENEXUS_AES_KEY=already-present'
+            exit 0
+          fi
+
+          umask 077
+          install -d -m 700 /etc/carenexus
+          install -d -m 755 /etc/systemd/system/hospital-v2.service.d
+          secret_file="/etc/carenexus/hospital-v2-secrets.env"
+          dropin="/etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf"
+          tmp_secret="$(mktemp)"
+          tmp_dropin="$(mktemp)"
+          trap 'rm -f "$tmp_secret" "$tmp_dropin"' EXIT
+          IFS= read -r aes_key
+          printf 'CARENEXUS_AES_KEY=%s\n' "$aes_key" > "$tmp_secret"
+          printf '[Service]\nEnvironmentFile=%s\n' "$secret_file" > "$tmp_dropin"
+          install -m 600 "$tmp_secret" "$secret_file"
+          install -m 644 "$tmp_dropin" "$dropin"
+          systemctl daemon-reload
+          echo 'CARENEXUS_AES_KEY=provisioned'
+          REMOTE
+
       - name: Check production runtime configuration
         env:
           PROD_HOST: ${{ secrets.PROD_HOST }}
