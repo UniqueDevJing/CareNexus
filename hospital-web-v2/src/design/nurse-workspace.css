@@ -1,0 +1,446 @@
+/* Nurse workspace: prioritize, verify identity, review evidence, then hand off. */
+.precision-calm-nurse {
+  --nurse-surface: var(--pc-surface);
+  --nurse-muted-surface: var(--pc-surface-muted);
+  --nurse-line: var(--pc-line);
+  --nurse-ink: var(--pc-ink);
+  --nurse-muted: var(--pc-muted);
+  --nurse-signal: #2f8a78;
+  --nurse-signal-dark: #206b5c;
+  --nurse-mint: #dff2e8;
+  --nurse-risk: #c64c32;
+  gap: 24px;
+  color: var(--nurse-ink);
+}
+
+.precision-calm-nurse .work-header h2,
+.precision-calm-nurse .nurse-detail h3,
+.precision-calm-nurse .canvas-placeholder h3,
+.precision-calm-nurse .panel-head h3 {
+  font-family: var(--body);
+  letter-spacing: -.035em;
+}
+
+.precision-calm-nurse .work-header h2 {
+  max-width: 780px;
+  color: var(--nurse-ink);
+  font-size: clamp(30px, 3.1vw, 42px);
+  font-weight: 650;
+  line-height: 1.12;
+}
+
+.precision-calm-nurse .work-header p {
+  max-width: 700px;
+  color: var(--nurse-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.precision-calm-nurse .nurse-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 260px));
+  gap: 4px;
+  width: fit-content;
+  padding: 4px;
+  border: 1px solid var(--nurse-line);
+  border-radius: 12px;
+  background: var(--nurse-muted-surface);
+}
+
+.precision-calm-nurse .nurse-tabs button {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  color: var(--nurse-muted);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.precision-calm-nurse .nurse-tabs button small {
+  display: grid;
+  min-width: 24px;
+  height: 24px;
+  margin: 0;
+  place-items: center;
+  color: inherit;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .68);
+  font: 10px/1 var(--mono);
+}
+
+.precision-calm-nurse .nurse-tabs button.active {
+  color: var(--nurse-ink);
+  background: var(--nurse-surface);
+  box-shadow: 0 3px 10px rgba(22, 35, 43, .09);
+  font-weight: 650;
+}
+
+.precision-calm-nurse .nurse-tabs button.active small {
+  color: #ffffff;
+  background: var(--nurse-signal-dark);
+}
+
+.precision-calm-nurse .module-state {
+  min-height: 180px;
+  place-content: center;
+  padding: 28px;
+  border: 1px solid var(--nurse-line);
+  border-left: 3px solid var(--nurse-signal);
+  border-radius: 16px;
+  background: var(--nurse-surface);
+  color: var(--nurse-muted);
+  text-align: center;
+}
+
+.precision-calm-nurse .module-state--error {
+  border-left-color: var(--nurse-risk);
+}
+
+.precision-calm-nurse .module-state strong,
+.precision-calm-nurse .module-state span,
+.precision-calm-nurse .module-state button {
+  display: block;
+}
+
+.precision-calm-nurse .module-state strong {
+  color: var(--nurse-ink);
+}
+
+.precision-calm-nurse .nurse-grid {
+  grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.precision-calm-nurse .nurse-list,
+.precision-calm-nurse .nurse-detail,
+.precision-calm-nurse .canvas-placeholder {
+  border: 1px solid var(--nurse-line);
+  border-left: 3px solid var(--nurse-signal);
+  border-radius: 16px;
+  background: var(--nurse-surface);
+  box-shadow: 0 12px 28px rgba(22, 35, 43, .055);
+}
+
+.precision-calm-nurse .nurse-list {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100dvh - 112px);
+  overflow: auto;
+  padding: 18px 14px 12px;
+}
+
+.precision-calm-nurse .panel-head h3 {
+  color: var(--nurse-ink);
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.precision-calm-nurse .panel-note {
+  color: var(--nurse-signal-dark);
+  font: 11px var(--mono);
+}
+
+.precision-calm-nurse .nurse-row {
+  min-height: 74px;
+  padding: 10px 8px;
+  border-bottom-color: var(--nurse-line);
+}
+
+.precision-calm-nurse .nurse-row:hover,
+.precision-calm-nurse .nurse-row.active {
+  background: var(--nurse-mint);
+}
+
+.precision-calm-nurse .nurse-row.active {
+  box-shadow: inset 3px 0 var(--nurse-signal);
+}
+
+.precision-calm-nurse .nurse-row b {
+  color: var(--nurse-ink);
+  font-size: 13px;
+}
+
+.precision-calm-nurse .nurse-row small {
+  color: var(--nurse-muted);
+  line-height: 1.45;
+}
+
+.precision-calm-nurse .nurse-row .queue-status {
+  color: var(--nurse-signal-dark);
+  background: var(--nurse-mint);
+}
+
+.precision-calm-nurse .nurse-row .queue-status.waiting {
+  color: var(--nurse-risk);
+  background: #fbe8df;
+}
+
+.precision-calm-nurse .empty-state {
+  padding-inline: 12px;
+}
+
+.precision-calm-nurse .nurse-detail {
+  min-height: 520px;
+  overflow: visible;
+  padding: 0;
+}
+
+.precision-calm-nurse .patient-hero {
+  padding: 24px 28px 20px;
+  border-bottom-color: var(--nurse-line);
+  background: var(--nurse-surface);
+}
+
+.precision-calm-nurse .patient-hero h3 {
+  color: var(--nurse-ink);
+  font-size: 27px;
+  font-weight: 650;
+}
+
+.precision-calm-nurse .patient-hero p,
+.precision-calm-nurse .patient-hero .eyebrow {
+  color: var(--nurse-muted);
+}
+
+.precision-calm-nurse .chip {
+  min-height: 28px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  color: var(--nurse-signal-dark);
+  background: var(--nurse-mint);
+  font-size: 11px;
+}
+
+.precision-calm-nurse .chip.warn {
+  color: var(--nurse-risk);
+  background: #fbe8df;
+}
+
+.precision-calm-nurse .nurse-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 20px 28px 0;
+}
+
+.precision-calm-nurse .nurse-facts div {
+  min-width: 0;
+  padding: 14px 15px;
+  border: 1px solid var(--nurse-line);
+  border-radius: 10px;
+  background: var(--nurse-muted-surface);
+}
+
+.precision-calm-nurse .nurse-facts div:first-child {
+  grid-column: 1 / -1;
+  border-left: 3px solid var(--nurse-signal);
+}
+
+.precision-calm-nurse .nurse-facts dt {
+  color: var(--nurse-muted);
+  font-size: 11px;
+}
+
+.precision-calm-nurse .nurse-facts dd {
+  margin: 6px 0 0;
+  color: var(--nurse-ink);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.precision-calm-nurse .nurse-note {
+  gap: 7px;
+  margin: 20px 28px 0;
+  padding: 20px 0 0;
+  color: var(--nurse-muted);
+  border-top: 1px solid var(--nurse-line);
+  font-size: 12px;
+}
+
+.precision-calm-nurse .nurse-note .el-textarea__inner {
+  min-height: 96px;
+  color: var(--nurse-ink);
+  border-color: #c7d5d0;
+  border-radius: 8px;
+  background: var(--nurse-surface);
+}
+
+.precision-calm-nurse .nurse-note .el-textarea__inner:focus {
+  border-color: var(--nurse-signal);
+  box-shadow: 0 0 0 3px rgba(47, 138, 120, .14) !important;
+}
+
+.precision-calm-nurse .nurse-actions {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+  padding: 16px 28px;
+  border-top: 1px solid var(--nurse-line);
+  background: var(--nurse-muted-surface);
+}
+
+.precision-calm-nurse .nurse-actions .primary-button,
+.precision-calm-nurse .nurse-actions .secondary-button,
+.precision-calm-nurse .pharmacy-row .primary-button {
+  min-height: 44px;
+}
+
+.precision-calm-nurse .nurse-actions .primary-button {
+  border-color: var(--nurse-signal-dark);
+  background: var(--nurse-signal-dark);
+}
+
+.precision-calm-nurse .nurse-actions .primary-button:hover {
+  border-color: var(--nurse-ink);
+  background: var(--nurse-ink);
+}
+
+.precision-calm-nurse .nurse-actions button:nth-child(2) {
+  color: var(--nurse-risk);
+  border-color: #e7c1b7;
+  background: #fff7f4;
+}
+
+.precision-calm-nurse .pharmacy-list {
+  position: static;
+  max-height: none;
+  padding: 20px 22px 14px;
+}
+
+.precision-calm-nurse .pharmacy-row {
+  min-height: 76px;
+  padding: 14px 4px;
+  border-bottom-color: var(--nurse-line);
+}
+
+.precision-calm-nurse .pharmacy-row b {
+  color: var(--nurse-ink);
+  font-size: 13px;
+}
+
+.precision-calm-nurse .pharmacy-row small {
+  color: var(--nurse-muted);
+}
+
+.precision-calm-nurse .canvas-placeholder {
+  display: grid;
+  min-height: 520px;
+  place-content: center;
+  justify-items: center;
+  padding: 30px;
+  text-align: center;
+}
+
+.precision-calm-nurse .canvas-placeholder h3 {
+  margin: 10px 0 7px;
+  color: var(--nurse-ink);
+  font-size: 25px;
+  font-weight: 650;
+}
+
+.precision-calm-nurse .canvas-placeholder p {
+  max-width: 340px;
+  margin: 0;
+  color: var(--nurse-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.nurse-signal-node {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 18px;
+  place-items: center;
+  border: 1px solid #a8d5c3;
+  border-radius: 18px;
+  background: var(--nurse-mint);
+}
+
+.nurse-signal-node::before {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--nurse-signal);
+  border-radius: 50%;
+  content: "";
+}
+
+.nurse-signal-node i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--nurse-signal);
+}
+
+.nurse-signal-node i:nth-child(1) { top: 13px; right: 12px; background: var(--pc-signal); }
+.nurse-signal-node i:nth-child(2) { right: 9px; bottom: 16px; }
+.nurse-signal-node i:nth-child(3) { bottom: 10px; left: 15px; background: var(--pc-signal); }
+
+@media (max-width: 1199px) {
+  .precision-calm-nurse .nurse-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .precision-calm-nurse .nurse-list {
+    position: static;
+    max-height: 300px;
+  }
+}
+
+@media (max-width: 600px) {
+  .precision-calm-nurse .nurse-tabs {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .precision-calm-nurse .nurse-list {
+    max-height: 280px;
+  }
+
+  .precision-calm-nurse .patient-hero,
+  .precision-calm-nurse .nurse-actions {
+    padding-inline: 17px;
+  }
+
+  .precision-calm-nurse .nurse-facts {
+    grid-template-columns: 1fr;
+    padding-inline: 17px;
+  }
+
+  .precision-calm-nurse .nurse-facts div:first-child {
+    grid-column: auto;
+  }
+
+  .precision-calm-nurse .nurse-note {
+    margin-inline: 17px;
+  }
+
+  .precision-calm-nurse .nurse-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .precision-calm-nurse .nurse-actions button,
+  .precision-calm-nurse .pharmacy-row button {
+    width: 100%;
+  }
+
+  .precision-calm-nurse .pharmacy-list {
+    padding-inline: 17px;
+  }
+
+  .precision-calm-nurse .pharmacy-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
