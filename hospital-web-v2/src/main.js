@@ -18,6 +18,7 @@ import './design/admin-workspace.css'
 import './design/usage-observability.css'
 import './design/execution-workspace.css'
 import './design/master-data-workspace.css'
+import './design/rules-workspace.css'
 
 const app = createApp(App)
 
