@@ -23,6 +23,7 @@ import './design/model-workspace.css'
 import './design/prompt-workspace.css'
 import './design/knowledge-workspace.css'
 import './design/knowledge-subroutes.css'
+import './design/tool-registry.css'
 
 const app = createApp(App)
 
