@@ -90,6 +90,55 @@ jobs:
           printf '%s\n' "$PROD_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
 
+      - name: Check production runtime configuration
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -p "${PROD_PORT:-22}" \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=4 \
+            -o TCPKeepAlive=yes \
+            "${PROD_USER}@${PROD_HOST}" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+
+          # Read only variable names and presence. Never print values or files
+          # containing credentials into the Actions log.
+          service_unit="$(systemctl cat hospital-v2.service 2>/dev/null || true)"
+          service_env="$(systemctl show hospital-v2.service --property=Environment --value 2>/dev/null || true)"
+          env_files="$(printf '%s\n' "$service_unit" | sed -n 's/^EnvironmentFile=\(-\)\?//p')"
+          missing=0
+
+          for key in AUTH_JWT_SECRET CARENEXUS_AES_KEY LLM_API_KEY AUTH_COOKIE_SECURE; do
+            present=1
+            if ! printf '%s\n' "$service_env" | grep -Eq "(^|[[:space:]])${key}="; then
+              present=0
+              while IFS= read -r file; do
+                [ -n "$file" ] || continue
+                if [ -r "$file" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file"; then
+                  present=1
+                  break
+                fi
+              done <<< "$env_files"
+            fi
+            if [ "$present" -eq 1 ]; then
+              printf '%s=present\n' "$key"
+            else
+              printf '%s=missing\n' "$key"
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            echo 'Production runtime configuration is incomplete; release activation was not attempted.' >&2
+            exit 1
+          fi
+          REMOTE
+
       - name: Upload release
         env:
           PROD_HOST: ${{ secrets.PROD_HOST }}
