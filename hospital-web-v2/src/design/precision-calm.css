@@ -1,0 +1,422 @@
+/* Evidence-backed visual pilot: calm surfaces, explicit status, and one clear action. */
+.precision-calm-shell {
+  --pc-canvas: #f4f7f6;
+  --pc-surface: #ffffff;
+  --pc-surface-muted: #edf2f0;
+  --pc-ink: #16232b;
+  --pc-muted: #60717a;
+  --pc-line: #d6e0dd;
+  --pc-graphite: #20282e;
+  --pc-signal: #ed6846;
+  --pc-signal-strong: #c64c32;
+  --pc-mint: #dff2e8;
+  --pc-mint-strong: #267d67;
+  --pc-risk: #b63849;
+  --pc-focus: #1b5875;
+  background: var(--pc-canvas);
+}
+
+.precision-calm-shell .main {
+  color: var(--pc-ink);
+  background: var(--pc-canvas);
+  background-image: none;
+}
+
+.precision-calm-shell .sidebar {
+  color: #dfe8e5;
+  background: var(--pc-graphite);
+  border-right-color: #303b42;
+  box-shadow: none;
+}
+
+.precision-calm-shell .sidebar::after {
+  display: none;
+}
+
+.precision-calm-shell .brand-copy b,
+.precision-calm-shell .nav-context strong {
+  color: #f4f8f6;
+  font-family: var(--body);
+}
+
+.precision-calm-shell .brand-copy small,
+.precision-calm-shell .nav-context small,
+.precision-calm-shell .nav-section,
+.precision-calm-shell .nav-item-copy small {
+  color: #9eada9;
+}
+
+.precision-calm-shell .brand-mark {
+  color: var(--pc-signal);
+  background: #fff5ef;
+  box-shadow: inset 0 0 0 5px rgba(237, 104, 70, .14);
+}
+
+.precision-calm-shell .brand-mark::before,
+.precision-calm-shell .brand-mark::after,
+.precision-calm-shell .brand-mark i,
+.precision-calm-shell .brand-mark b,
+.precision-calm-shell .brand-mark em {
+  background-color: var(--pc-signal);
+  border-color: var(--pc-signal);
+}
+
+.precision-calm-shell .nav-context {
+  background: #2a343a;
+  border-color: #3d494f;
+  box-shadow: none;
+}
+
+.precision-calm-shell .nav-context span {
+  color: #ff9a7d;
+}
+
+.precision-calm-shell .nav-item {
+  color: #bdcbc7;
+}
+
+.precision-calm-shell .nav-item:hover {
+  color: #ffffff;
+  background: #2b363c;
+}
+
+.precision-calm-shell .nav-item.active {
+  color: #ffffff;
+  background: #2d393f;
+  border-color: #435158;
+}
+
+.precision-calm-shell .nav-item.active::before {
+  background: var(--pc-signal);
+}
+
+.precision-calm-shell .nav-item.active .nav-item-index {
+  color: #ffffff;
+  background: var(--pc-signal-strong);
+  border-color: var(--pc-signal);
+}
+
+.precision-calm-shell .nav-item.active .nav-item-copy b {
+  color: #ffffff;
+}
+
+.precision-calm-shell .nav-item.active .nav-item-copy small {
+  color: #b9cbc5;
+}
+
+.precision-calm-shell .sidebar-foot {
+  color: #aab9b5;
+  border-top-color: #3a464c;
+}
+
+.precision-calm-shell .logout-button {
+  color: #e4ece9;
+  border-color: #526067;
+}
+
+.precision-calm-shell .topbar {
+  color: var(--pc-ink);
+  background: var(--pc-surface);
+  border-bottom-color: var(--pc-line);
+  box-shadow: 0 6px 16px rgba(22, 35, 43, .05);
+}
+
+.precision-calm-shell .page-kicker {
+  color: var(--pc-mint-strong);
+}
+
+.precision-calm-shell .page-head h1,
+.precision-calm-shell .user-chip strong,
+.precision-calm-shell .user-chip small,
+.precision-calm-shell .topbar-date {
+  color: var(--pc-ink);
+}
+
+.precision-calm-shell .user-chip small,
+.precision-calm-shell .topbar-date {
+  color: var(--pc-muted);
+}
+
+.precision-calm-shell .session-state {
+  color: var(--pc-mint-strong);
+}
+
+.precision-calm-shell .session-state i {
+  background: var(--pc-mint-strong);
+  box-shadow: 0 0 0 5px var(--pc-mint);
+}
+
+.precision-calm-shell .menu-button {
+  border-color: var(--pc-line);
+  background: var(--pc-surface);
+}
+
+.precision-calm-shell .menu-button span {
+  background: var(--pc-ink);
+}
+
+.precision-calm-shell button:focus-visible,
+.precision-calm-shell a:focus-visible,
+.precision-calm-shell input:focus-visible,
+.precision-calm-shell textarea:focus-visible,
+.precision-calm-shell summary:focus-visible {
+  outline-color: var(--pc-focus);
+}
+
+.precision-calm-page {
+  --trace-accent: var(--pc-signal);
+  --trace-accent-dark: var(--pc-signal-strong);
+  --trace-ink: var(--pc-ink);
+  color: var(--pc-ink);
+  gap: 24px;
+}
+
+.precision-calm-page .patient-page-head h2 {
+  color: var(--pc-ink);
+  font-family: var(--body);
+  font-size: clamp(30px, 3.2vw, 44px);
+  font-weight: 650;
+  letter-spacing: -.045em;
+  line-height: 1.12;
+}
+
+.precision-calm-page .patient-page-head h2::after {
+  width: 34px;
+  height: 3px;
+  margin-top: 16px;
+  background: var(--pc-signal);
+}
+
+.precision-calm-page .patient-page-head p {
+  color: var(--pc-muted);
+  font-size: 15px;
+}
+
+.precision-calm-page .patient-head-note {
+  min-width: 190px;
+  border-left-color: var(--pc-signal);
+}
+
+.precision-calm-page .care-seal {
+  border-color: #a8d5c3;
+  background: var(--pc-mint);
+}
+
+.precision-calm-page .care-seal i {
+  border-color: var(--pc-mint-strong);
+}
+
+.precision-calm-page .care-steps {
+  background: var(--pc-surface);
+  border-color: var(--pc-line);
+}
+
+.precision-calm-page .care-step {
+  color: var(--pc-muted);
+}
+
+.precision-calm-page .care-step.is-current,
+.precision-calm-page .care-step.is-done {
+  color: var(--pc-ink);
+}
+
+.precision-calm-page .care-step.is-current b {
+  color: #ffffff;
+  background: var(--pc-signal-strong);
+  border-color: var(--pc-signal-strong);
+}
+
+.precision-calm-page .care-step.is-done b {
+  color: var(--pc-mint-strong);
+  background: var(--pc-mint);
+  border-color: #a8d5c3;
+}
+
+.precision-calm-page .care-steps > i {
+  background: var(--pc-line);
+  opacity: 1;
+}
+
+.precision-calm-page .trace-console,
+.precision-calm-page .care-safety-card,
+.precision-calm-page .care-result-card,
+.precision-calm-page .patient-profile,
+.precision-calm-page .patient-rail-note,
+.precision-calm-page .episode-task-card {
+  border-color: var(--pc-line);
+  box-shadow: 0 10px 24px rgba(22, 35, 43, .05);
+}
+
+.precision-calm-page .trace-console .chat-header {
+  color: var(--pc-ink);
+  background: var(--pc-surface);
+  border-bottom-color: var(--pc-line);
+}
+
+.precision-calm-page .trace-console .care-contact strong,
+.precision-calm-page .trace-console .chat-channel {
+  color: var(--pc-ink);
+}
+
+.precision-calm-page .trace-console .care-contact small {
+  color: var(--pc-muted);
+}
+
+.precision-calm-page .trace-console .care-avatar--triage {
+  color: var(--pc-signal-strong);
+  background: #fff2ec;
+}
+
+.precision-calm-page .trace-console .secondary-button {
+  color: var(--pc-ink);
+  border-color: var(--pc-line);
+  background: var(--pc-surface);
+}
+
+.precision-calm-page .trace-console .secondary-button:hover {
+  color: var(--pc-ink);
+  border-color: var(--pc-signal);
+  background: #fff2ec;
+}
+
+.precision-calm-page .agent-trace {
+  background: var(--pc-surface-muted);
+  border-bottom-color: var(--pc-line);
+}
+
+.precision-calm-page .chat-thread {
+  background: var(--pc-canvas);
+}
+
+.precision-calm-page .chat-empty-mark {
+  border-color: #a8d5c3;
+  background: var(--pc-mint);
+}
+
+.precision-calm-page .chat-empty-mark::before,
+.precision-calm-page .chat-empty-mark::after {
+  display: none;
+}
+
+.precision-calm-page .chat-empty-mark span {
+  width: 22px;
+  height: 22px;
+  border-color: var(--pc-signal);
+}
+
+.precision-calm-page .chat-empty-mark i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pc-signal);
+}
+
+.precision-calm-page .chat-empty h3,
+.precision-calm-page .care-result-card h3,
+.precision-calm-page .rail-heading h3 {
+  color: var(--pc-ink);
+  font-family: var(--body);
+  font-weight: 650;
+}
+
+.precision-calm-page .chat-empty p,
+.precision-calm-page .care-safety-card > p,
+.precision-calm-page .patient-rail-note p {
+  color: var(--pc-muted);
+}
+
+.precision-calm-page .starter-prompts button {
+  min-height: 44px;
+  color: var(--pc-ink);
+  border-color: var(--pc-line);
+  border-radius: 8px;
+  background: var(--pc-surface);
+}
+
+.precision-calm-page .starter-prompts button:hover {
+  color: var(--pc-signal-strong);
+  border-color: var(--pc-signal);
+  background: #fff2ec;
+}
+
+.precision-calm-page .message-content p {
+  border-color: var(--pc-line);
+  background: var(--pc-surface);
+  box-shadow: none;
+}
+
+.precision-calm-page .message-row.user .message-content p {
+  color: #ffffff;
+  background: var(--pc-signal-strong);
+  border-color: var(--pc-signal-strong);
+}
+
+.precision-calm-page .chat-composer {
+  background: var(--pc-surface);
+  border-top-color: var(--pc-line);
+}
+
+.precision-calm-page .chat-composer textarea {
+  background: var(--pc-surface-muted);
+  border-color: var(--pc-line);
+}
+
+.precision-calm-page .care-safety-card {
+  background: #f0f8f3;
+  border-top-color: var(--pc-mint-strong);
+}
+
+.precision-calm-page .care-result-card {
+  border-top-color: var(--pc-signal);
+}
+
+.precision-calm-page .care-result-card.urgent {
+  border-top-color: var(--pc-risk);
+}
+
+.precision-calm-page .result-signal {
+  border-color: #f1c0b1;
+  background: #fff2ec;
+}
+
+.precision-calm-page .result-signal strong,
+.precision-calm-page .result-department strong,
+.precision-calm-page .patient-profile summary > span,
+.precision-calm-page .booking-proof,
+.precision-calm-page .booking-proof a {
+  color: var(--pc-signal-strong);
+}
+
+.precision-calm-page .primary-button,
+.precision-calm-page .send-button {
+  color: #ffffff;
+  background: var(--pc-signal-strong);
+  border-color: var(--pc-signal-strong);
+}
+
+.precision-calm-page .primary-button:hover,
+.precision-calm-page .send-button:hover {
+  background: #a83d29;
+  border-color: #a83d29;
+}
+
+.precision-calm-page .care-avatar--triage::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pc-signal);
+}
+
+.precision-calm-page .care-avatar--triage::after {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .precision-calm-page .patient-page-head h2 {
+    font-size: clamp(28px, 9vw, 38px);
+  }
+
+  .precision-calm-page .patient-head-note {
+    border-left-width: 2px;
+  }
+}

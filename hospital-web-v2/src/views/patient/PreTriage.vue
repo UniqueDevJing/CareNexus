@@ -1,5 +1,5 @@
 <template>
-  <section class="workspace patient-space care-trace-page" :inert="busy" :aria-busy="busy" aria-label="智能预问诊工作区">
+  <section class="workspace patient-space care-trace-page precision-calm-page" :inert="busy" :aria-busy="busy" aria-label="智能预问诊工作区">
     <header class="patient-page-head care-trace-header">
       <div>
         <span class="eyebrow">患者服务 / 就诊准备</span>

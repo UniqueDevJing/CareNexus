@@ -1,6 +1,6 @@
 <template>
   <router-view v-if="$route.meta.public" />
-  <div v-else class="app-shell evidence-ledger-shell" :class="{ 'nav-open': navOpen }" :data-role="role || 'workspace'">
+  <div v-else class="app-shell evidence-ledger-shell precision-calm-shell" :class="{ 'nav-open': navOpen }" :data-role="role || 'workspace'">
     <a class="skip-link" href="#main-workspace">跳到主要工作区</a>
     <button v-if="navOpen" class="nav-scrim" aria-label="关闭导航" @click="navOpen = false"></button>
 
