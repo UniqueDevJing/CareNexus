@@ -191,24 +191,50 @@ jobs:
           fi
           REMOTE
 
+      - name: Check release transfer target
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive_size="$(stat -c '%s' carenexus-release.tgz)"
+          remote_free="$(ssh -p "${PROD_PORT:-22}" \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=4 \
+            -o TCPKeepAlive=yes \
+            "${PROD_USER}@${PROD_HOST}" \
+            "rm -f '/tmp/carenexus-${SHA}.tgz'; test -w /tmp; df -Pk /tmp | awk 'NR==2 {print \$4 * 1024}'")"
+          case "$remote_free" in
+            ''|*[!0-9]*) echo 'Could not determine free space on the production transfer target.' >&2; exit 1 ;;
+          esac
+          echo "Release bytes: $archive_size; remote free bytes: $remote_free"
+          if [ "$remote_free" -le "$archive_size" ]; then
+            echo 'Insufficient free space in /tmp for the release archive.' >&2
+            exit 1
+          fi
+
       - name: Upload release
         env:
           PROD_HOST: ${{ secrets.PROD_HOST }}
           PROD_PORT: ${{ secrets.PROD_PORT }}
           PROD_USER: ${{ secrets.PROD_USER }}
           SHA: ${{ github.sha }}
-        # Keep the upload self-healing on a slow/intermittent SSH link. Without
-        # keepalives a half-written archive can leave the job running until it
-        # is manually cancelled, while the server still has the old release.
-        run: >-
-          scp -P "${PROD_PORT:-22}"
-          -o ConnectTimeout=30
-          -o ServerAliveInterval=30
-          -o ServerAliveCountMax=4
-          -o TCPKeepAlive=yes
-          -o IPQoS=throughput
-          carenexus-release.tgz
-          "${PROD_USER}@${PROD_HOST}:/tmp/carenexus-${SHA}.tgz"
+        # Keep the upload bounded on a slow/intermittent SSH link. A failed
+        # upload leaves the previous release untouched and can be retried.
+        run: |
+          set -euo pipefail
+          timeout 300s scp -P "${PROD_PORT:-22}" \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=4 \
+            -o TCPKeepAlive=yes \
+            -o IPQoS=throughput \
+            carenexus-release.tgz \
+            "${PROD_USER}@${PROD_HOST}:/tmp/carenexus-${SHA}.tgz"
 
       - name: Activate release and verify
         env:
