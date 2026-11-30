@@ -1,0 +1,476 @@
+/* Doctor workspace: queue -> evidence -> action. Keep clinical data readable before decoration. */
+.precision-calm-doctor {
+  --doctor-surface: var(--pc-surface);
+  --doctor-muted-surface: var(--pc-surface-muted);
+  --doctor-line: var(--pc-line);
+  --doctor-ink: var(--pc-ink);
+  --doctor-muted: var(--pc-muted);
+  --doctor-signal: var(--pc-signal);
+  --doctor-signal-strong: var(--pc-signal-strong);
+  --doctor-mint: var(--pc-mint);
+  --doctor-mint-strong: var(--pc-mint-strong);
+  --doctor-risk: var(--pc-risk);
+  gap: 24px;
+  color: var(--doctor-ink);
+}
+
+.precision-calm-doctor .doctor-header h2,
+.precision-calm-doctor .patient-hero h3,
+.precision-calm-doctor .record-form-title h4,
+.precision-calm-doctor .canvas-placeholder h3 {
+  font-family: var(--body);
+  letter-spacing: -.035em;
+}
+
+.precision-calm-doctor .doctor-header h2 {
+  max-width: 760px;
+  color: var(--doctor-ink);
+  font-size: clamp(30px, 3.1vw, 42px);
+  font-weight: 650;
+  line-height: 1.12;
+}
+
+.precision-calm-doctor .doctor-header p {
+  max-width: 650px;
+  color: var(--doctor-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.precision-calm-doctor .doctor-shift {
+  color: var(--doctor-ink);
+}
+
+.precision-calm-doctor .doctor-shift small {
+  color: var(--doctor-muted);
+}
+
+.precision-calm-doctor .status-pip {
+  background: var(--doctor-mint-strong);
+  box-shadow: 0 0 0 6px var(--doctor-mint);
+}
+
+.precision-calm-doctor .agent-task-strip,
+.precision-calm-doctor .patient-queue,
+.precision-calm-doctor .clinical-canvas {
+  border: 1px solid var(--doctor-line);
+  border-left: 3px solid var(--doctor-signal);
+  border-radius: 16px;
+  background: var(--doctor-surface);
+  box-shadow: 0 12px 28px rgba(22, 35, 43, .055);
+}
+
+.precision-calm-doctor .agent-task-strip {
+  grid-template-columns: minmax(210px, .72fr) repeat(2, minmax(230px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+}
+
+.precision-calm-doctor .agent-task-strip__heading {
+  min-height: 72px;
+  padding: 8px 14px;
+  border-right-color: var(--doctor-line);
+}
+
+.precision-calm-doctor .agent-task-strip__heading strong {
+  color: var(--doctor-ink);
+}
+
+.precision-calm-doctor .agent-task-strip__heading small,
+.precision-calm-doctor .agent-task small {
+  color: var(--doctor-muted);
+}
+
+.precision-calm-doctor .agent-task {
+  min-height: 72px;
+  border-color: var(--doctor-line);
+  border-radius: 11px;
+  background: var(--doctor-muted-surface);
+}
+
+.precision-calm-doctor .agent-task:hover {
+  border-color: var(--doctor-signal);
+  background: #fff8f4;
+}
+
+.precision-calm-doctor .agent-task b {
+  color: var(--doctor-ink);
+}
+
+.precision-calm-doctor .agent-task__priority {
+  background: var(--doctor-mint);
+  color: var(--doctor-mint-strong);
+}
+
+.precision-calm-doctor .agent-task__priority.urgent {
+  background: #fbe5e8;
+  color: var(--doctor-risk);
+}
+
+.precision-calm-doctor .clinical-grid {
+  grid-template-columns: minmax(300px, 320px) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.precision-calm-doctor .patient-queue {
+  top: 88px;
+  max-height: calc(100dvh - 112px);
+  overflow: auto;
+  padding: 18px 14px 12px;
+}
+
+.precision-calm-doctor .panel-head h3,
+.precision-calm-doctor .patient-summary b,
+.precision-calm-doctor .clinical-orders .order-card-head strong,
+.precision-calm-doctor .record-form label > span {
+  color: var(--doctor-ink);
+}
+
+.precision-calm-doctor .queue-count {
+  color: var(--doctor-mint-strong);
+  background: var(--doctor-mint);
+}
+
+.precision-calm-doctor .queue-filter {
+  background: var(--doctor-muted-surface);
+}
+
+.precision-calm-doctor .queue-filter button {
+  min-height: 40px;
+  color: var(--doctor-muted);
+}
+
+.precision-calm-doctor .queue-filter button.active {
+  color: var(--doctor-ink);
+  background: var(--doctor-surface);
+  box-shadow: 0 2px 8px rgba(22, 35, 43, .09);
+}
+
+.precision-calm-doctor .patient-row {
+  min-height: 70px;
+  padding: 10px 8px;
+  border-bottom-color: var(--doctor-line);
+}
+
+.precision-calm-doctor .patient-row:hover,
+.precision-calm-doctor .patient-row.active {
+  background: var(--doctor-mint);
+}
+
+.precision-calm-doctor .patient-row.active {
+  box-shadow: inset 3px 0 var(--doctor-signal);
+}
+
+.precision-calm-doctor .patient-summary small {
+  color: var(--doctor-muted);
+}
+
+.precision-calm-doctor .queue-status.waiting {
+  color: #98503d;
+  background: #fbe8df;
+}
+
+.precision-calm-doctor .queue-status.done {
+  color: var(--doctor-mint-strong);
+  background: var(--doctor-mint);
+}
+
+.precision-calm-doctor .clinical-canvas {
+  min-height: 730px;
+  overflow: visible;
+}
+
+.precision-calm-doctor .patient-hero {
+  padding: 24px 28px 20px;
+  border-bottom-color: var(--doctor-line);
+}
+
+.precision-calm-doctor .patient-hero h3 {
+  color: var(--doctor-ink);
+  font-size: 27px;
+  font-weight: 650;
+}
+
+.precision-calm-doctor .patient-hero p,
+.precision-calm-doctor .patient-hero .eyebrow {
+  color: var(--doctor-muted);
+}
+
+.precision-calm-doctor .clinical-alerts {
+  gap: 12px;
+  margin: 18px 28px 0;
+}
+
+.precision-calm-doctor .clinical-alerts > div {
+  padding: 13px 15px;
+  border-color: var(--doctor-line);
+  border-radius: 10px;
+  background: var(--doctor-muted-surface);
+}
+
+.precision-calm-doctor .clinical-alerts > div.alert {
+  border-color: #e6bcc3;
+  background: #fff4f5;
+}
+
+.precision-calm-doctor .clinical-alerts span {
+  color: var(--doctor-muted);
+  font-size: 11px;
+}
+
+.precision-calm-doctor .clinical-alerts b {
+  margin-top: 5px;
+  overflow: visible;
+  color: var(--doctor-ink);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.55;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.precision-calm-doctor .clinical-alerts > div.alert b {
+  color: var(--doctor-risk);
+}
+
+.precision-calm-doctor .record-progress {
+  gap: 14px;
+  padding: 18px 28px 16px;
+  border-bottom-color: var(--doctor-line);
+  overflow-x: auto;
+}
+
+.precision-calm-doctor .record-progress span {
+  color: #73828a;
+  font-size: 11px;
+}
+
+.precision-calm-doctor .record-progress i {
+  width: 24px;
+  height: 24px;
+  border-color: var(--doctor-line);
+}
+
+.precision-calm-doctor .record-progress span.filled {
+  color: var(--doctor-mint-strong);
+}
+
+.precision-calm-doctor .record-progress span.filled i {
+  border-color: var(--doctor-mint-strong);
+  background: var(--doctor-mint-strong);
+}
+
+.precision-calm-doctor .record-form {
+  gap: 17px;
+  padding: 24px 28px 28px;
+  background: var(--doctor-muted-surface);
+}
+
+.precision-calm-doctor .record-form-title {
+  padding-bottom: 11px;
+  border-bottom-color: var(--doctor-line);
+}
+
+.precision-calm-doctor .record-form-title h4 {
+  color: var(--doctor-ink);
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.precision-calm-doctor .record-form-title > span {
+  color: var(--doctor-muted);
+  line-height: 1.45;
+}
+
+.precision-calm-doctor .record-form label {
+  gap: 7px;
+  color: var(--doctor-muted);
+  font-size: 12px;
+}
+
+.precision-calm-doctor .record-form label > span b {
+  color: var(--doctor-signal-strong);
+}
+
+.precision-calm-doctor .record-form.locked {
+  background: #e8efec;
+}
+
+.precision-calm-doctor .record-form.locked .el-input__wrapper,
+.precision-calm-doctor .record-form.locked .el-textarea__inner {
+  background: #f8fbfa;
+}
+
+.precision-calm-doctor .clinical-orders {
+  gap: 17px;
+  padding: 24px 28px 28px;
+  border-top-color: var(--doctor-line);
+  background: var(--doctor-surface);
+}
+
+.precision-calm-doctor .order-card {
+  gap: 12px;
+  padding: 16px;
+  border-color: var(--doctor-line);
+  border-radius: 11px;
+  background: var(--doctor-muted-surface);
+}
+
+.precision-calm-doctor .order-card-head small,
+.precision-calm-doctor .order-empty {
+  color: var(--doctor-muted);
+}
+
+.precision-calm-doctor .order-line {
+  min-height: 42px;
+  color: var(--doctor-ink);
+  border-bottom-color: var(--doctor-line);
+}
+
+.precision-calm-doctor .order-line:hover,
+.precision-calm-doctor .order-line small {
+  color: var(--doctor-mint-strong);
+}
+
+.precision-calm-doctor .order-detail {
+  color: var(--doctor-muted);
+  background: var(--doctor-mint);
+}
+
+.precision-calm-doctor .record-actions {
+  padding: 16px 28px;
+  border-top-color: var(--doctor-line);
+  background: var(--doctor-surface);
+}
+
+.precision-calm-doctor .record-actions > span {
+  max-width: 450px;
+  color: var(--doctor-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.precision-calm-doctor .canvas-placeholder {
+  min-height: 650px;
+  color: var(--doctor-ink);
+}
+
+.precision-calm-doctor .canvas-placeholder h3 {
+  color: var(--doctor-ink);
+  font-size: 25px;
+  font-weight: 650;
+}
+
+.precision-calm-doctor .canvas-placeholder p {
+  color: var(--doctor-muted);
+  font-size: 13px;
+}
+
+.doctor-signal-node {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 18px;
+  place-items: center;
+  border: 1px solid #a8d5c3;
+  border-radius: 18px;
+  background: var(--doctor-mint);
+}
+
+.doctor-signal-node::before {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--doctor-mint-strong);
+  border-radius: 50%;
+  content: "";
+}
+
+.doctor-signal-node i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--doctor-signal);
+}
+
+.doctor-signal-node i:nth-child(1) { top: 13px; right: 12px; }
+.doctor-signal-node i:nth-child(2) { right: 9px; bottom: 16px; background: var(--doctor-mint-strong); }
+.doctor-signal-node i:nth-child(3) { bottom: 10px; left: 15px; }
+
+.precision-calm-doctor .el-input__wrapper,
+.precision-calm-doctor .el-textarea__inner {
+  min-height: 44px;
+  color: var(--doctor-ink);
+  border-color: #c7d5d0;
+  border-radius: 8px;
+  background: var(--doctor-surface);
+}
+
+.precision-calm-doctor .el-textarea__inner {
+  min-height: 84px;
+}
+
+.precision-calm-doctor .el-input__wrapper.is-focus,
+.precision-calm-doctor .el-textarea__inner:focus {
+  border-color: var(--doctor-signal);
+  box-shadow: 0 0 0 3px rgba(237, 104, 70, .13) !important;
+}
+
+@media (max-width: 1199px) {
+  .precision-calm-doctor .clinical-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .precision-calm-doctor .patient-queue {
+    position: static;
+    max-height: 300px;
+  }
+}
+
+@media (max-width: 820px) {
+  .precision-calm-doctor .agent-task-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .precision-calm-doctor .agent-task-strip__heading {
+    grid-column: 1 / -1;
+    border-right: 0;
+    border-bottom: 1px solid var(--doctor-line);
+  }
+}
+
+@media (max-width: 600px) {
+  .precision-calm-doctor .agent-task-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .precision-calm-doctor .agent-task-strip__heading {
+    grid-column: auto;
+  }
+
+  .precision-calm-doctor .patient-queue {
+    max-height: 280px;
+  }
+
+  .precision-calm-doctor .patient-hero,
+  .precision-calm-doctor .record-form,
+  .precision-calm-doctor .clinical-orders,
+  .precision-calm-doctor .record-actions {
+    padding-inline: 17px;
+  }
+
+  .precision-calm-doctor .clinical-alerts {
+    margin-inline: 17px;
+  }
+
+  .precision-calm-doctor .record-progress {
+    padding-inline: 17px;
+  }
+
+  .precision-calm-doctor .record-actions > span {
+    max-width: none;
+  }
+}

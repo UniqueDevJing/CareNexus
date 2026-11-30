@@ -12,6 +12,7 @@ import './design/patient-trace.css'
 import './design/workspaces.css'
 import './design/layout-structure.css'
 import './design/precision-calm.css'
+import './design/doctor-workspace.css'
 
 const app = createApp(App)
 

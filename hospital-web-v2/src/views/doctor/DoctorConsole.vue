@@ -1,5 +1,5 @@
 <template>
-  <section class="workspace doctor-space" aria-label="医生接诊工作区" :inert="busy">
+  <section class="workspace doctor-space precision-calm-doctor" aria-label="医生接诊工作区" :inert="busy">
     <header class="work-header doctor-header">
       <div><span class="eyebrow">医生工作台 · 今日接诊</span><h2>{{ currentUser.name || currentUser.username }}，从最早到诊的患者开始</h2><p>队列、风险提示和结构化病历放在同一张接诊桌上，记录完成后再提交。</p></div>
       <div class="work-header-actions"><div class="doctor-shift"><span class="status-pip"></span><div><strong>门诊进行中</strong><small>今日排班 · {{ pendingCount }} 位待接诊</small></div></div><button class="secondary-button" @click="load">刷新队列</button></div>
@@ -73,7 +73,7 @@
           </section>
           <footer class="record-actions"><span>{{ emr.locked ? '病历已提交并锁定，患者端将在归档后可见。' : '提交后病历将锁定，无法再次编辑。' }}</span><div><button v-if="!emr.id && !emr.locked" class="text-button" @click="finish(activePatient)">直接结诊</button><button v-if="!emr.locked" class="secondary-button" @click="saveDraft">保存草稿</button><button v-if="!emr.locked" class="primary-button" @click="submit">提交并完成接诊 <span aria-hidden="true">→</span></button></div></footer>
         </template>
-        <div v-else class="canvas-placeholder"><div class="medical-cross" aria-hidden="true">+</div><span class="eyebrow">接诊桌已准备</span><h3>从左侧选择一位患者</h3><p>患者健康背景、风险提示与结构化病历将在这里展开。</p></div>
+        <div v-else class="canvas-placeholder"><div class="doctor-signal-node" aria-hidden="true"><i></i><i></i><i></i></div><span class="eyebrow">接诊桌已准备</span><h3>从左侧选择一位患者</h3><p>患者健康背景、风险提示与结构化病历将在这里展开。</p></div>
       </article>
     </section>
   </section>
@@ -107,6 +107,7 @@ const expandedExamId = ref(null)
 const expandedPrescriptionId = ref(null)
 const examForm = reactive({ itemName: '', itemCode: '', fee: '' })
 const rxForm = reactive({ drugName: '', dosage: '', frequency: '', days: '3', quantity: '1', unitPrice: '0' })
+const listOrEmpty = value => Array.isArray(value) ? value : []
 
 onMounted(load)
 async function load() {
@@ -124,8 +125,8 @@ async function load() {
       api.get('/doctor/registrations'),
       api.get('/doctor/agent-tasks')
     ])
-    regs.value = registrationRows || []
-    agentTasks.value = taskRows || []
+    regs.value = listOrEmpty(registrationRows)
+    agentTasks.value = listOrEmpty(taskRows)
     if (previousRegistrationId && !regs.value.some(row => row.registration_id === previousRegistrationId)) resetActiveEmr()
   } catch (e) {
     resetActiveEmr()
