@@ -103,35 +103,22 @@ jobs:
             echo 'Missing GitHub production secret CARENEXUS_AES_KEY; refusing to generate or print a key in CI.' >&2
             exit 1
           fi
-          printf '%s\n' "$CARENEXUS_AES_KEY" | ssh -p "${PROD_PORT:-22}" \
-            -o ConnectTimeout=30 \
-            -o ServerAliveInterval=30 \
-            -o ServerAliveCountMax=4 \
-            -o TCPKeepAlive=yes \
-            "${PROD_USER}@${PROD_HOST}" 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          service_env="$(systemctl show hospital-v2.service --property=Environment --value 2>/dev/null || true)"
-          if printf '%s\n' "$service_env" | grep -Eq '(^|[[:space:]])CARENEXUS_AES_KEY='; then
+          ssh_opts=(
+            -p "${PROD_PORT:-22}"
+            -o ConnectTimeout=30
+            -o ServerAliveInterval=30
+            -o ServerAliveCountMax=4
+            -o TCPKeepAlive=yes
+          )
+          remote_ssh() { ssh "${ssh_opts[@]}" "${PROD_USER}@${PROD_HOST}" "$@"; }
+          has_key="$(remote_ssh 'if systemctl show hospital-v2.service --property=Environment --value 2>/dev/null | grep -Eq "(^|[[:space:]])CARENEXUS_AES_KEY=.+"; then printf yes; else printf no; fi')"
+          if [ "$has_key" = yes ]; then
             echo 'CARENEXUS_AES_KEY=already-present'
-            exit 0
+          else
+            printf '%s\n' "$CARENEXUS_AES_KEY" | remote_ssh 'set -euo pipefail; umask 077; install -d -m 700 /etc/carenexus; tmp_secret="$(mktemp)"; trap "rm -f \"$tmp_secret\"" EXIT; cat > "$tmp_secret"; test -s "$tmp_secret"; install -m 600 "$tmp_secret" /etc/carenexus/hospital-v2-secrets.env'
+            remote_ssh 'set -euo pipefail; install -d -m 755 /etc/systemd/system/hospital-v2.service.d; printf "[Service]\nEnvironmentFile=/etc/carenexus/hospital-v2-secrets.env\n" > /etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf; chmod 644 /etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf; systemctl daemon-reload'
+            echo 'CARENEXUS_AES_KEY=provisioned'
           fi
-
-          umask 077
-          install -d -m 700 /etc/carenexus
-          install -d -m 755 /etc/systemd/system/hospital-v2.service.d
-          secret_file="/etc/carenexus/hospital-v2-secrets.env"
-          dropin="/etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf"
-          tmp_secret="$(mktemp)"
-          tmp_dropin="$(mktemp)"
-          trap 'rm -f "$tmp_secret" "$tmp_dropin"' EXIT
-          IFS= read -r aes_key
-          printf 'CARENEXUS_AES_KEY=%s\n' "$aes_key" > "$tmp_secret"
-          printf '[Service]\nEnvironmentFile=%s\n' "$secret_file" > "$tmp_dropin"
-          install -m 600 "$tmp_secret" "$secret_file"
-          install -m 644 "$tmp_dropin" "$dropin"
-          systemctl daemon-reload
-          echo 'CARENEXUS_AES_KEY=provisioned'
-          REMOTE
 
       - name: Check production runtime configuration
         env:
@@ -161,11 +148,11 @@ jobs:
 
           for key in AUTH_JWT_SECRET CARENEXUS_AES_KEY LLM_API_KEY AUTH_COOKIE_SECURE; do
             present=1
-            if ! printf '%s\n' "$service_env" | grep -Eq "(^|[[:space:]])${key}="; then
+            if ! printf '%s\n' "$service_env" | grep -Eq "(^|[[:space:]])${key}=.+"; then
               present=0
               while IFS= read -r file; do
                 [ -n "$file" ] || continue
-                if [ -r "$file" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file"; then
+                if [ -r "$file" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=.+" "$file"; then
                   present=1
                   break
                 fi
