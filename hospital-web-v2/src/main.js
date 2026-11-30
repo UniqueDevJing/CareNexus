@@ -21,6 +21,7 @@ import './design/master-data-workspace.css'
 import './design/rules-workspace.css'
 import './design/model-workspace.css'
 import './design/prompt-workspace.css'
+import './design/knowledge-workspace.css'
 
 const app = createApp(App)
 
