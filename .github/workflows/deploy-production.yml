@@ -115,7 +115,13 @@ jobs:
           if [ "$has_key" = yes ]; then
             echo 'CARENEXUS_AES_KEY=already-present'
           else
-            printf '%s\n' "$CARENEXUS_AES_KEY" | remote_ssh 'set -euo pipefail; umask 077; install -d -m 700 /etc/carenexus; tmp_secret="$(mktemp)"; trap "rm -f \"$tmp_secret\"" EXIT; cat > "$tmp_secret"; test -s "$tmp_secret"; install -m 600 "$tmp_secret" /etc/carenexus/hospital-v2-secrets.env'
+            local_secret="$(mktemp)"
+            trap 'rm -f "$local_secret"' EXIT
+            umask 077
+            printf '%s\n' "$CARENEXUS_AES_KEY" > "$local_secret"
+            test -s "$local_secret"
+            scp "${ssh_opts[@]}" "$local_secret" "${PROD_USER}@${PROD_HOST}:/tmp/carenexus-aes-key"
+            remote_ssh 'set -euo pipefail; umask 077; install -d -m 700 /etc/carenexus; test -s /tmp/carenexus-aes-key; install -m 600 /tmp/carenexus-aes-key /etc/carenexus/hospital-v2-secrets.env; rm -f /tmp/carenexus-aes-key'
             remote_ssh 'set -euo pipefail; install -d -m 755 /etc/systemd/system/hospital-v2.service.d; printf "[Service]\nEnvironmentFile=/etc/carenexus/hospital-v2-secrets.env\n" > /etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf; chmod 644 /etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf; systemctl daemon-reload'
             remote_ssh 'grep -Eq "^CARENEXUS_AES_KEY=.+$" /etc/carenexus/hospital-v2-secrets.env'
             echo 'CARENEXUS_AES_KEY=provisioned'
