@@ -1,5 +1,5 @@
 <template>
-  <section class="workspace data-workspace" aria-label="基础数据工作区">
+  <section class="workspace data-workspace precision-calm-data" aria-label="基础数据工作区">
     <section class="page-intro"><div><span class="eyebrow">医院主数据 · Hospital master data</span><h2>医院资源数据台</h2><p>统一维护科室、医生、排班、患者档案与分诊规则，所有变化直接进入实时业务链路。</p></div></section>
     <section v-if="loading || loadError" class="module-state" aria-live="polite">
       <span v-if="loading">正在同步医院基础数据…</span>
@@ -8,13 +8,14 @@
         <el-button size="small" @click="loadAll">重试</el-button>
       </template>
     </section>
-    <section class="data-summary"><button :class="{ active: tab === 'dept' }" @click="tab='dept'"><strong>{{ depts.length }}</strong><span>科室</span></button><button :class="{ active: tab === 'doctor' }" @click="tab='doctor'"><strong>{{ doctors.length }}</strong><span>医生</span></button><button :class="{ active: tab === 'sched' }" @click="tab='sched'"><strong>{{ schedules.length }}</strong><span>排班号源</span></button><button :class="{ active: tab === 'patient' }" @click="tab='patient'"><strong>{{ patients.length }}</strong><span>患者档案</span></button><button :class="{ active: tab === 'tag' }" @click="tab='tag'"><strong>{{ tags.length }}</strong><span>症状标签</span></button><button :class="{ active: tab === 'flag' }" @click="tab='flag'"><strong>{{ flags.length }}</strong><span>危急规则</span></button></section>
+    <section class="data-summary" aria-label="主数据分类"><button :class="{ active: tab === 'dept' }" :aria-pressed="tab === 'dept'" @click="tab='dept'"><strong>{{ depts.length }}</strong><span>科室</span><small>服务入口</small></button><button :class="{ active: tab === 'doctor' }" :aria-pressed="tab === 'doctor'" @click="tab='doctor'"><strong>{{ doctors.length }}</strong><span>医生</span><small>接诊资源</small></button><button :class="{ active: tab === 'sched' }" :aria-pressed="tab === 'sched'" @click="tab='sched'"><strong>{{ schedules.length }}</strong><span>排班号源</span><small>可预约时段</small></button><button :class="{ active: tab === 'patient' }" :aria-pressed="tab === 'patient'" @click="tab='patient'"><strong>{{ patients.length }}</strong><span>患者档案</span><small>身份与病史</small></button><button :class="{ active: tab === 'tag' }" :aria-pressed="tab === 'tag'" @click="tab='tag'"><strong>{{ tags.length }}</strong><span>症状标签</span><small>分诊词表</small></button><button :class="{ active: tab === 'flag' }" :aria-pressed="tab === 'flag'" @click="tab='flag'"><strong>{{ flags.length }}</strong><span>危急规则</span><small>安全边界</small></button></section>
+    <section class="data-context"><div><span class="eyebrow">当前数据域 · {{ activeTabMeta.english }}</span><strong>{{ activeTabMeta.title }}</strong><small>{{ activeTabMeta.hint }} · {{ activeCount }} 条记录</small></div><span class="data-context-note"><i></i>保存后进入实时业务链路，请先核对关键字段</span></section>
     <section class="surface data-table-stage">
     <el-tabs v-model="tab" class="data-tabs">
       <!-- 科室 -->
       <el-tab-pane label="科室" name="dept">
-        <div style="margin-bottom:10px"><el-button type="primary" size="small" @click="open('dept')">新增科室</el-button></div>
-        <el-table :data="depts" size="small" border>
+        <div class="data-toolbar"><div><strong>服务入口</strong><small>科室编码用于分诊与排班关联</small></div><el-button type="primary" size="small" @click="open('dept')">新增科室</el-button></div>
+        <el-table :data="depts" size="small" border empty-text="暂无科室数据">
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column prop="name" label="科室名" width="140" />
           <el-table-column prop="code" label="编码" width="90" />
@@ -27,8 +28,8 @@
 
       <!-- 医生 -->
       <el-tab-pane label="医生" name="doctor">
-        <div style="margin-bottom:10px"><el-button type="primary" size="small" @click="open('doctor')">新增医生（自动开通账号）</el-button></div>
-        <el-table :data="doctors" size="small" border>
+        <div class="data-toolbar"><div><strong>接诊资源</strong><small>医生资料会影响排班、预约和临床接管</small></div><el-button type="primary" size="small" @click="open('doctor')">新增医生（自动开通账号）</el-button></div>
+        <el-table :data="doctors" size="small" border empty-text="暂无医生数据">
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column prop="name" label="姓名" width="100" />
           <el-table-column label="科室" width="110"><template #default="{ row }">{{ deptName(row.department_id) }}</template></el-table-column>
@@ -43,11 +44,11 @@
 
       <!-- 排班 -->
       <el-tab-pane label="排班号源" name="sched">
-        <div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <div class="data-toolbar data-toolbar--actions">
           <el-button type="primary" size="small" @click="open('sched')">新增排班</el-button>
           <el-button size="small" @click="openPostpone()">排班一键顺延</el-button>
         </div>
-        <el-table :data="schedules" size="small" border max-height="420">
+        <el-table :data="schedules" size="small" border max-height="420" empty-text="暂无排班号源">
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column label="医生" width="100"><template #default="{ row }">{{ doctorName(row.doctor_id) }}</template></el-table-column>
           <el-table-column prop="work_date" label="日期" width="110" />
@@ -65,8 +66,8 @@
 
       <!-- 患者档案 -->
       <el-tab-pane label="患者档案" name="patient">
-        <div style="margin-bottom:10px"><el-button type="primary" size="small" @click="open('patient')">新增患者</el-button></div>
-        <el-table :data="patients" size="small" border>
+        <div class="data-toolbar"><div><strong>身份与病史</strong><small>患者信息用于匹配就诊链路，请避免重复建档</small></div><el-button type="primary" size="small" @click="open('patient')">新增患者</el-button></div>
+        <el-table :data="patients" size="small" border empty-text="暂无患者档案">
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column prop="name" label="姓名" width="100" />
           <el-table-column prop="gender" label="性别" width="60" />
@@ -81,8 +82,8 @@
 
       <!-- 症状标签 -->
       <el-tab-pane label="症状标签" name="tag">
-        <div style="margin-bottom:10px"><el-button type="primary" size="small" @click="open('tag')">新增症状标签</el-button></div>
-        <el-table :data="tags" size="small" border>
+        <div class="data-toolbar"><div><strong>分诊词表</strong><small>症状标签会参与科室匹配和风险识别</small></div><el-button type="primary" size="small" @click="open('tag')">新增症状标签</el-button></div>
+        <el-table :data="tags" size="small" border empty-text="暂无症状标签">
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column prop="name" label="标签" width="140" />
           <el-table-column label="归属科室" width="120"><template #default="{ row }">{{ deptName(row.department_id) }}</template></el-table-column>
@@ -95,8 +96,8 @@
 
       <!-- 危急征象 -->
       <el-tab-pane label="危急征象" name="flag">
-        <div style="margin-bottom:10px"><el-button type="primary" size="small" @click="open('flag')">新增危急规则</el-button></div>
-        <el-table :data="flags" size="small" border>
+        <div class="data-toolbar"><div><strong>安全边界</strong><small>危急规则命中后应优先转人工或急诊</small></div><el-button type="primary" size="small" @click="open('flag')">新增危急规则</el-button></div>
+        <el-table :data="flags" size="small" border empty-text="暂无危急规则">
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column prop="name" label="名称" width="120" />
           <el-table-column prop="keywords" label="触发关键词（逗号分隔）" />
@@ -111,6 +112,7 @@
 
     <!-- 通用编辑对话框 -->
     <el-dialog v-model="dlg.visible" :title="dlg.title" width="520px">
+      <div v-if="formError" class="data-form-alert" role="alert"><strong>保存前需要补齐信息</strong><span>{{ formError }}</span></div>
       <el-form label-width="90px" v-if="dlg.type === 'dept'">
         <el-form-item label="科室名"><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="编码"><el-input v-model="form.code" /></el-form-item>
@@ -197,20 +199,32 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, ref, reactive, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../../api'
 
 const tab = ref('dept')
 const depts = ref([]), doctors = ref([]), schedules = ref([]), patients = ref([]), tags = ref([]), flags = ref([])
 const loading = ref(false)
 const loadError = ref('')
+const formError = ref('')
 const dlg = reactive({ visible: false, type: '', title: '' })
 const form = reactive({})
 const pp = reactive({ visible: false, doctorId: null, fromDate: '', days: 7 })
 
 const deptName = id => (depts.value.find(d => d.id === id) || {}).name || id
 const doctorName = id => (doctors.value.find(d => d.id === id) || {}).name || id
+const tabMeta = {
+  dept: { title: '科室目录', english: 'Departments', hint: '维护临床服务入口' },
+  doctor: { title: '医生名册', english: 'Clinicians', hint: '维护接诊资源与专长' },
+  sched: { title: '排班号源', english: 'Schedules', hint: '维护可预约时段' },
+  patient: { title: '患者档案', english: 'Patients', hint: '维护身份与病史信息' },
+  tag: { title: '症状标签', english: 'Symptom tags', hint: '维护分诊匹配词表' },
+  flag: { title: '危急规则', english: 'Red flags', hint: '维护安全边界与处置建议' }
+}
+const activeTabMeta = computed(() => tabMeta[tab.value])
+const activeCount = computed(() => ({ dept: depts, doctor: doctors, sched: schedules, patient: patients, tag: tags, flag: flags }[tab.value].value.length))
+const listOrEmpty = value => Array.isArray(value) ? value.filter(Boolean) : []
 
 async function loadAll() {
   loading.value = true
@@ -221,7 +235,7 @@ async function loadAll() {
       api.get('/admin/departments'), api.get('/admin/doctors'), api.get('/admin/schedules'),
       api.get('/admin/patients'), api.get('/admin/symptom-tags'), api.get('/admin/red-flags')
     ])
-    depts.value = a; doctors.value = b; schedules.value = c; patients.value = d; tags.value = e; flags.value = f
+    depts.value = listOrEmpty(a); doctors.value = listOrEmpty(b); schedules.value = listOrEmpty(c); patients.value = listOrEmpty(d); tags.value = listOrEmpty(e); flags.value = listOrEmpty(f)
   } catch (err) {
     loadError.value = err?.message || '基础数据加载失败，请重试。'
   } finally {
@@ -232,6 +246,7 @@ onMounted(loadAll)
 
 function open(type, row) {
   dlg.type = type; dlg.visible = true
+  formError.value = ''
   dlg.title = (row ? '编辑' : '新增') + { dept: '科室', doctor: '医生', sched: '排班', patient: '患者档案', tag: '症状标签', flag: '危急规则' }[type]
   Object.keys(form).forEach(k => delete form[k])
   const blank = {
@@ -245,6 +260,8 @@ function open(type, row) {
   Object.assign(form, row ? { ...row } : blank)
 }
 async function save() {
+  formError.value = validateForm()
+  if (formError.value) return
   try {
     const url = { dept: '/admin/departments/save', doctor: '/admin/doctors/save', sched: '/admin/schedules/save',
       patient: '/admin/patients/save', tag: '/admin/symptom-tags/save', flag: '/admin/red-flags/save' }[dlg.type]
@@ -256,9 +273,11 @@ async function save() {
 }
 async function delSchedule(row) {
   try {
+    await ElMessageBox.confirm(`确定删除 ${doctorName(row.doctor_id)} ${row.work_date || ''} 的排班吗？`, '确认删除排班', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
     await api.post('/admin/schedules/delete?1=1', { id: row.id })
     ElMessage.success('已删除'); await loadAll()
   } catch (err) {
+    if (err === 'cancel' || err === 'close' || err?.action === 'cancel' || err?.action === 'close') return
     ElMessage.error(err?.message || '删除失败，请稍后重试')
   }
 }
@@ -269,6 +288,7 @@ function openPostpone() {
 }
 async function postpone() {
   try {
+    if (!pp.doctorId || !/^\d{4}-\d{2}-\d{2}$/.test(pp.fromDate) || !Number(pp.days)) { ElMessage.error('请先选择医生、填写有效日期和顺延天数'); return }
     const r = await api.post('/admin/schedules/postpone',
       { doctorId: pp.doctorId, fromDate: pp.fromDate, days: pp.days })
     ElMessage.success('顺延完成，新增 ' + r.created + ' 个班次')
@@ -276,5 +296,20 @@ async function postpone() {
   } catch (err) {
     ElMessage.error(err?.message || '排班顺延失败，请稍后重试')
   }
+}
+function validateForm() {
+  const name = String(form.name || '').trim()
+  if (['dept', 'doctor', 'patient', 'tag', 'flag'].includes(dlg.type) && !name) return '名称不能为空。'
+  if (dlg.type === 'dept' && !String(form.code || '').trim()) return '请填写科室编码，便于分诊和排班关联。'
+  if (dlg.type === 'doctor' && !form.department_id) return '请选择医生所属科室。'
+  if (dlg.type === 'sched') {
+    if (!form.doctor_id) return '请选择排班医生。'
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(form.work_date || ''))) return '日期格式应为 YYYY-MM-DD。'
+    if (!Number(form.total_num) || Number(form.total_num) < 1) return '号源数必须大于 0。'
+  }
+  if (dlg.type === 'tag' && !form.department_id) return '请选择症状标签归属科室。'
+  if (dlg.type === 'flag' && !String(form.keywords || '').trim()) return '请填写至少一个触发关键词。'
+  if (dlg.type === 'flag' && !String(form.advice || '').trim()) return '请填写命中后的处置建议。'
+  return ''
 }
 </script>
