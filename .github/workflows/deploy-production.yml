@@ -115,22 +115,24 @@ jobs:
           if [ "$has_key" = yes ]; then
             echo 'CARENEXUS_AES_KEY=already-present'
           else
-            local_secret="$(mktemp)"
-            trap 'rm -f "$local_secret"' EXIT
-            umask 077
-            printf '%s\n' "$CARENEXUS_AES_KEY" > "$local_secret"
-            test -s "$local_secret"
-            scp_opts=(
-              -P "${PROD_PORT:-22}"
-              -o ConnectTimeout=30
-              -o ServerAliveInterval=30
-              -o ServerAliveCountMax=4
-              -o TCPKeepAlive=yes
-            )
-            scp "${scp_opts[@]}" "$local_secret" "${PROD_USER}@${PROD_HOST}:/tmp/carenexus-aes-key"
-            remote_ssh 'set -euo pipefail; umask 077; install -d -m 700 /etc/carenexus; test -s /tmp/carenexus-aes-key; install -m 600 /tmp/carenexus-aes-key /etc/carenexus/hospital-v2-secrets.env; rm -f /tmp/carenexus-aes-key'
-            remote_ssh 'set -euo pipefail; install -d -m 755 /etc/systemd/system/hospital-v2.service.d; printf "[Service]\nEnvironmentFile=/etc/carenexus/hospital-v2-secrets.env\n" > /etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf; chmod 644 /etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf; systemctl daemon-reload'
-            remote_ssh 'grep -Eq "^CARENEXUS_AES_KEY=.+$" /etc/carenexus/hospital-v2-secrets.env'
+            remote_ssh "CARENEXUS_AES_KEY=$CARENEXUS_AES_KEY bash -s" <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          install -d -m 700 /etc/carenexus
+          install -d -m 755 /etc/systemd/system/hospital-v2.service.d
+          secret_file="/etc/carenexus/hospital-v2-secrets.env"
+          dropin="/etc/systemd/system/hospital-v2.service.d/20-carenexus-secrets.conf"
+          tmp_secret="$(mktemp)"
+          tmp_dropin="$(mktemp)"
+          trap 'rm -f "$tmp_secret" "$tmp_dropin"' EXIT
+          test -n "${CARENEXUS_AES_KEY:-}"
+          printf 'CARENEXUS_AES_KEY=%s\n' "$CARENEXUS_AES_KEY" > "$tmp_secret"
+          printf '[Service]\nEnvironmentFile=%s\n' "$secret_file" > "$tmp_dropin"
+          install -m 600 "$tmp_secret" "$secret_file"
+          install -m 644 "$tmp_dropin" "$dropin"
+          systemctl daemon-reload
+          grep -Eq '^CARENEXUS_AES_KEY=.+$' "$secret_file"
+          REMOTE
             echo 'CARENEXUS_AES_KEY=provisioned'
           fi
 
