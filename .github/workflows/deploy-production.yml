@@ -153,7 +153,10 @@ jobs:
           # containing credentials into the Actions log.
           service_unit="$(systemctl cat hospital-v2.service 2>/dev/null || true)"
           service_env="$(systemctl show hospital-v2.service --property=Environment --value 2>/dev/null || true)"
-          env_files="$(printf '%s\n' "$service_unit" | sed -n 's/^EnvironmentFile=\(-\)\?//p')"
+          env_files="$(
+            printf '%s\n' "$service_unit" | sed -n 's/^[[:space:]]*EnvironmentFile=\(-\)\?//p'
+            printf '%s\n' /etc/carenexus/hospital-v2-secrets.env
+          )"
           missing=0
 
           for key in AUTH_JWT_SECRET CARENEXUS_AES_KEY LLM_API_KEY AUTH_COOKIE_SECURE; do
