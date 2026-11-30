@@ -50,9 +50,22 @@ const router = createRouter({
   }
 })
 
+function readStoredUser() {
+  try {
+    const raw = localStorage.getItem('hospital_user')
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    // 登录态损坏时清理缓存，让守卫按未登录路径恢复，而不是阻断整个路由。
+    localStorage.removeItem('hospital_user')
+    return null
+  }
+}
+
 router.beforeEach(to => {
   if (to.meta.public) return true
-  const user = JSON.parse(localStorage.getItem('hospital_user') || 'null')
+  const user = readStoredUser()
   if (!user) return '/login'
   const group = to.meta.group
   if (group && group !== user.role && user.role !== 'admin') {
