@@ -10,6 +10,7 @@ import './design/tokens.css'
 import './design/foundation.css'
 import './design/patient-trace.css'
 import './design/workspaces.css'
+import './design/layout-structure.css'
 
 const app = createApp(App)
 

@@ -91,7 +91,7 @@
           <ul><li><i></i>发现危急征象，优先提示急诊</li><li><i></i>信息不足时，要求补充或转人工</li><li><i></i>每一次建议都有依据可回看</li></ul>
         </article>
 
-        <details class="patient-profile" open>
+        <details class="patient-profile">
           <summary><div><span class="care-avatar care-avatar--patient">{{ (profile.name || '患').slice(0, 1) }}</span><div><strong>{{ profile.name || '完善健康档案' }}</strong><small>{{ profile.age ? `${profile.gender} · ${profile.age} 岁` : '让医护更快了解你' }}</small></div></div><span>编辑</span></summary>
           <div class="profile-form">
             <label>姓名<el-input v-model="profile.name" /></label>
