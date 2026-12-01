@@ -10,13 +10,19 @@ export const navigation = {
       { path: '/patient/exams', title: '检查结果', tag: '04', hint: '查看已完成的检查' },
       { path: '/patient/prescriptions', title: '我的处方', tag: '05', hint: '查看用药与处方' }
     ],
-    sections: [{ title: '患者服务', links: [
-      { path: '/patient/pre', title: '智能导诊', tag: '01', hint: '描述不适，获得下一步' },
-      { path: '/patient/records', title: '就诊记录', tag: '02', hint: '查看已确认的就诊' },
-      { path: '/patient/bills', title: '费用与预约', tag: '03', hint: '确认支付与凭证' },
-      { path: '/patient/exams', title: '检查结果', tag: '04', hint: '查看已完成的检查' },
-      { path: '/patient/prescriptions', title: '我的处方', tag: '05', hint: '查看用药与处方' }
-    ] }]
+    sections: [
+      { title: '当前就诊', links: [
+        { path: '/patient/pre', title: '智能导诊', tag: '01', hint: '描述不适，获得下一步' }
+      ] },
+      { title: '就诊进展', links: [
+        { path: '/patient/records', title: '就诊记录', tag: '02', hint: '查看已确认的就诊' },
+        { path: '/patient/exams', title: '检查结果', tag: '04', hint: '查看已完成的检查' }
+      ] },
+      { title: '费用与用药', links: [
+        { path: '/patient/bills', title: '费用与预约', tag: '03', hint: '确认支付与凭证' },
+        { path: '/patient/prescriptions', title: '我的处方', tag: '05', hint: '查看用药与处方' }
+      ] }
+    ]
   },
   doctor: {
     label: '医生接诊',

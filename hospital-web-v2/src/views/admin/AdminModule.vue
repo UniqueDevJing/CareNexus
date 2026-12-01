@@ -1,6 +1,14 @@
 <template>
   <section :class="['workspace module-workspace', { 'precision-calm-execution': mode === 'agentRuns' || mode === 'toolLogs', 'precision-calm-prompts': mode === 'prompts', 'precision-calm-knowledge': mode.startsWith('knowledge') }]" :aria-label="title">
     <section class="page-intro"><div><span class="eyebrow">{{ kicker }}</span><h2>{{ title }}</h2><p>{{ description }}</p></div><button class="secondary-button" @click="load">刷新数据</button></section>
+    <WorkspaceDataContext
+      v-if="mode !== 'toolLogs' && mode !== 'agentRuns'"
+      :title="title"
+      :detail="lastLoadedAt ? `本页同步于 ${lastLoadedAt} · 页面只展示当前接口返回结果` : '尚未完成首次同步 · 页面只展示当前接口返回结果'"
+      :status-text="loading ? '正在同步模块数据' : loadError ? '同步异常，请重新加载' : '来源：管理接口 · 变更后请回到运行链路验证'"
+      :state="loading ? 'loading' : loadError ? 'error' : 'ready'"
+      :aria-label="`${title}数据上下文`"
+    />
     <section v-if="mode === 'prompts'" class="prompt-governance"><div><span class="eyebrow">Prompt runtime · 当前运行模板</span><strong>先检查变量，再保存到绑定模型</strong><small>当前后端将模板保存在对话模型配置中；页面不伪造历史版本和评估分数。</small></div><div class="prompt-governance-status"><i></i><span>{{ dirtyPromptCount ? `${dirtyPromptCount} 个模板有未保存修改` : '所有模板与运行配置一致' }}</span><small>生产发布前建议先完成代表性样例评估</small></div></section>
     <section v-if="mode === 'prompts'" class="prompt-runtime-strip" aria-label="Prompt 运行概览"><div><span>绑定模型</span><strong>{{ prompts.length }}</strong><small>当前接口返回</small></div><div><span>变量数量</span><strong>{{ variableCount }}</strong><small>从模板实时解析</small></div><div><span>未保存</span><strong>{{ dirtyPromptCount }}</strong><small>需要人工确认</small></div><div><span>发布状态</span><strong>{{ dirtyPromptCount ? '编辑中' : '稳定' }}</strong><small>当前实例</small></div></section>
     <section v-if="mode === 'prompts'" class="prompt-release-rail" aria-label="Prompt 发布流程"><div><b>01</b><span><strong>编辑模板</strong><small>只修改当前草稿</small></span></div><i>→</i><div><b>02</b><span><strong>检查变量</strong><small>避免运行时缺参</small></span></div><i>→</i><div><b>03</b><span><strong>保存运行配置</strong><small>下一次 Agent 调用生效</small></span></div></section>
@@ -20,6 +28,16 @@
       <section class="surface knowledge-search-panel"><header class="knowledge-subroute-head"><div><span class="eyebrow">Query → evidence · 查询到证据</span><h3>验证 Agent 将看到什么</h3><p>仅展示已完成来源核验或医生审核的可用片段。</p></div><label>检索范围<el-select v-model="knowledgeBaseId" placeholder="全部知识库" clearable><el-option v-for="base in knowledgeBases" :key="base.id" :label="base.name" :value="base.id" /></el-select></label></header><div class="knowledge-search-form"><input v-model="query" aria-label="医学检索问题" placeholder="输入医学问题，例如：哮喘急性发作如何处理？" @keyup.enter="search"><button class="primary-button" type="button" :disabled="searching" @click="search">{{ searching ? '检索中…' : '执行检索' }}</button></div><div v-if="searchError" class="module-state module-state--error" role="alert"><span>{{ searchError }}</span><button class="text-button" type="button" @click="search">重试</button></div><div class="knowledge-search-results"><article v-for="(hit, i) in hits" :key="hit.doc_id || i" class="knowledge-evidence-card"><header><span>RESULT {{ String(i + 1).padStart(2, '0') }}</span><b>{{ Number(hit.score || 0).toFixed(3) }} 相似度</b></header><p>{{ hit.content || hit.text }}</p><div><strong>{{ hit.source_title || '未命名来源' }}</strong><span>{{ hit.source_organization || '来源机构未登记' }} · {{ hit.source_version || '版本未登记' }}</span><a v-if="hit.source_url" :href="hit.source_url" target="_blank" rel="noreferrer">查看来源 ↗</a></div><small>{{ hit.source_notice || '来源摘要不能替代医生诊断、检查或处方。' }}</small><span class="score-bar"><i :style="{ width: `${Math.min(Number(hit.score || 0) * 100, 100)}%` }"></i></span></article><div v-if="searched && !searchError && !hits.length" class="knowledge-search-empty"><span>⌕</span><strong>没有找到可用证据</strong><p>尝试换一种问法，或先完成文档来源核验。</p></div><div v-if="!searched" class="knowledge-search-placeholder">输入问题后，这里会展示实际进入 Agent 上下文的知识片段。</div></div></section>
     </section>
     <section v-else-if="mode === 'toolLogs' || mode === 'agentRuns'" class="execution-records">
+      <section class="execution-data-context" aria-label="执行记录数据上下文">
+        <div>
+          <span class="eyebrow">数据上下文 · Trace data</span>
+          <strong>{{ mode === 'toolLogs' ? '工具调用记录' : 'Agent 运行记录' }}</strong>
+          <small>{{ lastLoadedAt ? `本页同步于 ${lastLoadedAt}` : '尚未完成首次同步' }} · 仅展示当前接口返回的可追踪记录</small>
+        </div>
+        <span class="execution-data-status" :class="{ 'execution-data-status--loading': loading, 'execution-data-status--error': loadError }">
+          <i></i>{{ loading ? '正在同步记录' : loadError ? '同步异常，请重新加载' : `来源：${mode === 'toolLogs' ? '工具日志接口' : 'Agent 运行接口'}` }}
+        </span>
+      </section>
       <section class="execution-metrics" aria-label="执行记录摘要">
         <article class="execution-metric"><span>记录总数 <em>TRACE</em></span><strong>{{ rows.length }}</strong><small>{{ mode === 'toolLogs' ? '最近 100 条工具调用' : '最近 20 次 Agent 运行' }}</small></article>
         <article class="execution-metric execution-metric--ok"><span>完成记录 <em>SUCCESS</em></span><strong>{{ successCount }}</strong><small>状态为成功或完成</small></article>
@@ -29,7 +47,7 @@
       <section class="execution-layout">
         <article class="surface execution-feed">
           <header class="panel-head"><div><span class="eyebrow">{{ mode === 'toolLogs' ? '工具调用 · Tool log' : '运行回放 · Agent trace' }}</span><h3>{{ mode === 'toolLogs' ? '工具调用日志' : 'Agent 执行时间线' }}</h3><p class="panel-note">先用状态、来源或关键词缩小范围，再打开一条记录查看步骤、工具和原始载荷。</p></div><span class="execution-count">{{ filteredRows.length }} / {{ rows.length }}</span></header>
-          <div class="execution-toolbar"><label class="execution-search"><span>查找记录</span><input v-model="executionQuery" type="search" :placeholder="mode === 'toolLogs' ? '工具码、来源或 Run ID' : 'Run ID、科室或医生'" /></label><div class="execution-filters" role="group" aria-label="记录状态筛选"><button v-for="filter in executionFilters" :key="filter.value" :class="{ active: executionFilter === filter.value }" type="button" @click="executionFilter = filter.value">{{ filter.label }} <span>{{ filterCount(filter.value) }}</span></button></div><div v-if="mode === 'toolLogs'" class="execution-filters execution-filters--source" role="group" aria-label="调用来源筛选"><button v-for="filter in sourceFilters" :key="filter.value" :class="{ active: executionSource === filter.value }" type="button" @click="executionSource = filter.value">{{ filter.label }}</button></div></div>
+          <div class="execution-toolbar"><label class="execution-search"><span>查找记录</span><input v-model="executionQuery" type="search" :placeholder="mode === 'toolLogs' ? '工具码、来源或 Run ID' : 'Run ID、科室或医生'" /></label><div class="execution-filters" role="group" aria-label="记录状态筛选"><button v-for="filter in executionFilters" :key="filter.value" :class="{ active: executionFilter === filter.value }" :aria-pressed="executionFilter === filter.value" type="button" @click="executionFilter = filter.value">{{ filter.label }} <span>{{ filterCount(filter.value) }}</span></button></div><div v-if="mode === 'toolLogs'" class="execution-filters execution-filters--source" role="group" aria-label="调用来源筛选"><button v-for="filter in sourceFilters" :key="filter.value" :class="{ active: executionSource === filter.value }" :aria-pressed="executionSource === filter.value" type="button" @click="executionSource = filter.value">{{ filter.label }}</button></div><button v-if="hasExecutionFilters" class="execution-clear" type="button" @click="clearExecutionFilters">清除筛选</button></div>
           <div v-if="loading" class="module-state" role="status">正在同步运行记录…</div><div v-else-if="loadError" class="module-state module-state--error" role="alert"><strong>运行记录暂时无法加载</strong><span>{{ loadError }}</span><button class="text-button" type="button" @click="load">重新加载</button></div><div v-else-if="!rows.length" class="execution-empty"><span>∅</span><strong>当前没有可展示记录</strong><p>{{ mode === 'toolLogs' ? '当工具被 Agent 或人工测试调用后，这里会保留完整的成功、失败和来源信息。' : '当 Agent 完成一次分诊运行后，这里会保留可回放的步骤和上下文。' }}</p></div><div v-else-if="!filteredRows.length" class="execution-empty"><span>⌁</span><strong>没有符合条件的记录</strong><p>切换筛选条件或清空搜索词即可返回全部执行记录。</p><button class="text-button" type="button" @click="clearExecutionFilters">清除筛选</button></div><div v-else class="execution-list"><button v-for="r in filteredRows" :key="r.id || r.run_id" class="execution-row" :class="{ 'execution-row--running': isRunning(r) }" type="button" @click="openDetail(r)"><span :class="['execution-state', isSuccessful(r) ? 'ok' : isRunning(r) ? 'running' : 'risk']" aria-hidden="true"></span><span class="execution-primary"><strong>{{ recordName(r) }}</strong><small>{{ secondaryLabel(r) }}</small></span><span class="execution-status" :class="{ 'execution-status--risk': isAttention(r), 'execution-status--running': isRunning(r) }">{{ statusLabel(r) }}</span><span class="execution-meta"><b>{{ duration(r) }} ms</b><small>{{ r.create_time || '实时记录' }}</small></span><span class="execution-action">查看详情 <i>↗</i></span></button></div>
         </article>
         <aside class="surface execution-guide"><span class="eyebrow">Traceability / 可追踪性</span><h3>从一次运行回到可核验事实</h3><p>记录状态本身不是临床结论。异常运行应结合原始输入、模型版本、工具调用和人工复核记录判断。</p><div class="execution-guide-list"><div><b>01</b><span><strong>先看状态</strong><small>区分成功、失败和未完成。</small></span></div><div><b>02</b><span><strong>再看耗时</strong><small>定位慢调用或外部依赖。</small></span></div><div><b>03</b><span><strong>最后看详情</strong><small>从 Run 关联到步骤和工具日志。</small></span></div></div></aside>
@@ -54,7 +72,7 @@ const description = computed(() => ({ prompts: '把变量、版本和用途放�
 const prompts = ref([{ name: '预问诊与分诊 Agent', description: '症状理解、风险识别与科室推荐。', template: '请基于患者症状{{symptoms}}，输出结构化分诊建议。', originalTemplate: '请基于患者症状{{symptoms}}，输出结构化分诊建议。', variables: ['{{symptoms}}'], modelRow: null, dirty: false, saving: false, error: '' }])
 const docs = ref([]); const rows = ref([]); const hits = ref([]); const query = ref(''); const searched = ref(false); const detailVisible = ref(false); const detail = ref(null); const timeline = ref([]); const relatedToolLogs = ref([]); const detailLoading = ref(false); const detailError = ref('')
 const knowledgeBases = ref([]); const knowledgeBaseId = ref(null)
-const loading = ref(false); const loadError = ref(''); const searching = ref(false); const searchError = ref('')
+const loading = ref(false); const loadError = ref(''); const searching = ref(false); const searchError = ref(''); const lastLoadedAt = ref('')
 const executionFilter = ref('all'); const executionSource = ref('all'); const executionQuery = ref('')
 const executionFilters = [{ value: 'all', label: '全部' }, { value: 'success', label: '已完成' }, { value: 'running', label: '运行中' }, { value: 'attention', label: '需关注' }]
 const sourceFilters = [{ value: 'all', label: '全部来源' }, { value: 'agent', label: 'Agent' }, { value: 'manual', label: '人工测试' }]
@@ -62,6 +80,7 @@ const filteredRows = computed(() => rows.value.filter(row => { const q = executi
 const successCount = computed(() => rows.value.filter(isSuccessful).length)
 const attentionCount = computed(() => rows.value.filter(isAttention).length)
 const averageDuration = computed(() => { const values = rows.value.map(row => Number(row.cost_ms ?? row.duration_ms)).filter(Number.isFinite); return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0 })
+const hasExecutionFilters = computed(() => executionFilter.value !== 'all' || executionSource.value !== 'all' || Boolean(executionQuery.value.trim()))
 const dirtyPromptCount = computed(() => prompts.value.filter(prompt => prompt.dirty).length)
 const variableCount = computed(() => prompts.value.reduce((count, prompt) => count + prompt.variables.length, 0))
 const knowledgeBaseName = computed(() => knowledgeBases.value.find(base => base.id === knowledgeBaseId.value)?.name || '全部知识库')
@@ -81,6 +100,7 @@ function secondaryLabel(row) { return mode.value === 'toolLogs' ? `${sourceLabel
 function duration(row) { const value = Number(row?.cost_ms ?? row?.duration_ms); return Number.isFinite(value) ? value : 0 }
 function filterCount(value) { return value === 'all' ? rows.value.length : value === 'success' ? successCount.value : value === 'running' ? rows.value.filter(isRunning).length : attentionCount.value }
 function clearExecutionFilters() { executionFilter.value = 'all'; executionSource.value = 'all'; executionQuery.value = '' }
+function formatLoadedAt(date = new Date()) { return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) }
 function formatPayload(value) { if (value == null || value === '') return '暂无记录'; try { return JSON.stringify(typeof value === 'string' ? JSON.parse(value) : value, null, 2) } catch (_) { return String(value) } }
 const firstStep = computed(() => timeline.value[0] || null)
 const detailTitle = computed(() => detail.value ? `${detail.value.tool_code ? '工具调用' : 'Agent 运行'} · ${recordName(detail.value)}` : '执行详情')
@@ -88,6 +108,7 @@ function reviewStatusLabel(status) { return { SOURCE_VERIFIED: '来源已核验'
 async function load() {
   loading.value = true
   loadError.value = ''
+  lastLoadedAt.value = ''
   docs.value = []
   rows.value = []
   detailVisible.value = false
@@ -100,6 +121,7 @@ async function load() {
     else if (mode.value === 'knowledgeDocs' || mode.value === 'knowledgeChunks' || mode.value === 'knowledgeSearch') { knowledgeBases.value = listOrEmpty(await api.get('/admin/knowledge/bases')); knowledgeBaseId.value = knowledgeBases.value[0]?.id || null; docs.value = knowledgeBaseId.value ? listOrEmpty(await api.get('/admin/knowledge/docs', { baseId: knowledgeBaseId.value })) : [] }
     else if (mode.value === 'agentRuns') rows.value = listOrEmpty(await api.get('/admin/dashboard/runs'))
     else if (mode.value === 'toolLogs') rows.value = listOrEmpty(await api.get('/admin/dashboard/tool-logs'))
+    lastLoadedAt.value = formatLoadedAt()
   } catch (e) { loadError.value = e.response?.data?.msg || e.message || '加载失败'; ElMessage.error(loadError.value) }
   finally { loading.value = false }
 }

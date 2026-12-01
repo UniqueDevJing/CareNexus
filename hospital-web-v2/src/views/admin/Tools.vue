@@ -6,6 +6,13 @@
     </section>
 
     <section class="tool-governance-note"><div><i></i><strong>数据库开关已接入运行时</strong><span>停用工具会从下一次 Agent 的工具清单中移除；人工测试仍会直接调用服务端分发逻辑。</span></div><span class="tool-governance-note__tag">DATABASE SWITCH</span></section>
+    <WorkspaceDataContext
+      title="工具注册表"
+      :detail="lastLoadedAt ? `本页同步于 ${lastLoadedAt} · 当前页面以接口返回为准` : '尚未完成首次同步 · 当前页面以接口返回为准'"
+      :status-text="loading ? '正在同步工具' : loadError ? '同步异常，请重新加载' : '来源：工具注册接口 · 可回看调用审计'"
+      :state="loading ? 'loading' : loadError ? 'error' : 'ready'"
+      aria-label="工具注册表数据上下文"
+    />
 
     <section class="tool-metrics" aria-label="工具运行概览"><div><span>工具总数</span><strong>{{ tools.length }}</strong><small>当前注册表返回</small></div><div><span>Agent 可见</span><strong>{{ enabledCount }}</strong><small>enabled = 1</small></div><div><span>已停用</span><strong>{{ disabledCount }}</strong><small>不会进入下一次工具清单</small></div><div><span>筛选结果</span><strong>{{ filteredTools.length }}</strong><small>{{ filterQuery ? '匹配当前搜索' : '当前全部工具' }}</small></div></section>
 
@@ -34,7 +41,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../../api'
 
-const tools = ref([]); const loading = ref(false); const loadError = ref(''); const dialog = ref(false); const regDlg = ref(false); const cur = ref(null); const args = ref('{}'); const result = ref(''); const testError = ref(''); const testStatus = ref('idle'); const testing = ref(false); const testDuration = ref(null); const filterQuery = ref(''); const statusFilter = ref('all')
+const tools = ref([]); const loading = ref(false); const loadError = ref(''); const lastLoadedAt = ref(''); const dialog = ref(false); const regDlg = ref(false); const cur = ref(null); const args = ref('{}'); const result = ref(''); const testError = ref(''); const testStatus = ref('idle'); const testing = ref(false); const testDuration = ref(null); const filterQuery = ref(''); const statusFilter = ref('all')
 const reg = reactive({ id: null, tool_code: '', name: '', description: '', param_schema: '[]', enabled: 1, sort: 70 })
 const filters = [{ value: 'all', label: '全部' }, { value: 'enabled', label: 'Agent 可调用' }, { value: 'disabled', label: '已停用' }]
 const enabledCount = computed(() => tools.value.filter(isEnabled).length); const disabledCount = computed(() => tools.value.length - enabledCount.value)
@@ -43,7 +50,8 @@ function isEnabled(tool) { return !!tool && Number(tool.enabled) === 1 }
 function schemaFields(tool) { try { const fields = JSON.parse(tool?.param_schema || '[]'); return Array.isArray(fields) ? fields.filter(field => field && field.name) : [] } catch (_) { return [] } }
 function requiredFields(tool) { return schemaFields(tool).filter(field => field.required).length }
 function clearFilters() { filterQuery.value = ''; statusFilter.value = 'all' }
-async function load() { loading.value = true; loadError.value = ''; tools.value = []; try { tools.value = await api.get('/admin/tools') || [] } catch (e) { loadError.value = e.response?.data?.msg || e.message || '工具注册表加载失败'; ElMessage.error(loadError.value) } finally { loading.value = false } }
+function formatLoadedAt(date = new Date()) { return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) }
+async function load() { loading.value = true; loadError.value = ''; lastLoadedAt.value = ''; tools.value = []; try { tools.value = await api.get('/admin/tools') || []; lastLoadedAt.value = formatLoadedAt() } catch (e) { loadError.value = e.response?.data?.msg || e.message || '工具注册表加载失败'; ElMessage.error(loadError.value) } finally { loading.value = false } }
 async function toggle(tool) { try { await api.post('/admin/tools/toggle', { id: tool.id }); ElMessage.success(`${tool.tool_code} 已${isEnabled(tool) ? '停用' : '开放 Agent 调用'}`); await load() } catch (e) { ElMessage.error(e.response?.data?.msg || e.message || '工具状态更新失败') } }
 function openTest(tool) { cur.value = tool; args.value = '{}'; result.value = ''; testError.value = ''; testStatus.value = 'idle'; testing.value = false; testDuration.value = null; dialog.value = true }
 async function runTest() { if (!cur.value) return; testError.value = ''; result.value = ''; testStatus.value = 'running'; testing.value = true; const started = performance.now(); try { let parsed = {}; try { parsed = JSON.parse(args.value || '{}') } catch (_) { testError.value = '参数不是合法 JSON。'; testStatus.value = 'failed'; return } if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') { testError.value = '工具参数必须是 JSON 对象。'; testStatus.value = 'failed'; return }; const response = await api.post('/admin/tools/test', { code: cur.value.tool_code }, parsed); result.value = typeof response.result === 'string' ? response.result : JSON.stringify(response.result, null, 2); testStatus.value = /"error"\s*:/.test(result.value) ? 'failed' : 'success' } catch (e) { testError.value = e.response?.data?.msg || e.message || '人工测试失败'; testStatus.value = 'failed'; ElMessage.error(testError.value) } finally { testDuration.value = Math.round(performance.now() - started); testing.value = false } }

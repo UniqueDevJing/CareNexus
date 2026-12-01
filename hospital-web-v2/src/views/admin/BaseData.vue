@@ -9,7 +9,7 @@
       </template>
     </section>
     <section class="data-summary" aria-label="主数据分类"><button :class="{ active: tab === 'dept' }" :aria-pressed="tab === 'dept'" @click="tab='dept'"><strong>{{ depts.length }}</strong><span>科室</span><small>服务入口</small></button><button :class="{ active: tab === 'doctor' }" :aria-pressed="tab === 'doctor'" @click="tab='doctor'"><strong>{{ doctors.length }}</strong><span>医生</span><small>接诊资源</small></button><button :class="{ active: tab === 'sched' }" :aria-pressed="tab === 'sched'" @click="tab='sched'"><strong>{{ schedules.length }}</strong><span>排班号源</span><small>可预约时段</small></button><button :class="{ active: tab === 'patient' }" :aria-pressed="tab === 'patient'" @click="tab='patient'"><strong>{{ patients.length }}</strong><span>患者档案</span><small>身份与病史</small></button><button :class="{ active: tab === 'tag' }" :aria-pressed="tab === 'tag'" @click="tab='tag'"><strong>{{ tags.length }}</strong><span>症状标签</span><small>分诊词表</small></button><button :class="{ active: tab === 'flag' }" :aria-pressed="tab === 'flag'" @click="tab='flag'"><strong>{{ flags.length }}</strong><span>危急规则</span><small>安全边界</small></button></section>
-    <section class="data-context"><div><span class="eyebrow">当前数据域 · {{ activeTabMeta.english }}</span><strong>{{ activeTabMeta.title }}</strong><small>{{ activeTabMeta.hint }} · {{ activeCount }} 条记录</small></div><span class="data-context-note"><i></i>保存后进入实时业务链路，请先核对关键字段</span></section>
+    <section class="data-context"><div><span class="eyebrow">当前数据域 · {{ activeTabMeta.english }}</span><strong>{{ activeTabMeta.title }}</strong><small>{{ activeTabMeta.hint }} · {{ activeCount }} 条记录 · {{ lastLoadedAt ? `同步于 ${lastLoadedAt}` : '尚未完成首次同步' }}</small></div><span class="data-context-note"><i></i>{{ loading ? '正在同步基础数据' : loadError ? '同步异常，请重新加载' : '保存后进入实时业务链路，请先核对关键字段' }}</span></section>
     <section class="surface data-table-stage">
     <el-tabs v-model="tab" class="data-tabs">
       <!-- 科室 -->
@@ -207,6 +207,7 @@ const tab = ref('dept')
 const depts = ref([]), doctors = ref([]), schedules = ref([]), patients = ref([]), tags = ref([]), flags = ref([])
 const loading = ref(false)
 const loadError = ref('')
+const lastLoadedAt = ref('')
 const formError = ref('')
 const dlg = reactive({ visible: false, type: '', title: '' })
 const form = reactive({})
@@ -229,13 +230,14 @@ const listOrEmpty = value => Array.isArray(value) ? value.filter(Boolean) : []
 async function loadAll() {
   loading.value = true
   loadError.value = ''
+  lastLoadedAt.value = ''
   depts.value = []; doctors.value = []; schedules.value = []; patients.value = []; tags.value = []; flags.value = []
   try {
     const [a, b, c, d, e, f] = await Promise.all([
       api.get('/admin/departments'), api.get('/admin/doctors'), api.get('/admin/schedules'),
       api.get('/admin/patients'), api.get('/admin/symptom-tags'), api.get('/admin/red-flags')
     ])
-    depts.value = listOrEmpty(a); doctors.value = listOrEmpty(b); schedules.value = listOrEmpty(c); patients.value = listOrEmpty(d); tags.value = listOrEmpty(e); flags.value = listOrEmpty(f)
+    depts.value = listOrEmpty(a); doctors.value = listOrEmpty(b); schedules.value = listOrEmpty(c); patients.value = listOrEmpty(d); tags.value = listOrEmpty(e); flags.value = listOrEmpty(f); lastLoadedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
   } catch (err) {
     loadError.value = err?.message || '基础数据加载失败，请重试。'
   } finally {

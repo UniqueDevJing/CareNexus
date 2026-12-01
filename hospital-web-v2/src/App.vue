@@ -1,6 +1,6 @@
 <template>
   <router-view v-if="$route.meta.public" />
-  <div v-else class="app-shell evidence-ledger-shell precision-calm-shell" :class="{ 'nav-open': navOpen }" :data-role="role || 'workspace'">
+  <div v-else class="app-shell evidence-ledger-shell precision-calm-shell" :class="{ 'nav-open': navOpen }" :data-role="role || 'workspace'" :data-workspace="route.meta?.group || role || 'workspace'">
     <a class="skip-link" href="#main-workspace">跳到主要工作区</a>
     <button v-if="navOpen" class="nav-scrim" aria-label="关闭导航" @click="navOpen = false"></button>
 
@@ -34,25 +34,36 @@
         <div class="page-head"><span class="page-kicker">CareNexus · {{ roleConfig.label }}</span><h1>{{ currentTitle }}</h1></div>
         <div class="topbar-session"><span class="topbar-date">{{ todayLabel }}</span><span class="session-state"><i aria-hidden="true"></i>{{ roleConfig.session }}</span><div class="user-chip"><span class="user-avatar role-avatar" :data-role="role">{{ roleConfig.avatar }}</span><div><strong>{{ user.name || user.username }}</strong><small>{{ roleConfig.label }}</small></div></div></div>
       </header>
-      <div ref="routeStage" class="route-stage"><router-view /></div>
+      <div v-if="routeRoleMismatch" class="role-boundary" role="status" aria-live="polite">
+        <span class="role-boundary-mark" aria-hidden="true">{{ roleConfig.avatar }}</span>
+        <div>
+          <span class="eyebrow">访问范围已切换</span>
+          <h2>正在打开{{ roleConfig.label }}工作台</h2>
+          <p>当前地址属于其他角色，CareNexus 已阻止不匹配的工作内容继续显示。</p>
+        </div>
+        <button class="primary-button" type="button" @click="router.replace(roleHome[role])">进入{{ roleConfig.label }}</button>
+      </div>
+      <div v-else ref="routeStage" class="route-stage"><router-view /></div>
     </main>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { gsap } from 'gsap'
 import { getNavigation, getRoleMeta } from './config/navigation'
+import { normalizeRole, roleHome } from './router'
 
 const route = useRoute()
+const router = useRouter()
 const routeStage = ref(null)
 const navOpen = ref(false)
 const user = computed(() => {
   route.fullPath
   try { return JSON.parse(localStorage.getItem('hospital_user') || '{}') } catch { return {} }
 })
-const role = computed(() => user.value.role)
+const role = computed(() => normalizeRole(user.value.role))
 const roleConfig = computed(() => ({ ...getRoleMeta(role.value), ...getNavigation(role.value) }))
 const brandSubtitle = computed(() => ({
   patient: '患者智能体',
@@ -61,8 +72,15 @@ const brandSubtitle = computed(() => ({
   admin: '运营与安全工作台'
 }[role.value] || '门诊协同系统'))
 const currentTitle = computed(() => route.meta?.title || '智慧医院')
+const routeRoleMismatch = computed(() => Boolean(route.meta?.group && role.value && route.meta.group !== role.value))
 const todayLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())
 let motion
+
+function enforceRoleBoundary() {
+  if (routeRoleMismatch.value && roleHome[role.value] && route.path !== roleHome[role.value]) {
+    router.replace(roleHome[role.value])
+  }
+}
 
 function animateRoute() {
   motion?.revert()
@@ -76,8 +94,15 @@ function animateRoute() {
   })
 }
 
-onMounted(animateRoute)
-watch(() => route.fullPath, animateRoute)
+onMounted(() => {
+  enforceRoleBoundary()
+  animateRoute()
+})
+watch(() => route.fullPath, () => {
+  enforceRoleBoundary()
+  animateRoute()
+})
+watch(role, enforceRoleBoundary)
 onUnmounted(() => motion?.revert())
 
 function logout() {

@@ -4,6 +4,7 @@ import {
 } from 'element-plus'
 import 'element-plus/dist/index.css'
 import App from './App.vue'
+import WorkspaceDataContext from './components/WorkspaceDataContext.vue'
 import router from './router'
 import './styles.css'
 import './design/tokens.css'
@@ -24,6 +25,7 @@ import './design/prompt-workspace.css'
 import './design/knowledge-workspace.css'
 import './design/knowledge-subroutes.css'
 import './design/tool-registry.css'
+import './design/interaction-system.css'
 
 const app = createApp(App)
 
@@ -57,4 +59,5 @@ const components = {
   ElSwitch, ElTable, ElTableColumn, ElTabs, ElTabPane, ElTag, ElUpload
 }
 Object.entries(components).forEach(([name, component]) => app.component(name, component))
+app.component('WorkspaceDataContext', WorkspaceDataContext)
 app.use(router).mount('#app')

@@ -1,0 +1,124 @@
+/* Shared interaction contract. Role workspaces may change color, but not control geometry. */
+:root {
+  --cn-control-height: 42px;
+  --cn-control-height-touch: 44px;
+  --cn-control-radius: 8px;
+  --cn-control-radius-compact: 6px;
+  --cn-focus-ring: 0 0 0 3px rgba(27, 88, 117, .16);
+  --cn-status-radius: 999px;
+}
+
+.evidence-ledger-shell :where(.primary-button, .secondary-button, .send-button) {
+  min-height: var(--cn-control-height);
+  border-radius: var(--cn-control-radius);
+  line-height: 1;
+}
+
+.evidence-ledger-shell :where(.text-button) {
+  min-height: 36px;
+  border-radius: var(--cn-control-radius-compact);
+  line-height: 1.2;
+}
+
+.evidence-ledger-shell :where(.primary-button, .secondary-button, .send-button, .text-button):disabled {
+  cursor: not-allowed;
+  opacity: .48;
+  transform: none;
+}
+
+.evidence-ledger-shell :where(.queue-status, .risk-badge, .chip, .execution-status, .tool-state, .episode-state) {
+  min-height: 24px;
+  padding-inline: 9px;
+  border-radius: var(--cn-status-radius);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.evidence-ledger-shell :where(.el-input__wrapper, .el-textarea__inner, .el-input-number, .el-select__wrapper) {
+  border-radius: var(--cn-control-radius);
+}
+
+.evidence-ledger-shell .workspace-data-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-muted);
+}
+
+.evidence-ledger-shell .workspace-data-context > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.evidence-ledger-shell .workspace-data-context strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.evidence-ledger-shell .workspace-data-context small,
+.evidence-ledger-shell .workspace-data-status {
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.evidence-ledger-shell .workspace-data-status {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  text-align: right;
+}
+
+.evidence-ledger-shell .workspace-data-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 0 4px var(--sage);
+}
+
+.evidence-ledger-shell .workspace-data-context--loading .workspace-data-status i {
+  background: var(--gold);
+  box-shadow: 0 0 0 4px rgba(200, 145, 48, .13);
+}
+
+.evidence-ledger-shell .workspace-data-context--error .workspace-data-status {
+  color: var(--rust);
+}
+
+.evidence-ledger-shell .workspace-data-context--error .workspace-data-status i {
+  background: var(--rust);
+  box-shadow: 0 0 0 4px rgba(171, 79, 88, .12);
+}
+
+.evidence-ledger-shell :where(.el-input__wrapper.is-focus, .el-textarea__inner:focus, .el-input-number:focus-within, .el-select__wrapper.is-focused) {
+  box-shadow: var(--cn-focus-ring) !important;
+}
+
+@media (max-width: 600px) {
+  .evidence-ledger-shell .workspace-data-context {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px 16px;
+  }
+
+  .evidence-ledger-shell .workspace-data-status {
+    text-align: left;
+  }
+
+  .evidence-ledger-shell :where(.primary-button, .secondary-button, .send-button) {
+    min-height: var(--cn-control-height-touch);
+  }
+
+  .evidence-ledger-shell :where(.text-button) {
+    min-height: 40px;
+  }
+}

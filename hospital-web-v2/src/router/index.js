@@ -17,6 +17,18 @@ const DoctorConsole = () => import('../views/doctor/DoctorConsole.vue')
 const NurseConsole = () => import('../views/nurse/NurseConsole.vue')
 const Login = () => import('../views/Login.vue')
 
+export const roleHome = {
+  patient: '/patient/pre',
+  nurse: '/nurse/triage',
+  doctor: '/doctor/console',
+  admin: '/admin/dashboard'
+}
+
+export function normalizeRole(role) {
+  const value = String(role || '').trim().toLowerCase()
+  return Object.prototype.hasOwnProperty.call(roleHome, value) ? value : null
+}
+
 const routes = [
   { path: '/', redirect: '/patient/pre' },
   { path: '/login', name: 'login', component: Login, meta: { public: true, title: '登录' } },
@@ -67,9 +79,14 @@ router.beforeEach(to => {
   if (to.meta.public) return true
   const user = readStoredUser()
   if (!user) return '/login'
+  const role = normalizeRole(user.role)
+  if (!role) {
+    localStorage.removeItem('hospital_user')
+    return '/login'
+  }
   const group = to.meta.group
-  if (group && group !== user.role) {
-    return user.role === 'admin' ? '/admin/dashboard' : user.role === 'doctor' ? '/doctor/console' : user.role === 'nurse' ? '/nurse/triage' : '/patient/pre'
+  if (group && group !== role) {
+    return roleHome[role]
   }
   return true
 })

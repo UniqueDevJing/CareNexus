@@ -10,6 +10,13 @@
     </section>
     <section class="rule-flow"><div><span>01</span><b>症状标签</b><small>{{ tags.length }} 个语义锚点</small></div><i>→</i><div><span>02</span><b>科室映射</b><small>{{ maps.length }} 条路由规则</small></div><i>→</i><div class="critical"><span>03</span><b>危急拦截</b><small>{{ flags.length }} 条安全规则</small></div></section>
     <section class="rule-governance"><div><span class="eyebrow">规则治理 · CDS governance</span><strong>少而准，先解释再触发</strong><small>每条规则都应能回答：命中了什么、为什么路由、下一步由谁接手。</small></div><div class="rule-governance-status"><i></i><span>{{ flags.length ? `${flags.length} 条危急规则已接入` : '暂无危急规则' }}</span><small>当前页面仅维护规则，不替代临床判断</small></div></section>
+    <WorkspaceDataContext
+      title="分诊规则图谱"
+      :detail="lastLoadedAt ? `本页同步于 ${lastLoadedAt} · 保存后会影响后续分诊行为` : '尚未完成首次同步 · 保存后会影响后续分诊行为'"
+      :status-text="loading ? '正在同步规则' : loadError ? '同步异常，请重新加载' : '来源：分诊规则接口 · 保存前请核对影响范围'"
+      :state="loading ? 'loading' : loadError ? 'error' : 'ready'"
+      aria-label="分诊规则数据上下文"
+    />
     <section class="surface symptom-stage">
       <div class="sym-grid">
         <!-- ① 症状标签 -->
@@ -152,6 +159,7 @@ const maps = ref([])
 const flags = ref([])
 const loading = ref(false)
 const loadError = ref('')
+const lastLoadedAt = ref('')
 const tagError = ref('')
 const mapError = ref('')
 const flagError = ref('')
@@ -175,6 +183,7 @@ function listOrEmpty(value) { return Array.isArray(value) ? value.filter(Boolean
 async function load() {
   loading.value = true
   loadError.value = ''
+  lastLoadedAt.value = ''
   depts.value = []; tags.value = []; maps.value = []; flags.value = []
   try {
     const [d, t, m, f] = await Promise.all([
@@ -183,7 +192,7 @@ async function load() {
       api.get('/admin/symptom-maps'),
       api.get('/admin/red-flags')
     ])
-    depts.value = listOrEmpty(d); tags.value = listOrEmpty(t); maps.value = listOrEmpty(m); flags.value = listOrEmpty(f)
+    depts.value = listOrEmpty(d); tags.value = listOrEmpty(t); maps.value = listOrEmpty(m); flags.value = listOrEmpty(f); lastLoadedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
   } catch (err) {
     loadError.value = err?.message || '症状规则加载失败，请重试。'
   } finally {

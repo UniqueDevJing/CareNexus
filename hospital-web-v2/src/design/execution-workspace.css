@@ -39,6 +39,66 @@
   gap: 24px;
 }
 
+.precision-calm-execution .execution-data-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--execution-line);
+  border-radius: 14px;
+  background: var(--execution-muted-surface);
+}
+
+.precision-calm-execution .execution-data-context > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.precision-calm-execution .execution-data-context strong {
+  color: var(--execution-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.precision-calm-execution .execution-data-context small,
+.precision-calm-execution .execution-data-status {
+  color: var(--execution-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.precision-calm-execution .execution-data-status {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  text-align: right;
+}
+
+.precision-calm-execution .execution-data-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--execution-signal);
+  box-shadow: 0 0 0 4px rgba(237, 104, 70, .12);
+}
+
+.precision-calm-execution .execution-data-status--loading i {
+  background: var(--pc-focus);
+  box-shadow: 0 0 0 4px rgba(27, 88, 117, .12);
+}
+
+.precision-calm-execution .execution-data-status--error {
+  color: var(--execution-risk);
+}
+
+.precision-calm-execution .execution-data-status--error i {
+  background: var(--execution-risk);
+  box-shadow: 0 0 0 4px rgba(171, 79, 88, .12);
+}
+
 .precision-calm-execution .execution-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -469,7 +529,7 @@
 
 .precision-calm-execution .execution-toolbar {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto auto;
+  grid-template-columns: minmax(180px, 1fr) auto auto auto;
   gap: 8px;
   align-items: end;
   margin-bottom: 14px;
@@ -506,6 +566,26 @@
 .precision-calm-execution .execution-toolbar .execution-filters {
   padding-bottom: 0;
   border-bottom: 0;
+}
+
+.precision-calm-execution .execution-clear {
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--execution-signal-strong);
+  border: 1px solid #b8d7ce;
+  border-radius: 8px;
+  background: var(--execution-surface);
+  cursor: pointer;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.precision-calm-execution .execution-clear:hover,
+.precision-calm-execution .execution-clear:focus-visible {
+  color: #fff;
+  border-color: var(--execution-signal-strong);
+  background: var(--execution-signal-strong);
+  outline: none;
 }
 
 .precision-calm-execution .execution-filters--source button {
@@ -806,6 +886,17 @@
 }
 
 @media (max-width: 600px) {
+  .precision-calm-execution .execution-data-context {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px 16px;
+  }
+
+  .precision-calm-execution .execution-data-status {
+    text-align: left;
+  }
+
   .precision-calm-execution .execution-toolbar .execution-filters {
     overflow-x: auto;
     flex-wrap: nowrap;

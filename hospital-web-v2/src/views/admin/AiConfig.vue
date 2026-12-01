@@ -2,6 +2,13 @@
   <section class="workspace model-workspace precision-calm-models" aria-label="AI 模型配置工作区">
     <section class="page-intro"><div><span class="eyebrow">模型运行 · Model runtime</span><h2>AI 模型与提示词</h2><p>把对话模型和向量模型作为可解释的运行时资源管理：先确认用途、凭据和状态，再让配置进入临床工作流。</p></div><button class="primary-button" @click="openNew">新增模型配置</button></section>
     <section class="model-governance"><div><span class="eyebrow">运行治理 · Runtime governance</span><strong>配置可以热更新，密钥不能进浏览器</strong><small>页面只维护模型元数据；凭据由服务端环境变量注入，连通测试也经由服务端完成。</small></div><div class="model-governance-status"><i></i><span>{{ credentialCount ? `${credentialCount} 个配置已接入凭据` : '等待服务端凭据' }}</span><small>配置改变会影响下一次 Agent 调用</small></div></section>
+    <WorkspaceDataContext
+      title="模型运行资源"
+      :detail="lastLoadedAt ? `本页同步于 ${lastLoadedAt} · 密钥状态只来自服务端` : '尚未完成首次同步 · 密钥状态只来自服务端'"
+      :status-text="loading ? '正在同步模型' : loadError ? '同步异常，请重新加载' : '来源：模型配置接口 · 密钥不进入浏览器'"
+      :state="loading ? 'loading' : loadError ? 'error' : 'ready'"
+      aria-label="模型运行资源数据上下文"
+    />
     <section class="model-runtime-strip" aria-label="模型运行概览">
       <div><span>运行资源</span><strong>{{ models.length }}</strong><small>已登记模型</small></div>
       <div><span>对话模型</span><strong>{{ chatCount }}</strong><small>CHAT 路由</small></div>
@@ -71,6 +78,7 @@ import { api } from '../../api'
 const models = ref([])
 const loading = ref(false)
 const loadError = ref('')
+const lastLoadedAt = ref('')
 const formError = ref('')
 const testBusy = ref(false)
 const dlg = ref(false)
@@ -85,7 +93,8 @@ const credentialCount = computed(() => models.value.filter(m => Number(m.has_api
 function listOrEmpty(value) { return Array.isArray(value) ? value.filter(Boolean) : [] }
 function purposeText(purpose) { return purpose === 'EMBEDDING' ? '向量模型' : '对话模型' }
 
-async function load() { loading.value = true; loadError.value = ''; models.value = []; try { models.value = listOrEmpty(await api.get('/admin/ai-models')) } catch (e) { loadError.value = e.response?.data?.msg || e.message || '模型配置加载失败'; ElMessage.error(loadError.value) } finally { loading.value = false } }
+function formatLoadedAt(date = new Date()) { return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) }
+async function load() { loading.value = true; loadError.value = ''; lastLoadedAt.value = ''; models.value = []; try { models.value = listOrEmpty(await api.get('/admin/ai-models')); lastLoadedAt.value = formatLoadedAt() } catch (e) { loadError.value = e.response?.data?.msg || e.message || '模型配置加载失败'; ElMessage.error(loadError.value) } finally { loading.value = false } }
 onMounted(load)
 
 function openNew() {

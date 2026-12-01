@@ -5,6 +5,16 @@
       <div class="work-header-actions"><span class="ops-health"><i></i><strong>系统运行中</strong><small>{{ ov.doctorOnline || 0 }} 位医生在线</small></span><button class="secondary-button" @click="load">刷新数据</button></div>
     </section>
     <div v-if="loading" class="surface module-state" role="status">正在同步运营数据…</div><div v-else-if="loadError" class="surface module-state module-state--error" role="alert"><span>{{ loadError }}</span><button class="text-button" type="button" @click="load">重新加载</button></div>
+    <section class="dashboard-data-context" aria-label="运营数据上下文">
+      <div>
+        <span class="eyebrow">数据上下文 · Operations data</span>
+        <strong>以本次运营接口返回结果为准</strong>
+        <small>{{ lastLoadedAt ? `本页同步于 ${lastLoadedAt}` : '尚未完成首次同步' }} · 指标用于运营观察，不替代临床判断</small>
+      </div>
+      <span class="dashboard-data-status" :class="{ 'dashboard-data-status--loading': loading, 'dashboard-data-status--error': loadError }">
+        <i></i>{{ loading ? '正在同步数据' : loadError ? '同步异常，请重新加载' : '来源：运营接口 · 可回看执行轨迹' }}
+      </span>
+    </section>
 
     <section class="metric-grid metric-grid--four" aria-label="运营核心指标">
       <article class="metric-tile"><span>累计分诊建议</span><strong>{{ ov.totalSuggestion || 0 }}</strong><small>Agent 平均 {{ ov.avgAgentLatencyMs || 0 }}ms</small></article>
@@ -103,7 +113,12 @@ const toolLogs = ref([])
 const reviewNotes = reactive({})
 const loading = ref(false)
 const loadError = ref('')
+const lastLoadedAt = ref('')
 const listOrEmpty = value => Array.isArray(value) ? value : []
+
+function formatLoadedAt(date = new Date()) {
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+}
 
 function short(s) { if (!s) return '—'; return s.length > 60 ? s.slice(0, 60) + '…' : s }
 function capacity(d) { return d.slots ? Math.min(Math.round((d.used / d.slots) * 100), 100) : 0 }
@@ -123,6 +138,7 @@ async function load() {
     runs.value = listOrEmpty(runRows)
     enh.value = enhanced && typeof enhanced === 'object' && !Array.isArray(enhanced) ? enhanced : {}
     manualReviews.value = listOrEmpty(reviewRows)
+    lastLoadedAt.value = formatLoadedAt()
   }
   catch (e) { loadError.value = e.response?.data?.msg || e.message || '运营数据加载失败' }
   finally { loading.value = false }

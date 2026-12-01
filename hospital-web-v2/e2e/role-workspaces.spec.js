@@ -19,3 +19,82 @@ for (const [role, path, heading] of workspaces) {
     expect(errors).toEqual([])
   })
 }
+
+test('role boundary redirects a stale patient URL before patient UI mounts', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'admin', name: '系统管理员', role: 'ADMIN' })))
+  await page.route('**/v2/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data: [] }) }))
+  await page.goto('/CareNexus/patient/pre')
+  await expect(page).toHaveURL(/\/CareNexus\/admin\/dashboard$/)
+  await expect(page.locator('.app-shell[data-role="admin"][data-workspace="admin"]')).toBeVisible()
+  await expect(page.getByText('运营看板', { exact: false }).first()).toBeVisible()
+  await expect(page.getByText('智能预问诊', { exact: false })).toHaveCount(0)
+})
+
+test('admin workspace stays within the viewport at every supported breakpoint', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'admin', name: '系统管理员', role: 'admin' })))
+  await page.route('**/v2/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data: [] }) }))
+  await page.goto('/CareNexus/admin/dashboard')
+  await expect(page.locator('.app-shell[data-role="admin"]')).toBeVisible()
+  const viewport = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }))
+  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1)
+})
+
+test('admin dashboard exposes data source and latest client sync state', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'admin', name: '系统管理员', role: 'admin' })))
+  await page.route('**/v2/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data: [] }) }))
+  await page.goto('/CareNexus/admin/dashboard')
+  await expect(page.locator('.dashboard-data-context')).toContainText('以本次运营接口返回结果为准')
+  await expect(page.locator('.dashboard-data-context')).toContainText('本页同步于')
+  await expect(page.locator('.dashboard-data-status')).toContainText('来源：运营接口')
+})
+
+test('execution records expose source context and recover filtered results', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'admin', name: '系统管理员', role: 'admin' })))
+  await page.route('**/v2/api/**', route => {
+    const url = route.request().url()
+    const body = url.endsWith('/admin/dashboard/runs')
+      ? { code: 200, data: [{ run_id: 701, status: 'DONE', final_department_name: '呼吸内科', final_doctor_name: '张医生', cost_ms: 128, create_time: '2026-12-02 10:20:00' }] }
+      : { code: 200, data: [] }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+  await page.goto('/CareNexus/admin/agent-runs')
+  await expect(page.locator('.execution-data-context')).toContainText('Agent 运行记录')
+  await expect(page.locator('.execution-data-context')).toContainText('来源：Agent 运行接口')
+  await expect(page.locator('.execution-row')).toContainText('Run #701')
+  await page.getByRole('button', { name: /需关注/ }).click()
+  await expect(page.locator('.execution-empty')).toContainText('没有符合条件的记录')
+  await page.locator('.execution-clear').click()
+  await expect(page.locator('.execution-row')).toContainText('Run #701')
+  const viewport = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }))
+  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1)
+})
+
+test('nurse triage list makes red-flag priority explicit', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'nurse', name: '值班护士', role: 'nurse' })))
+  await page.route('**/v2/api/**', route => {
+    const url = route.request().url()
+    const body = url.endsWith('/nurse/triage/queue')
+      ? { code: 200, data: [{ suggestion_id: 101, patient_name: '李女士', department_name: '急诊医学科', status: 'PENDING', red_flag: true, queue_code: 'TRIAGE-101' }] }
+      : { code: 200, data: [] }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+  await page.goto('/CareNexus/nurse/triage')
+  await expect(page.locator('.nurse-row .queue-status.alert')).toHaveText('风险优先')
+  await expect(page.locator('.nurse-row')).toContainText('风险优先')
+})
+
+test('nurse empty triage uses one focused empty state', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'nurse', name: '值班护士', role: 'nurse' })))
+  await page.route('**/v2/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data: [] }) }))
+  await page.goto('/CareNexus/nurse/triage')
+  await expect(page.locator('.nurse-grid.nurse-grid--empty')).toBeVisible()
+  await expect(page.locator('.nurse-grid .canvas-placeholder')).toHaveCount(0)
+})
+
+test('patient navigation is grouped by the task a patient came to complete', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'patient', name: '患者演示', role: 'patient' })))
+  await page.route('**/v2/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data: [] }) }))
+  await page.goto('/CareNexus/patient/pre')
+  await expect(page.locator('.nav-section')).toHaveText(['当前就诊', '就诊进展', '费用与用药'])
+  await expect(page.locator('.nav-item')).toHaveCount(5)
+})

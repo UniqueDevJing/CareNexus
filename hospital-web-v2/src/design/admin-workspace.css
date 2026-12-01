@@ -49,6 +49,66 @@
   box-shadow: 0 0 0 6px var(--admin-mint);
 }
 
+.precision-calm-admin .dashboard-data-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  background: var(--admin-muted-surface);
+}
+
+.precision-calm-admin .dashboard-data-context > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.precision-calm-admin .dashboard-data-context strong {
+  color: var(--admin-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.precision-calm-admin .dashboard-data-context small,
+.precision-calm-admin .dashboard-data-status {
+  color: var(--admin-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.precision-calm-admin .dashboard-data-status {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  text-align: right;
+}
+
+.precision-calm-admin .dashboard-data-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--admin-mint-strong);
+  box-shadow: 0 0 0 4px var(--admin-mint);
+}
+
+.precision-calm-admin .dashboard-data-status--loading i {
+  background: var(--pc-focus);
+  box-shadow: 0 0 0 4px rgba(27, 88, 117, .12);
+}
+
+.precision-calm-admin .dashboard-data-status--error {
+  color: var(--admin-risk);
+}
+
+.precision-calm-admin .dashboard-data-status--error i {
+  background: var(--admin-risk);
+  box-shadow: 0 0 0 4px rgba(185, 70, 85, .12);
+}
+
 .precision-calm-admin .metric-tile,
 .precision-calm-admin .review-panel,
 .precision-calm-admin .pipeline-panel,
@@ -315,6 +375,17 @@
   .precision-calm-admin .capacity-panel,
   .precision-calm-admin .trace-panel {
     padding-inline: 17px;
+  }
+
+  .precision-calm-admin .dashboard-data-context {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px 16px;
+  }
+
+  .precision-calm-admin .dashboard-data-status {
+    text-align: left;
   }
 
   .precision-calm-admin .review-row {
