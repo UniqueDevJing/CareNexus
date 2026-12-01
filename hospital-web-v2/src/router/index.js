@@ -68,10 +68,11 @@ router.beforeEach(to => {
   const user = readStoredUser()
   if (!user) return '/login'
   const group = to.meta.group
-  if (group && group !== user.role && user.role !== 'admin') {
-    return user.role === 'doctor' ? '/doctor/console' : user.role === 'nurse' ? '/nurse/triage' : '/patient/pre'
+  if (group && group !== user.role) {
+    return user.role === 'admin' ? '/admin/dashboard' : user.role === 'doctor' ? '/doctor/console' : user.role === 'nurse' ? '/nurse/triage' : '/patient/pre'
   }
   return true
 })
 
 export default router
+
