@@ -69,7 +69,6 @@ function readStoredUser() {
     const parsed = JSON.parse(raw)
     return parsed && typeof parsed === 'object' ? parsed : null
   } catch {
-    // 登录态损坏时清理缓存，让守卫按未登录路径恢复，而不是阻断整个路由。
     localStorage.removeItem('hospital_user')
     return null
   }
@@ -85,9 +84,7 @@ router.beforeEach(to => {
     return '/login'
   }
   const group = to.meta.group
-  if (group && group !== role) {
-    return roleHome[role]
-  }
+  if (group && group !== role) return roleHome[role]
   return true
 })
 

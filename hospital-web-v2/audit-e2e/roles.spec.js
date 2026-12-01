@@ -25,16 +25,17 @@ test.beforeAll(async ({ browser }) => {
   }
 })
 
-for (const [role, destination] of [['patient','patient/pre'],['nurse','nurse/triage'],['doctor','doctor/console'],['admin','admin/dashboard']]) {
+for (const [role, destination] of [['patient', 'patient/pre'], ['nurse', 'nurse/triage'], ['doctor', 'doctor/console'], ['admin', 'admin/dashboard']]) {
   test(`${role} real session mounts workspace without failed APIs`, async ({ browser }) => {
     const failures = []
     const session = await openAs(browser, role)
     const { page } = session
-    page.on('response', response => { if (response.url().includes('/v2/api/') && response.status() >= 400) failures.push(`${response.status()} ${new URL(response.url()).pathname}`) })
+    page.on('response', response => {
+      if (response.url().includes('/v2/api/') && response.status() >= 400) failures.push(`${response.status()} ${new URL(response.url()).pathname}`)
+    })
     await page.goto(`./${destination}`)
     await expect(page).toHaveURL(new RegExp(destination))
     await expect(page.locator('main')).toBeVisible()
-    // 患者工作台可能保持 SSE/状态请求，真实验收使用固定观察窗口，不把长连接误判为页面未完成。
     await page.waitForTimeout(2000)
     expect(failures).toEqual([])
     if (role === 'patient') {
@@ -76,7 +77,6 @@ test('admin can open every management route against the real backend', async ({ 
   page.on('response', response => {
     if (response.url().includes('/v2/api/') && response.status() >= 400) failures.push(`${response.status()} ${new URL(response.url()).pathname}`)
   })
-  await login(page, 'admin')
   for (const route of routes) {
     await page.goto(route)
     await expect(page.locator('main')).toBeVisible()
@@ -95,7 +95,6 @@ test('patient payment guard reflects real zero-balance safety boundary', async (
   page.on('response', response => {
     if (response.url().includes('/v2/api/') && response.status() >= 400) failures.push(`${response.status()} ${new URL(response.url()).pathname}`)
   })
-  await login(page, 'patient')
   await page.goto('./patient/bills')
   await expect(page.locator('main')).toBeVisible()
   await page.waitForTimeout(1000)
