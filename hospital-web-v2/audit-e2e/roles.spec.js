@@ -16,6 +16,12 @@ for (const [role, destination] of [['patient','patient/pre'],['nurse','nurse/tri
       await expect(page).toHaveURL(/patient\/pre/)
       await expect(page.getByRole('button', { name: '发送', exact: false })).toBeDisabled()
     }
+    if (role === 'admin') {
+      await page.goto('./patient/pre')
+      await expect(page).toHaveURL(/admin\/dashboard/)
+      await expect(page.locator('.app-shell')).toHaveAttribute('data-role', 'admin')
+      await expect(page.getByRole('heading', { name: '智能预问诊' })).toHaveCount(0)
+    }
   })
 }
 
