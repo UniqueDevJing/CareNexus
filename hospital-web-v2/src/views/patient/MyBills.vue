@@ -13,7 +13,7 @@
       <div v-if="loading" class="surface records-state" role="status">正在同步账单与支付流水…</div>
       <div v-else-if="error" class="surface records-state records-state--error" role="alert"><strong>账单暂时无法加载</strong><span>{{ error }}</span><button class="text-button" type="button" @click="loadBills">重新加载</button></div>
       <article v-for="bill in bills" :key="bill.id" class="surface billing-card">
-        <header><button class="billing-summary-button" type="button" :aria-expanded="expandedId === bill.id" @click="toggleDetail(bill)"><span class="billing-type"><span>{{ billIcon(bill.bill_type) }}</span><span><span class="eyebrow">{{ bill.bill_type }} · #{{ bill.id }}</span><strong>{{ bill.description || typeLabel(bill.bill_type) }}</strong></span></span><span class="billing-summary-arrow" aria-hidden="true">{{ expandedId === bill.id ? '收起' : '详情' }} ⌄</span></button><span :class="['queue-status', bill.status === 'PAID' ? 'done' : bill.status === 'REFUNDED' ? 'waiting' : 'pending']">{{ statusLabel(bill.status) }}</span></header>
+        <header><button class="billing-summary-button" type="button" :aria-expanded="expandedId === bill.id" @click="toggleDetail(bill)"><span class="billing-type"><span class="billing-type__icon" aria-hidden="true">{{ billIcon(bill.bill_type) }}</span><span class="billing-type__copy"><span class="eyebrow">{{ bill.bill_type }} · #{{ bill.id }}</span><strong>{{ bill.description || typeLabel(bill.bill_type) }}</strong></span></span><span class="billing-summary-arrow" aria-hidden="true">{{ expandedId === bill.id ? '收起' : '详情' }} ⌄</span></button><span :class="['queue-status', bill.status === 'PAID' ? 'done' : bill.status === 'REFUNDED' ? 'waiting' : 'pending']">{{ statusLabel(bill.status) }}</span></header>
         <div class="billing-meta"><span>{{ bill.department_name || '门诊服务' }}<b v-if="bill.doctor_name"> · {{ bill.doctor_name }}医生</b></span><span>{{ bill.create_time || '—' }}</span></div>
         <footer><strong>¥ {{ formatAmount(bill.amount) }}</strong><button v-if="bill.status === 'UNPAID'" class="primary-button" @click="openPay(bill)">立即支付 <span aria-hidden="true">→</span></button><span v-else class="billing-paid">{{ bill.status === 'PAID' ? `支付完成${bill.paid_at ? ` · ${bill.paid_at}` : ''}` : '已完成退费' }}</span></footer>
         <section v-if="expandedId === bill.id" class="record-inline-detail" aria-live="polite">
@@ -83,9 +83,11 @@ function statusLabel(value) { return ({ UNPAID: '待支付', PAID: '已支付', 
 <style scoped>
 .billing-summary-button { display: flex; min-width: 0; flex: 1; align-items: center; padding: 0; color: inherit; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .billing-summary-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
-.billing-summary-button .billing-type { display: flex; align-items: center; justify-content: flex-start; }
-.billing-summary-button .billing-type > span:last-child { display: grid; gap: 4px; min-width: 0; }
-.billing-summary-button strong { color: var(--ink); font-size: 17px; font-weight: 600; }
+.billing-summary-button .billing-type { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
+.billing-summary-button .billing-type__icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; color: var(--teal-dark); background: var(--sage); font: 600 12px/1 var(--mono); }
+.billing-summary-button .billing-type__copy { display: grid; gap: 5px; min-width: 0; width: auto; height: auto; place-items: initial; border-radius: 0; background: transparent; font: inherit; }
+.billing-summary-button .billing-type__copy .eyebrow { display: block; line-height: 1.25; }
+.billing-summary-button strong { display: block; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.3; }
 .billing-summary-arrow { flex: 0 0 auto; color: var(--teal-dark); font-size: 11px; font-weight: 600; }
 .record-inline-detail { display: grid; gap: 14px; padding: 16px 0 2px; border-top: 1px solid var(--line); }
 .inline-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

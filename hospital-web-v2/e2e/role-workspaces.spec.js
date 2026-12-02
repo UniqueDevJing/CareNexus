@@ -126,3 +126,37 @@ test('patient records mark an elapsed appointment as expired and keep text align
   expect(layout.leftDelta).toBeLessThanOrEqual(1)
   expect(layout.overflow).toBeLessThanOrEqual(1)
 })
+
+test('patient bills keep the registration identity block aligned', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'patient', name: '患者演示', role: 'patient' })))
+  await page.route('**/v2/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    const data = path.endsWith('/patient/payment/balance')
+      ? { balance: 0 }
+      : path.endsWith('/patient/payment/bills')
+        ? [{ id: 2, bill_type: 'REGISTRATION', description: '门诊挂号', amount: 30, status: 'UNPAID', department_name: '神经内科', doctor_name: '费医生', create_time: '2026-11-28T18:29:46' }]
+        : []
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data }) })
+  })
+  await page.goto('/CareNexus/patient/bills')
+
+  const card = page.locator('.billing-card').first()
+  await expect(card).toContainText('REGISTRATION · #2')
+  await expect(card).toContainText('神经内科')
+  const layout = await card.evaluate(element => {
+    const icon = element.querySelector('.billing-type__icon').getBoundingClientRect()
+    const copy = element.querySelector('.billing-type__copy').getBoundingClientRect()
+    return {
+      copyStartsAfterIcon: copy.left >= icon.right + 8,
+      copyHeight: copy.height,
+      overflow: element.scrollWidth - element.clientWidth
+    }
+  })
+  expect(layout.copyStartsAfterIcon).toBe(true)
+  expect(layout.copyHeight).toBeGreaterThan(30)
+  expect(layout.overflow).toBeLessThanOrEqual(1)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileLayout = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }))
+  expect(mobileLayout.scrollWidth).toBeLessThanOrEqual(mobileLayout.clientWidth + 1)
+})
