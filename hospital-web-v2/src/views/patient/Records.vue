@@ -144,9 +144,10 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api'
+import { appointmentState } from '../../utils/appointmentStatus'
 
 const SEGMENTS = [
   { key: 'chief_complaint', no: '02', label: '主诉' },
@@ -167,22 +168,27 @@ const detail = ref(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const detailPanel = ref(null)
+const nowTick = ref(Date.now())
 let requestSequence = 0
+let statusTimer
 
 const archivedCount = computed(() => recs.value.filter(row => row.status === 'SUBMITTED').length)
 const timelineItems = computed(() => [
-  ...regs.value.map(row => ({
-    key: `registration-${row.id}`,
-    kind: 'registration',
-    data: row,
-    date: row.work_date || '待定日期',
-    period: periodLabel(row.period),
-    title: row.department_name || `科室 ${row.department_id}`,
-    summary: `${row.doctor_name || `医生 ${row.doctor_id || '待定'}`} · ${paymentLabel(row.payment_status)}`,
-    doctorLabel: row.doctor_name ? `${row.doctor_name} 医生` : `医生 ${row.doctor_id || '待定'}`,
-    statusLabel: registrationStatus(row.status),
-    statusTone: row.status === 'DONE' ? 'done' : 'waiting'
-  })),
+  ...regs.value.map(row => {
+    const state = appointmentState(row, new Date(nowTick.value))
+    return {
+      key: `registration-${row.id}`,
+      kind: 'registration',
+      data: row,
+      date: row.work_date || '待定日期',
+      period: periodLabel(row.period),
+      title: row.department_name || `科室 ${row.department_id}`,
+      summary: `${row.doctor_name || `医生 ${row.doctor_id || '待定'}`} · ${paymentLabel(row.payment_status)}`,
+      doctorLabel: row.doctor_name ? `${row.doctor_name} 医生` : `医生 ${row.doctor_id || '待定'}`,
+      statusLabel: state.label,
+      statusTone: state.tone
+    }
+  }),
   ...recs.value.map(row => ({
     key: `record-${row.id}`,
     kind: 'record',
@@ -198,10 +204,11 @@ const timelineItems = computed(() => [
 ].sort((a, b) => `${b.date}-${b.kind}`.localeCompare(`${a.date}-${a.kind}`)))
 
 const activeRecord = computed(() => detail.value || (selected.value?.kind === 'record' ? selected.value.data : findLinkedRecord(selected.value?.data)) || {})
+const selectedAppointmentState = computed(() => appointmentState(selected.value?.data, new Date(nowTick.value)))
 const selectedStatusLabel = computed(() => selected.value?.kind === 'record'
   ? (activeRecord.value.status === 'SUBMITTED' ? '已归档' : '书写中')
-  : registrationStatus(selected.value?.data?.status))
-const selectedStatusTone = computed(() => selectedStatusLabel.value === '已归档' || selectedStatusLabel.value === '已完成' ? 'done' : 'waiting')
+  : selectedAppointmentState.value.label)
+const selectedStatusTone = computed(() => selected.value?.kind === 'record' ? (selectedStatusLabel.value === '已归档' ? 'done' : 'waiting') : selectedAppointmentState.value.tone)
 const selectedDate = computed(() => selected.value?.data?.work_date || '日期待定')
 const selectedPeriod = computed(() => periodLabel(selected.value?.data?.period))
 const selectedDoctor = computed(() => selected.value?.data?.doctor_name || `医生 ${selected.value?.data?.doctor_id || '待定'}`)
@@ -276,7 +283,6 @@ function findLinkedRecord(registration) {
 }
 
 function isSelected(item) { return selected.value?.key === item.key }
-function registrationStatus(status) { return status === 'DONE' ? '已完成' : status === 'CANCEL' ? '已取消' : '待就诊' }
 function paymentLabel(status) { return status === 'PAID' ? '费用已支付' : status === 'REFUNDED' ? '已退款' : '待支付' }
 function periodLabel(period) { return period === 'AM' ? '上午' : period === 'PM' ? '下午' : period || '时段待定' }
 async function focusDetail() {
@@ -284,12 +290,19 @@ async function focusDetail() {
   if (window.innerWidth < 900) detailPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  statusTimer = window.setInterval(() => { nowTick.value = Date.now() }, 60 * 1000)
+})
+onUnmounted(() => window.clearInterval(statusTimer))
 </script>
 
 <style scoped>
 .records-workspace { gap: 24px; }
-.records-intro { align-items: center; }
+.records-intro { align-items: flex-start; }
+.records-intro > div, .records-panel-head > div, .detail-header > div { min-width: 0; }
+.records-intro h2, .records-intro p, .records-overview, .timeline-panel, .record-detail { text-align: left; }
+.records-intro .secondary-button { flex: 0 0 auto; margin-top: 26px; }
 .records-intro h2 { margin-bottom: 8px; }
 .records-overview { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(120px, .55fr)); gap: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow); }
 .overview-primary, .overview-stat { min-height: 108px; padding: 20px 22px; }
@@ -320,10 +333,12 @@ onMounted(load)
 .timeline-card:hover { border-color: var(--sage-strong); background: #fbfcf8; transform: translateY(-1px); }
 .timeline-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .timeline-card--active { border-color: var(--teal); background: #f1f7f3; box-shadow: inset 3px 0 var(--teal); }
-.timeline-card-top, .timeline-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.timeline-card-top, .timeline-card-footer { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .timeline-type { color: var(--teal-dark); font: 600 10px/1.2 var(--mono); letter-spacing: .08em; }
 .queue-status { display: inline-flex; min-height: 22px; align-items: center; padding: 0 8px; border-radius: 12px; color: #93634c; background: #f6e9df; font-size: 10px; white-space: nowrap; }
 .queue-status.done { color: var(--teal-dark); background: var(--sage); }
+.queue-status.cancelled { color: #6c6970; background: #ececef; }
+.queue-status.expired { color: #8b5f2c; background: #f4e5c8; }
 .timeline-title { overflow: hidden; color: var(--ink); font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .timeline-summary { overflow: hidden; color: var(--ink-soft); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .timeline-card-footer { padding-top: 8px; color: var(--ink-soft); border-top: 1px solid var(--line); font-size: 11px; }
@@ -369,6 +384,7 @@ onMounted(load)
 }
 
 @media (max-width: 600px) {
+  .records-intro .secondary-button { margin-top: 0; }
   .records-overview { grid-template-columns: repeat(3, 1fr); }
   .overview-primary { grid-column: 1 / -1; min-height: 94px; border-right: 0; border-bottom: 1px solid var(--line); }
   .overview-stat { min-height: 84px; padding: 15px 14px; }

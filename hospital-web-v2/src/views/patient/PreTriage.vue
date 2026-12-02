@@ -14,7 +14,7 @@
       <i aria-hidden="true"></i>
       <span :class="['care-step', { 'is-current': suggested && !registered }]" ><b>02</b><strong>选择安排</strong><small>{{ suggested ? '请选择时间' : '自动匹配' }}</small></span>
       <i aria-hidden="true"></i>
-      <span :class="['care-step', { 'is-current': registered }]" ><b>03</b><strong>确认预约</strong><small>{{ registered ? '已完成' : '待确认' }}</small></span>
+      <span :class="['care-step', { 'is-current': registered && !registrationExpired }]" ><b>03</b><strong>确认预约</strong><small>{{ registered ? (registrationExpired ? '已过期' : '已完成') : '待确认' }}</small></span>
     </nav>
 
     <section class="patient-consult-layout care-trace-layout">
@@ -80,9 +80,14 @@
             <div v-if="!slots.length" class="slot-empty-state"><strong>当前推荐医生暂无可预约号源</strong><p>科室建议仍然有效，但预约需要真实号源。你可以刷新号源，或重新描述需求让系统匹配其他医生。</p><div class="slot-empty-actions"><button type="button" class="secondary-button" :disabled="busy" @click="loadSlots">刷新号源</button><button type="button" class="text-button" :disabled="busy" @click="start">重新匹配</button></div></div>
             <button v-else class="primary-button primary-button--wide" :disabled="!selectedSlotId || busy" @click="doRegister">确认预约所选时间 →</button>
           </div>
-          <button v-else-if="registered" class="primary-button primary-button--wide" disabled>预约已完成</button>
+          <button v-else-if="registered" class="primary-button primary-button--wide" disabled>{{ registrationExpired ? '预约已过期，请重新预问诊' : '预约已完成' }}</button>
           <div v-else class="booking-handoff">当前暂无可约号源，请稍后重试或联系门诊服务台。</div>
-          <div v-if="registered" class="booking-proof"><small>预约凭证 · {{ reg.work_date }} {{ reg.period }}</small><span v-if="reg.payment_status !== 'PAID'">挂号已保留，完成支付后进入正式接诊</span><router-link v-if="reg.payment_status !== 'PAID'" to="/patient/bills">去账单支付 →</router-link></div>
+          <div v-if="registered" :class="['booking-proof', { 'booking-proof--expired': registrationExpired }]">
+            <small>预约凭证 · {{ reg.work_date }} {{ reg.period }}</small>
+            <span v-if="registrationExpired">该预约时段已结束，请重新开始预问诊选择新的时间。</span>
+            <span v-else-if="reg.payment_status !== 'PAID'">挂号已保留，完成支付后进入正式接诊</span>
+            <router-link v-if="!registrationExpired && reg.payment_status !== 'PAID'" to="/patient/bills">去账单支付 →</router-link>
+          </div>
         </article>
 
         <article v-else class="care-safety-card">
@@ -114,6 +119,7 @@ import { ElMessage } from 'element-plus'
 import { api } from '../../api'
 import { createSseParser } from '../../sse'
 import { availabilityLabels, nextActionLabels, starterPrompts } from '../../config/clinical'
+import { appointmentState } from '../../utils/appointmentStatus'
 
 const sessionId = ref(null)
 const episode = ref(null)
@@ -144,7 +150,9 @@ const agentTrace = computed(() => [
   { id: 'resource', label: '匹配资源', detail: traceStage.value >= 3 ? '号源已返回' : needsReview.value ? '等待人工核对' : suggested.value ? '查询号源中' : '等待中', state: traceStage.value >= 3 ? 'done' : traceStage.value === 2 ? 'active' : 'pending' }
 ])
 const confidenceLabel = computed(() => { const value = Number(sug.value.confidence); return Number.isFinite(value) && value > 0 ? `${Math.round(value * 100)}%` : '未提供' })
-const nextActionLabel = computed(() => nextActionLabels[sug.value.next_action] || (registered.value ? '预约已完成' : '补充就诊信息'))
+const registrationState = computed(() => appointmentState(reg.value))
+const registrationExpired = computed(() => registered.value && registrationState.value.code === 'EXPIRED')
+const nextActionLabel = computed(() => registrationExpired.value ? '重新选择预约时间' : nextActionLabels[sug.value.next_action] || (registered.value ? '预约已完成' : '补充就诊信息'))
 const showAllSlots = ref(false)
 const canRequestTriage = computed(() => Boolean(sessionId.value && !suggested.value && !streaming.value && !busy.value && msgs.value.some(m => m.role === 'bot' && m.text.includes('信息已齐全'))))
 const displayedSlots = computed(() => showAllSlots.value ? slots.value : slots.value.slice(0, 3))

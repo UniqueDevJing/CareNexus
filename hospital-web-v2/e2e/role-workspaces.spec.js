@@ -98,3 +98,31 @@ test('patient navigation is grouped by the task a patient came to complete', asy
   await expect(page.locator('.nav-section')).toHaveText(['当前就诊', '就诊进展', '费用与用药'])
   await expect(page.locator('.nav-item')).toHaveCount(5)
 })
+
+test('patient records mark an elapsed appointment as expired and keep text aligned', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'patient', name: '患者演示', role: 'patient' })))
+  await page.route('**/v2/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    const data = path.endsWith('/patient/registrations')
+      ? [{ id: 501, work_date: '2020-01-01', period: 'PM', status: 'PAID', payment_status: 'PAID', department_name: '呼吸内科', doctor_name: '测试医生' }]
+      : []
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data }) })
+  })
+  await page.goto('/CareNexus/patient/records')
+
+  const appointment = page.locator('.timeline-card').first()
+  await expect(appointment).toContainText('已过期')
+  await expect(appointment).not.toContainText('待就诊')
+
+  const layout = await page.locator('.records-intro').evaluate(element => {
+    const title = element.querySelector('h2').getBoundingClientRect()
+    const description = element.querySelector('p').getBoundingClientRect()
+    const workspace = document.querySelector('.records-workspace')
+    return {
+      leftDelta: Math.abs(title.left - description.left),
+      overflow: workspace.scrollWidth - workspace.clientWidth
+    }
+  })
+  expect(layout.leftDelta).toBeLessThanOrEqual(1)
+  expect(layout.overflow).toBeLessThanOrEqual(1)
+})

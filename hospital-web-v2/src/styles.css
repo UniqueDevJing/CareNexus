@@ -285,7 +285,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .patient-summary b { font-size: 12px; font-weight: 600; }
 .patient-summary small { margin-top: 3px; color: var(--ink-soft); font-size: 10px; }
 .queue-status, .risk-badge { display: inline-flex; align-items: center; justify-content: center; min-height: 23px; padding: 0 8px; border-radius: 12px; font-size: 9px; white-space: nowrap; }
-.queue-status.waiting { color: #93634c; background: #f6e9df; }.queue-status.done { color: var(--teal-dark); background: var(--sage); }
+.queue-status.waiting { color: #93634c; background: #f6e9df; }.queue-status.done { color: var(--teal-dark); background: var(--sage); }.queue-status.cancelled { color: #6c6970; background: #ececef; }.queue-status.expired { color: #8b5f2c; background: #f4e5c8; }
 .clinical-canvas { min-height: 730px; overflow: hidden; }
 .patient-hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 25px 28px 21px; border-bottom: 1px solid var(--line); }
 .patient-identity { display: flex; align-items: center; gap: 13px; min-width: 0; }
@@ -957,6 +957,7 @@ body { background: var(--paper); color: var(--ink); }
 .evidence-ledger-shell .chip { border-radius: 5px; }
 .evidence-ledger-shell .queue-status.done { color: var(--teal-dark); background: var(--sage); }
 .evidence-ledger-shell .queue-status.waiting { color: var(--gold); background: #f7eee0; }
+.evidence-ledger-shell .queue-status.expired { color: #8b5f2c; background: #f4e5c8; }
 .evidence-ledger-shell .queue-status.alert { color: var(--rust); background: var(--rust-soft); }
 
 /* Admin: source registry and monitoring share the same evidence language. */
