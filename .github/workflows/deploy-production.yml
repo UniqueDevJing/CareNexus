@@ -231,7 +231,7 @@ jobs:
             -o ServerAliveCountMax=4 \
             -o TCPKeepAlive=yes \
             "${PROD_USER}@${PROD_HOST}" \
-            "RELEASE_URL='$RELEASE_URL' curl --fail --silent --show-error --location --head --max-time 30 \"\$RELEASE_URL\" >/dev/null"
+            "curl --fail --silent --show-error --location --head --max-time 30 '$RELEASE_URL' >/dev/null"
 
       - name: Pull release over HTTPS
         env:
