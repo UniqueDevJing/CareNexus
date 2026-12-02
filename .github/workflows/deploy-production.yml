@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: carenexus-production
@@ -77,6 +77,30 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: carenexus-release-${{ github.sha }}
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: carenexus-deploy-${{ github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum carenexus-release.tgz > carenexus-release.tgz.sha256
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              carenexus-release.tgz carenexus-release.tgz.sha256 \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              carenexus-release.tgz carenexus-release.tgz.sha256 \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "CareNexus production $GITHUB_SHA" \
+              --notes "Automated production release for $GITHUB_SHA" \
+              --latest=false
+          fi
 
       - name: Configure SSH
         shell: bash
@@ -191,58 +215,60 @@ jobs:
           fi
           REMOTE
 
-      - name: Check release transfer target
+      - name: Check release pull target
         env:
           PROD_HOST: ${{ secrets.PROD_HOST }}
           PROD_PORT: ${{ secrets.PROD_PORT }}
           PROD_USER: ${{ secrets.PROD_USER }}
           SHA: ${{ github.sha }}
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/download/carenexus-deploy-${{ github.sha }}/carenexus-release.tgz
         shell: bash
         run: |
           set -euo pipefail
-          archive_size="$(stat -c '%s' carenexus-release.tgz)"
-          remote_free="$(ssh -p "${PROD_PORT:-22}" \
+          ssh -p "${PROD_PORT:-22}" \
             -o ConnectTimeout=30 \
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=4 \
             -o TCPKeepAlive=yes \
             "${PROD_USER}@${PROD_HOST}" \
-            "rm -f '/tmp/carenexus-${SHA}.tgz'; test -w /tmp; df -Pk /tmp | awk 'NR==2 {print \$4 * 1024}'")"
-          case "$remote_free" in
-            ''|*[!0-9]*) echo 'Could not determine free space on the production transfer target.' >&2; exit 1 ;;
-          esac
-          echo "Release bytes: $archive_size; remote free bytes: $remote_free"
-          if [ "$remote_free" -le "$archive_size" ]; then
-            echo 'Insufficient free space in /tmp for the release archive.' >&2
-            exit 1
-          fi
+            "RELEASE_URL='$RELEASE_URL' curl --fail --silent --show-error --location --head --max-time 30 \"\$RELEASE_URL\" >/dev/null"
 
-      - name: Upload release
+      - name: Pull release over HTTPS
         env:
           PROD_HOST: ${{ secrets.PROD_HOST }}
           PROD_PORT: ${{ secrets.PROD_PORT }}
           PROD_USER: ${{ secrets.PROD_USER }}
           SHA: ${{ github.sha }}
-        # Stream the archive over the already-proven SSH connection. This
-        # avoids the production host's stalled SCP subsystem and verifies the
-        # exact bytes before activation.
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/download/carenexus-deploy-${{ github.sha }}/carenexus-release.tgz
+          CHECKSUM_URL: https://github.com/${{ github.repository }}/releases/download/carenexus-deploy-${{ github.sha }}/carenexus-release.tgz.sha256
+        shell: bash
         run: |
           set -euo pipefail
-          local_sha="$(sha256sum carenexus-release.tgz | awk '{print $1}')"
-          remote_sha="$(timeout 300s ssh -p "${PROD_PORT:-22}" \
+          ssh -p "${PROD_PORT:-22}" \
             -o ConnectTimeout=30 \
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=4 \
             -o TCPKeepAlive=yes \
-            -o IPQoS=throughput \
             "${PROD_USER}@${PROD_HOST}" \
-            "cat > '/tmp/carenexus-${SHA}.tgz' && sha256sum '/tmp/carenexus-${SHA}.tgz' | awk '{print \$1}'" \
-            < carenexus-release.tgz)"
-          if [ "$local_sha" != "$remote_sha" ]; then
-            echo 'Release checksum mismatch after SSH transfer.' >&2
-            exit 1
-          fi
-          echo "Release checksum verified: $local_sha"
+            "RELEASE_URL='$RELEASE_URL' CHECKSUM_URL='$CHECKSUM_URL' SHA='$SHA' bash -s" <<'REMOTE'
+          set -Eeuo pipefail
+          archive="/tmp/carenexus-$SHA.tgz"
+          checksum="/tmp/carenexus-$SHA.tgz.sha256"
+          tmp_archive="$archive.part"
+          tmp_checksum="$checksum.part"
+          trap 'rm -f "$tmp_archive" "$tmp_checksum"' EXIT
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 3 \
+            --connect-timeout 20 --max-time 900 "$RELEASE_URL" -o "$tmp_archive"
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 3 \
+            --connect-timeout 20 --max-time 30 "$CHECKSUM_URL" -o "$tmp_checksum"
+          mv "$tmp_archive" "$archive"
+          mv "$tmp_checksum" "$checksum"
+          expected_sha="$(awk '{print $1}' "$checksum")"
+          actual_sha="$(sha256sum "$archive" | awk '{print $1}')"
+          test "$expected_sha" = "$actual_sha"
+          rm -f "$checksum"
+          trap - EXIT
+          REMOTE
 
       - name: Activate release and verify
         env:
