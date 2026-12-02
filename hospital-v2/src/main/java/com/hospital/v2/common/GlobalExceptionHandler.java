@@ -5,6 +5,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +30,12 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
     public Result<?> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
         return Result.fail(405, "不支持该请求方法");
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientDisconnect(AsyncRequestNotUsableException e) {
+        // SSE 客户端主动离开时响应已不可写，不再按服务端故障打印堆栈或尝试写 JSON。
+        log.debug("SSE client disconnected before stream completed: {}", e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

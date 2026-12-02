@@ -1,17 +1,88 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ClipboardCheck, FileClock, Filter, RefreshCw, Search, UserRound, X } from 'lucide-react'
+import { AlertTriangle, Check, ClipboardCheck, Clock3, FileClock, Filter, RefreshCw, Search, UserRound, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
-import { asNumber, asRows, asText, dateText, humanStatus, periodText, type Row } from '../lib/types'
-import { EmptyState, KeyValue, PageHeader, Panel, QueryState, SectionHeading, StatusPill, SuccessNotice } from '../components/Primitives'
+import { asNumber, asRows, asText, dateText, humanStatus, periodText, registrationStatus, type Row } from '../lib/types'
+import { EmptyState, KeyValue, PageHeader, Panel, ProcessingNotice, QueryState, SectionHeading, StatusPill } from '../components/Primitives'
 
 type QueueMode = 'frontdesk' | 'triage' | 'doctor'
 
-const configs = {
-  frontdesk: { eyebrow: '', title: '预约队列', description: '', queueTitle: '预约申请', detailTitle: '预约详情' },
-  triage: { eyebrow: '', title: '复核队列', description: '', queueTitle: '待复核事件', detailTitle: '复核详情' },
-  doctor: { eyebrow: '', title: '接诊队列', description: '', queueTitle: '今日待诊', detailTitle: '接诊详情' }
+const configs: Record<QueueMode, { title: string; queueTitle: string; description: string; boundary: string; source: string }> = {
+  frontdesk: {
+    title: '预约队列',
+    queueTitle: '预约申请',
+    description: '处理预约状态、号源与到诊相关事务。',
+    boundary: '服务台只处理预约与号源状态，不做临床判断。',
+    source: '预约服务台'
+  },
+  triage: {
+    title: '复核队列',
+    queueTitle: '待复核事件',
+    description: '优先核对风险信号、缺失事实和人工接管边界。',
+    boundary: '风险提示和建议路径必须由护士或医生复核后才会进入下一步。',
+    source: '风险分流服务'
+  },
+  doctor: {
+    title: '接诊队列',
+    queueTitle: '今日待诊',
+    description: '基于分诊事实完成接诊记录，不替 Agent 下诊断结论。',
+    boundary: '医生负责最终临床判断、备注与完成接诊。',
+    source: '门诊接诊服务'
+  }
+}
+
+function hasValue(value: unknown) {
+  return asText(value, '').trim().length > 0
+}
+
+function queueKey(row: Row) {
+  return String(row.registration_id || row.suggestion_id || row.id)
+}
+
+function waitText(row: Row) {
+  const explicit = row.waiting_minutes ?? row.wait_minutes
+  if (hasValue(explicit)) return `等待 ${asText(explicit)} 分钟`
+  const created = row.create_time || row.created_at
+  const timestamp = created ? Date.parse(String(created).replace(' ', 'T')) : Number.NaN
+  if (!Number.isNaN(timestamp)) return `等待 ${Math.max(0, Math.floor((Date.now() - timestamp) / 60000))} 分钟`
+  return '等待时间未提供'
+}
+
+function completeness(row: Row, mode: QueueMode) {
+  const fields = mode === 'frontdesk'
+    ? [row.patient_name, row.department_name, row.doctor_name, row.work_date, row.period]
+    : mode === 'triage'
+      ? [row.patient_name, row.last_user_message, row.reason, row.department_name || row.department]
+      : [row.patient_name, row.chief_complaint, row.present_illness, row.past_history, row.allergic_history]
+  const complete = fields.filter(hasValue).length
+  return { value: `${complete}/${fields.length}`, complete: complete === fields.length }
+}
+
+function roleRisk(row: Row, mode: QueueMode) {
+  if (mode === 'triage') return row.red_flag ? '风险优先' : '常规'
+  return row.red_flag ? '风险标记' : '常规'
+}
+
+function interventionText(row: Row, mode: QueueMode) {
+  const status = mode === 'triage' ? String(row.status) : registrationStatus(row)
+  if (mode === 'frontdesk') return ['DONE', 'CANCEL', 'EXPIRED'].includes(status) ? '已处理' : '服务台处理'
+  if (mode === 'doctor') return row.red_flag ? '优先人工判断' : '等待医生判断'
+  if (row.red_flag) return '需立即人工介入'
+  return humanStatus(row.status) === '等待补充' ? '等待患者补充' : '需护士复核'
+}
+
+function statusTone(row: Row): 'neutral' | 'positive' | 'warning' | 'danger' {
+  if (row.red_flag) return 'danger'
+  const status = String(row.work_date ? registrationStatus(row) : row.status)
+  if (status === 'DONE' || status === 'CONFIRMED') return 'positive'
+  if (status === 'NEED_MORE_INFO' || status === 'EXPIRED') return 'warning'
+  return 'neutral'
+}
+
+function actionErrorText(error: unknown) {
+  if (!error) return ''
+  return error instanceof Error ? error.message : '业务动作未完成，请检查网络后重试。'
 }
 
 export function QueueWorkspace({ mode }: { mode: QueueMode }) {
@@ -27,22 +98,86 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const agentTasks = useQuery({ queryKey: ['doctor-agent-tasks'], enabled: mode === 'doctor', queryFn: () => api.get<Row[]>('/doctor/agent-tasks') })
   const sourceRows = asRows(requests.data)
   const filteredRows = useMemo(() => sourceRows.filter(row => {
-    const haystack = [row.patient_name, row.department_name, row.doctor_name, row.queue_code, row.chief_complaint].map(value => asText(value, '')).join(' ').toLowerCase()
+    const haystack = [row.patient_name, row.department_name, row.department, row.doctor_name, row.queue_code, row.chief_complaint, row.last_user_message].map(value => asText(value, '')).join(' ').toLowerCase()
     const matchesSearch = !search || haystack.includes(search.toLowerCase())
-    const matchesFilter = filter === '全部' || (mode === 'triage' ? (filter === '风险优先' ? Boolean(row.red_flag) : humanStatus(row.status) === filter) : humanStatus(row.status) === filter)
+    const status = mode === 'triage' ? String(row.status) : registrationStatus(row)
+    const matchesFilter = filter === '全部' || (mode === 'triage' ? (filter === '风险优先' ? Boolean(row.red_flag) : humanStatus(status) === filter) : humanStatus(status) === filter)
     return matchesSearch && matchesFilter
   }), [sourceRows, search, filter, mode])
 
   const triageResolve = useMutation({ mutationFn: (action: string) => api.post<Row>('/triage/resolve', { suggestionId: selected?.suggestion_id, action, note: action === 'REQUEST_INFO' ? '请补充症状开始时间、持续情况和伴随症状' : '由分流护士完成工作台复核' }), onSuccess: () => { setSelected(null); client.invalidateQueries({ queryKey: ['triage', 'queue'] }) } })
   const cancelRegistration = useMutation({ mutationFn: () => api.post<Row>('/frontdesk/registration/cancel', { registrationId: selected?.registration_id }), onSuccess: () => { setSelected(null); client.invalidateQueries({ queryKey: ['frontdesk', 'queue'] }) } })
   const saveRecord = useMutation({ mutationFn: () => api.post<Row>('/doctor/record/save', { registration_id: selected?.registration_id, patient_id: selected?.patient_id, chief_complaint: selected?.chief_complaint || '', present_illness: selected?.present_illness || '', diagnosis: note, treatment: note, past_history: selected?.past_history || '', allergy_history: selected?.allergic_history || '' }), onSuccess: () => { setNote(''); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
-  const finishVisit = useMutation({ mutationFn: () => api.post<void>('/doctor/registration/done', { registrationId: selected?.registration_id }), onSuccess: () => { setSelected(null); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
+  const finishVisit = useMutation({ mutationFn: () => api.post<void>('/doctor/registration/done', undefined, { registrationId: selected?.registration_id }), onSuccess: () => { setSelected(null); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
   const busy = triageResolve.isPending || cancelRegistration.isPending || saveRecord.isPending || finishVisit.isPending
+  const actionError = triageResolve.error || cancelRegistration.error || saveRecord.error || finishVisit.error
+  const filterOptions = mode === 'triage' ? ['全部', '风险优先', '待处理', '等待补充'] : mode === 'doctor' ? ['全部', '待支付', '已支付', '已过期', '已完成'] : ['全部', '待支付', '已支付', '已过期', '已完成', '已取消']
 
-  const filterOptions = mode === 'triage' ? ['全部', '风险优先', '待处理', '等待补充'] : mode === 'doctor' ? ['全部', '待支付', '已支付', '已完成'] : ['全部', '待支付', '已支付', '已完成', '已取消']
-  return <div className="page-stack"><PageHeader eyebrow={config.eyebrow} title={config.title} description={config.description} actions={<button className="button button--quiet" onClick={() => requests.refetch()}><RefreshCw size={15} />刷新队列</button>} /><div className="queue-metrics"><div className="queue-count"><strong>{filteredRows.length}</strong><span>当前可处理</span></div><div><span>队列来源</span><strong>{mode === 'triage' ? '风险分流服务' : mode === 'doctor' ? '门诊接诊服务' : '预约服务台'}</strong></div><div><span>操作边界</span><strong>{mode === 'triage' ? '护士复核' : mode === 'doctor' ? '医生判断' : '预约状态'}</strong></div></div><div className="queue-workspace"><Panel className="queue-panel"><SectionHeading eyebrow="WORK QUEUE" title={config.queueTitle} meta={<span>{sourceRows.length} 条原始记录</span>} /><div className="queue-tools"><label className="search-box"><Search size={16} /><input value={search} onChange={event => { const next = new URLSearchParams(params); if (event.target.value) next.set('q', event.target.value); else next.delete('q'); setParams(next) }} placeholder="搜索患者、科室或医生" /></label><div className="filter-group"><Filter size={15} />{filterOptions.map(option => <button className={filter === option ? 'is-active' : ''} key={option} onClick={() => { const next = new URLSearchParams(params); if (option === '全部') next.delete('status'); else next.set('status', option); setParams(next) }}>{option}</button>)}</div></div><QueryState query={requests} onRetry={() => requests.refetch()}>{filteredRows.length ? <div className="queue-list">{filteredRows.map(row => <button className={`queue-item ${selected === row ? 'is-selected' : ''}`} key={String(row.registration_id || row.suggestion_id || row.id)} onClick={() => { setSelected(row); setNote('') }}><span className={`priority-mark ${row.red_flag ? 'priority-mark--danger' : ''}`} /><span className="queue-item-main"><strong>{asText(row.patient_name, '未命名患者')}</strong><small>{asText(row.department_name || row.department, '待匹配科室')} · {mode === 'triage' ? asText(row.queue_code, '无编号') : `${dateText(row.work_date)} ${periodText(row.period)}`}</small></span><span className="queue-item-end"><StatusPill value={row.red_flag ? '风险优先' : humanStatus(row.status)} tone={row.red_flag ? 'danger' : 'neutral'} /><small>{asText(row.doctor_name, '')}</small></span></button>)}</div> : <EmptyState icon={<ClipboardCheck size={20} />} title="当前没有匹配记录" description="可以清除筛选，或等待新的业务事件进入队列。" />}</QueryState></Panel><Panel className="detail-panel">{selected ? <Detail mode={mode} selected={selected} note={note} setNote={setNote} busy={busy} onClose={() => setSelected(null)} onTriage={action => triageResolve.mutate(action)} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} /> : <EmptyState icon={<FileClock size={22} />} title="选择一条记录" description="详细事实、业务状态和允许的操作会在这里展开。" />}</Panel></div>{mode === 'frontdesk' && <Panel className="secondary-board"><SectionHeading eyebrow="SCHEDULE" title="近期号源" meta="只显示可被服务台处理的排班信息。" /><QueryState query={schedule}>{asRows(schedule.data).length ? <div className="schedule-grid">{asRows(schedule.data).slice(0, 12).map(row => <div className="schedule-card" key={String(row.schedule_id)}><strong>{asText(row.department_name)}</strong><span>{asText(row.doctor_name)} · {dateText(row.work_date)} {periodText(row.period)}</span><StatusPill value={`余 ${asText(row.remain_num)}`} tone="positive" /></div>)}</div> : <EmptyState title="暂无近期号源" description="排班数据为空。" />}</QueryState></Panel>}{mode === 'doctor' && <Panel className="secondary-board"><SectionHeading eyebrow="AGENT HANDOFF" title="Agent 交接任务" meta="任务只提供上下文，不替医生做结论。" /><div className="handoff-list">{asRows(agentTasks.data).slice(0, 4).map(task => <div key={String(task.id)}><span>{asText(task.title, asText(task.task_type))}</span><StatusPill value={humanStatus(task.status)} /></div>)}{!asRows(agentTasks.data).length && <EmptyState title="暂无 Agent 交接任务" description="当前没有需要医生接管的任务。" />}</div></Panel>}</div>
+  const updateParam = (key: string, value: string, fallback = '') => {
+    const next = new URLSearchParams(params)
+    if (value && value !== fallback) next.set(key, value)
+    else next.delete(key)
+    setParams(next)
+  }
+
+  return <div className="page-stack">
+    <PageHeader eyebrow="" title={config.title} description={config.description} actions={<button type="button" className="button button--quiet" onClick={() => requests.refetch()} disabled={requests.isFetching} aria-busy={requests.isFetching}><RefreshCw size={15} />{requests.isFetching ? '刷新中' : '刷新队列'}</button>} />
+    <div className="queue-context-strip"><strong>{filteredRows.length} 条当前记录</strong><span>数据来源：{config.source}</span><span>操作边界：{config.boundary}</span></div>
+    <div className={`queue-workspace ${selected ? 'has-selection' : ''}`}>
+      <Panel className="queue-panel">
+        <SectionHeading eyebrow="WORK QUEUE" title={config.queueTitle} meta={<span>{sourceRows.length} 条原始记录</span>} />
+        <div className="queue-tools">
+          <label className="search-box"><Search size={16} /><input value={search} onChange={event => updateParam('q', event.target.value)} placeholder="搜索患者、科室或医生" aria-label="搜索队列" /></label>
+          <div className="filter-group" aria-label="队列筛选"><Filter size={15} />{filterOptions.map(option => <button type="button" className={filter === option ? 'is-active' : ''} aria-pressed={filter === option} key={option} onClick={() => updateParam('status', option, '全部')}>{option}</button>)}</div>
+        </div>
+        <QueryState query={requests} onRetry={() => requests.refetch()}>
+          {filteredRows.length ? <div className="queue-list">{filteredRows.map(row => {
+            const info = completeness(row, mode)
+            const risk = roleRisk(row, mode)
+            return <button type="button" aria-pressed={selected === row} className={`queue-item ${selected === row ? 'is-selected' : ''} ${row.red_flag ? 'is-risk' : ''}`} key={queueKey(row)} onClick={() => { setSelected(row); setNote('') }}>
+              <span className={`priority-mark ${row.red_flag ? 'priority-mark--danger' : ''}`} aria-hidden="true" />
+              <span className="queue-item-content">
+                <span className="queue-item-head"><strong>{asText(row.patient_name, '未命名患者')}</strong><StatusPill value={risk} tone={row.red_flag ? 'danger' : 'neutral'} /></span>
+                <small className="queue-item-subline">{asText(row.department_name || row.department, '待匹配科室')} · {mode === 'triage' ? asText(row.queue_code, '无编号') : `${dateText(row.work_date)} ${periodText(row.period)}`}</small>
+                <span className="queue-scan-grid">
+                  <span><small>等待</small><strong>{waitText(row)}</strong></span>
+                  <span><small>信息完整度</small><strong className={info.complete ? 'is-complete' : 'is-incomplete'}>{info.value}</strong></span>
+                  <span><small>人工边界</small><strong>{interventionText(row, mode)}</strong></span>
+                </span>
+              </span>
+              <span className="queue-item-state"><StatusPill value={humanStatus(row.status)} tone={statusTone(row)} /><small>{asText(row.doctor_name, mode === 'frontdesk' ? '号源已匹配' : '未匹配医生')}</small></span>
+            </button>
+          })}</div> : <EmptyState icon={<ClipboardCheck size={20} />} title="当前没有匹配记录" description={search || filter !== '全部' ? '可以清除搜索或筛选条件后重试。' : '接口当前没有返回可处理的业务事件。'} />}
+        </QueryState>
+      </Panel>
+      {selected && <button type="button" className="detail-scrim" aria-label="关闭详情" onClick={() => setSelected(null)} />}
+      <Panel className={`detail-panel ${selected ? 'is-open' : ''}`}>
+        {selected ? <Detail mode={mode} selected={selected} note={note} setNote={setNote} busy={busy} actionError={actionError} onClose={() => setSelected(null)} onTriage={action => triageResolve.mutate(action)} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} /> : <EmptyState icon={<FileClock size={22} />} title="选择一条记录" description="详细事实、证据和当前角色允许的操作会在这里展开。" />}
+      </Panel>
+    </div>
+    {mode === 'frontdesk' && <Panel className="secondary-board"><SectionHeading eyebrow="SCHEDULE" title="近期号源" meta="只显示可被服务台处理的排班信息。" /><QueryState query={schedule}>{asRows(schedule.data).length ? <div className="schedule-grid">{asRows(schedule.data).slice(0, 12).map(row => <div className="schedule-card" key={String(row.schedule_id)}><strong>{asText(row.department_name)}</strong><span>{asText(row.doctor_name)} · {dateText(row.work_date)} {periodText(row.period)}</span><StatusPill value={`余 ${asText(row.remain_num)}`} tone="positive" /></div>)}</div> : <EmptyState title="暂无近期号源" description="排班接口当前没有返回可用数据。" />}</QueryState></Panel>}
+    {mode === 'doctor' && <Panel className="secondary-board"><SectionHeading eyebrow="AGENT HANDOFF" title="Agent 交接任务" meta="任务只提供上下文，不替医生做结论。" /><div className="handoff-list">{asRows(agentTasks.data).slice(0, 4).map(task => <div key={String(task.id || task.task_id)}><span>{asText(task.title, asText(task.task_type))}</span><StatusPill value={humanStatus(task.status)} /></div>)}{!asRows(agentTasks.data).length && <EmptyState title="暂无 Agent 交接任务" description="当前没有需要医生接管的任务。" />}</div></Panel>}
+  </div>
 }
 
-function Detail({ mode, selected, note, setNote, busy, onClose, onTriage, onCancel, onSave, onFinish }: { mode: QueueMode; selected: Row; note: string; setNote: (value: string) => void; busy: boolean; onClose: () => void; onTriage: (action: string) => void; onCancel: () => void; onSave: () => void; onFinish: () => void }) {
-  return <div className="detail-content"><div className="detail-head"><div><span className="eyebrow">{mode === 'triage' ? 'REVIEW CASE' : mode === 'doctor' ? 'VISIT RECORD' : 'REGISTRATION'}</span><h2>{asText(selected.patient_name, '未命名患者')}</h2><p>{asText(selected.queue_code || selected.registration_id, '无编号')} · {asText(selected.department_name || selected.department, '待匹配科室')}</p></div><button className="icon-button" onClick={onClose} aria-label="关闭详情"><X size={17} /></button></div><div className="detail-status"><StatusPill value={selected.red_flag ? '风险优先' : humanStatus(selected.status)} tone={selected.red_flag ? 'danger' : 'neutral'} /><span>{asText(selected.doctor_name, '未匹配医生')}</span></div><div className="detail-grid"><KeyValue label="患者描述" value={selected.last_user_message || selected.chief_complaint} /><KeyValue label="当前建议" value={`${asText(selected.department_name || selected.department, '待匹配')} · ${asText(selected.doctor_name, '待匹配医生')}`} /><KeyValue label="系统依据" value={selected.reason || selected.present_illness} /><KeyValue label="预约时间" value={`${dateText(selected.work_date)} ${periodText(selected.period)}`} muted /></div>{mode === 'doctor' && <><div className="detail-grid"><KeyValue label="既往史" value={selected.past_history} /><KeyValue label="过敏史" value={selected.allergic_history} /></div><label className="input-field"><span>临床备注</span><textarea value={note} onChange={event => setNote(event.target.value)} placeholder="只记录已确认的事实与下一步处理。" /></label></>}{mode === 'triage' && <div className="boundary-callout"><strong>人工边界</strong><span>风险提示和建议路径必须由护士/医生复核后才会进入下一步。</span></div>}<div className="detail-actions">{mode === 'triage' && <><button className="button button--quiet" disabled={busy || Boolean(selected.red_flag)} onClick={() => onTriage('REQUEST_INFO')}>请求补充</button><button className="button button--primary" disabled={busy || Boolean(selected.red_flag)} onClick={() => onTriage('CONFIRM')}>确认分流<Check size={15} /></button><button className="button button--danger" disabled={busy} onClick={() => onTriage('REJECT')}>转人工医生</button></>}{mode === 'frontdesk' && <button className="button button--danger" disabled={busy || ['DONE', 'CANCEL'].includes(String(selected.status))} onClick={onCancel}>取消预约<X size={15} /></button>}{mode === 'doctor' && <><button className="button button--outline" disabled={busy || !note.trim()} onClick={onSave}>保存判断</button><button className="button button--primary" disabled={busy} onClick={onFinish}>完成接诊<Check size={15} /></button></>}</div>{busy && <SuccessNotice>正在提交业务动作，请勿重复点击。</SuccessNotice>}</div>
+function Detail({ mode, selected, note, setNote, busy, actionError, onClose, onTriage, onCancel, onSave, onFinish }: { mode: QueueMode; selected: Row; note: string; setNote: (value: string) => void; busy: boolean; actionError: unknown; onClose: () => void; onTriage: (action: string) => void; onCancel: () => void; onSave: () => void; onFinish: () => void }) {
+  const info = completeness(selected, mode)
+  const config = configs[mode]
+  const appointmentTime = `${dateText(selected.work_date)} ${periodText(selected.period)}`
+  return <div className="detail-content">
+    <div className="detail-head"><div><span className="eyebrow">{mode === 'triage' ? 'REVIEW CASE' : mode === 'doctor' ? 'VISIT RECORD' : 'REGISTRATION'}</span><h2>{asText(selected.patient_name, '未命名患者')}</h2><p>{asText(selected.queue_code || selected.registration_id, '无编号')} · {asText(selected.department_name || selected.department, '待匹配科室')}</p></div><button type="button" className="icon-button" onClick={onClose} aria-label="关闭详情"><X size={17} /></button></div>
+    <div className="detail-main">
+      <div className="detail-status"><StatusPill value={selected.red_flag ? '风险优先' : humanStatus(mode === 'triage' ? selected.status : registrationStatus(selected))} tone={statusTone(selected)} /><span>{asText(selected.doctor_name, '未匹配医生')}</span><span className="detail-status-meta">{waitText(selected)}</span></div>
+      {mode === 'frontdesk' && <section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">APPOINTMENT FACTS</span><h3>预约事实</h3></div><div className="detail-grid"><KeyValue label="患者" value={selected.patient_name} /><KeyValue label="预约状态" value={humanStatus(registrationStatus(selected))} /><KeyValue label="科室与医生" value={`${asText(selected.department_name, '待匹配科室')} · ${asText(selected.doctor_name, '待匹配医生')}`} /><KeyValue label="就诊时间" value={appointmentTime} muted /></div></section>}
+      {mode === 'triage' && <><section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">FACTS & EVIDENCE</span><h3>事实与证据</h3></div><div className="detail-grid"><KeyValue label="患者描述" value={selected.last_user_message || selected.chief_complaint} /><KeyValue label="信息完整度" value={`${info.value}${info.complete ? ' · 已齐全' : ' · 仍有缺口'}`} /><KeyValue label="系统依据" value={selected.reason} /><KeyValue label="当前建议路径" value={`${asText(selected.department_name || selected.department, '待匹配科室')} · ${asText(selected.doctor_name, '待匹配医生')}`} /></div></section><div className="boundary-callout"><AlertTriangle size={17} /><div><strong>人工边界</strong><span>{config.boundary}</span></div></div></>}
+      {mode === 'doctor' && <><section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">TRIAGE SUMMARY</span><h3>分诊事实</h3></div><div className="detail-grid"><KeyValue label="患者描述" value={selected.chief_complaint || selected.last_user_message} /><KeyValue label="既往史" value={selected.past_history} /><KeyValue label="过敏史" value={selected.allergic_history} /><KeyValue label="预约时间" value={appointmentTime} muted /></div></section><div className="boundary-callout"><UserRound size={17} /><div><strong>临床边界</strong><span>{config.boundary}</span></div></div></>}
+    </div>
+    <aside className="detail-actions-column"><span className="eyebrow">ALLOWED ACTIONS</span><h3>{mode === 'frontdesk' ? '预约与号源' : mode === 'triage' ? '风险复核' : '接诊记录'}</h3><p className="detail-action-boundary">{config.boundary}</p>
+      {mode === 'doctor' && <label className="input-field"><span>临床备注</span><textarea value={note} onChange={event => setNote(event.target.value)} placeholder="只记录已确认的事实与下一步处理。" /></label>}
+      <div className="detail-actions">{mode === 'triage' && <><button type="button" className="button button--quiet" disabled={busy || Boolean(selected.red_flag)} onClick={() => onTriage('REQUEST_INFO')}>请求补充</button><button type="button" className="button button--primary" disabled={busy || Boolean(selected.red_flag)} onClick={() => onTriage('CONFIRM')}>确认分流<Check size={15} /></button><button type="button" className="button button--danger" disabled={busy} onClick={() => onTriage('REJECT')}>转人工医生</button></>}{mode === 'frontdesk' && <button type="button" className="button button--danger" disabled={busy || ['DONE', 'CANCEL', 'EXPIRED'].includes(registrationStatus(selected))} onClick={onCancel}>取消预约<X size={15} /></button>}{mode === 'doctor' && <><button type="button" className="button button--outline" disabled={busy || registrationStatus(selected) === 'EXPIRED' || !note.trim()} onClick={onSave}>保存判断</button><button type="button" className="button button--primary" disabled={busy || registrationStatus(selected) === 'EXPIRED'} onClick={onFinish}>完成接诊<Check size={15} /></button></>}</div>
+      {busy && <ProcessingNotice>正在提交业务动作，请勿重复点击。</ProcessingNotice>}
+      {Boolean(actionError) && <div className="action-error" role="alert"><AlertTriangle size={16} /><span>{actionErrorText(actionError)}</span></div>}
+      <div className="detail-action-note"><Clock3 size={15} /><span>所有状态仍以服务端返回为准。</span></div>
+    </aside>
+  </div>
 }
