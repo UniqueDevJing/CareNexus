@@ -6,6 +6,7 @@ import com.hospital.v2.dao.Db;
 import com.hospital.v2.security.AuthPrincipal;
 import com.hospital.v2.security.TokenService;
 import com.hospital.v2.security.SensitiveDataCrypto;
+import com.hospital.v2.security.RolePolicy;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -161,6 +162,8 @@ public class AuthController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("token", tokens.issue(p)); out.put("userId", p.userId());
         out.put("username", p.username()); out.put("name", name); out.put("role", p.role());
+        out.put("workspaceRole", RolePolicy.canonical(p.role()));
+        out.put("capabilities", RolePolicy.capabilities(p.role()));
         out.put("expiresIn", cookieMaxAgeSeconds);
         return out;
     }

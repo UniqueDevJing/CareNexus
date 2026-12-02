@@ -40,6 +40,8 @@ class HospitalV2FlowTest {
     @Autowired
     private CareEpisodeService episodes;
     @Autowired
+    private CareCaseFactService facts;
+    @Autowired
     private Db db;
 
     @BeforeEach
@@ -115,6 +117,38 @@ class HospitalV2FlowTest {
         assertFalse(reply.contains("从什么时候开始"), "已表达“三个月以来/长期”时不能重复追问时长");
         assertTrue(reply.contains("发热") && reply.contains("呼吸困难"),
                 "时长已识别后应进入安全伴随症状确认，而不是答非所问");
+    }
+
+    @Test
+    void last_night_is_a_valid_onset_and_is_not_asked_again() {
+        long episodeId = ((Number) episodes.openFresh(1L).get("id")).longValue();
+        long sid = preTriage.startSession(1L, episodeId);
+        String reply = preTriage.generateReply(sid, "我从昨晚开始胸闷，活动后更明显");
+
+        assertFalse(reply.contains("从什么时候开始"), "“昨晚开始”已经表达发作时间，不应重复追问");
+        assertTrue(reply.contains("发热") || reply.contains("呼吸困难"), "下一步应进入安全伴随症状确认");
+    }
+
+    @Test
+    void patient_text_is_projected_to_confirmable_case_facts() {
+        long episodeId = ((Number) episodes.openFresh(1L).get("id")).longValue();
+        long sid = preTriage.startSession(1L, episodeId);
+        preTriage.appendUser(sid, "我从昨晚开始胸闷，活动后更明显");
+
+        List<Map<String, Object>> rows = facts.list(episodeId, 1L);
+        assertTrue(rows.stream().anyMatch(row -> "onset_time".equals(row.get("fact_key"))
+                && "昨晚".equals(row.get("fact_value"))));
+        Map<String, Object> onset = rows.stream()
+                .filter(row -> "onset_time".equals(row.get("fact_key")))
+                .findFirst().orElseThrow();
+        Map<String, Object> confirmed = facts.confirm(episodeId, 1L,
+                ((Number) onset.get("id")).longValue(), true, "patient-test");
+        assertEquals("CONFIRMED", confirmed.get("status"));
+        assertEquals(1, ((Number) db.queryOne(
+                "SELECT COUNT(*) total FROM operation_audit WHERE action='CASE_FACT_CONFIRMED' AND target=:target",
+                Map.of("target", "care_case_fact:" + onset.get("id"))).get("total")).intValue());
+        assertThrows(BizException.class, () -> facts.list(episodeId, 2L),
+                "事实必须与就医事件和患者双重绑定，不能跨患者读取");
     }
 
     @Test

@@ -34,7 +34,7 @@
           <div class="chat-day-divider"><span>今天 · 门诊服务中心</span></div>
           <div v-if="!msgs.length" class="chat-empty">
             <div class="chat-empty-mark" aria-hidden="true"><span></span><i></i></div>
-            <div><span class="eyebrow">先从最困扰你的地方开始</span><h3>你现在最想解决什么问题？</h3><p>可以告诉我身体部位、出现时间、严重程度，以及有没有发热、胸闷等变化。</p></div>
+            <div><span class="eyebrow">先从最困扰你的地方开始</span><h3>你现在最想解决什么问题？</h3><p>可以告诉我身体部位、出现时间、自述程度，以及有没有发热、胸闷等变化。</p></div>
             <div class="starter-prompts"><button v-for="prompt in starterPrompts" :key="prompt.label" type="button" @click="input = prompt.value">{{ prompt.label }}</button></div>
           </div>
 
@@ -85,8 +85,7 @@
           <div v-if="registered" :class="['booking-proof', { 'booking-proof--expired': registrationExpired }]">
             <small>预约凭证 · {{ reg.work_date }} {{ reg.period }}</small>
             <span v-if="registrationExpired">该预约时段已结束，请重新开始预问诊选择新的时间。</span>
-            <span v-else-if="reg.payment_status !== 'PAID'">挂号已保留，完成支付后进入正式接诊</span>
-            <router-link v-if="!registrationExpired && reg.payment_status !== 'PAID'" to="/patient/bills">去账单支付 →</router-link>
+            <span v-else-if="reg.payment_status !== 'PAID'">预约申请已提交，等待门诊确认</span>
           </div>
         </article>
 
@@ -94,6 +93,19 @@
           <div class="rail-heading"><span class="safety-seal" aria-hidden="true">✓</span><div><span class="eyebrow">安全边界</span><h3>这不是诊断结论</h3></div></div>
           <p>系统只整理信息、识别风险并匹配资源，最终判断由医护人员完成。</p>
           <ul><li><i></i>发现危急征象，优先提示急诊</li><li><i></i>信息不足时，要求补充或转人工</li><li><i></i>每一次建议都有依据可回看</li></ul>
+        </article>
+
+        <article v-if="caseFacts.length" class="case-facts-card">
+          <header class="case-facts-head">
+            <div><span class="eyebrow">本次已识别</span><h3>就医事实</h3></div>
+            <small>确认后才会作为本次分诊依据</small>
+          </header>
+          <ul class="case-facts-list">
+            <li v-for="fact in caseFacts" :key="fact.id">
+              <div class="case-fact-copy"><span>{{ factLabels[fact.fact_key] || fact.fact_key }}</span><strong>{{ fact.fact_value }}</strong><small :class="`fact-status fact-status--${String(fact.status).toLowerCase()}`">{{ factStatusLabels[fact.status] || fact.status }}</small></div>
+              <div v-if="fact.status === 'EXTRACTED'" class="case-fact-actions"><button type="button" class="text-button" @click="confirmFact(fact, false)">不准确</button><button type="button" class="secondary-button" @click="confirmFact(fact, true)">确认</button></div>
+            </li>
+          </ul>
         </article>
 
         <details class="patient-profile">
@@ -123,6 +135,7 @@ import { appointmentState } from '../../utils/appointmentStatus'
 
 const sessionId = ref(null)
 const episode = ref(null)
+const caseFacts = ref([])
 const msgs = ref([])
 const input = ref('')
 const streaming = ref(false)
@@ -164,6 +177,8 @@ let disposed = false
 let chatAbort
 const lastUpdated = ref(null)
 const profile = reactive({ name: '', gender: '男', age: null, past_history: '', allergic_history: '' })
+const factLabels = { primary_symptom: '主要不适', onset_time: '开始时间', duration: '持续时间', severity: '自述程度', aggravating_factor: '加重因素', red_flag_context: '伴随表现' }
+const factStatusLabels = { EXTRACTED: '待确认', CONFIRMED: '已确认', REJECTED: '已驳回', SUPERSEDED: '已更新' }
 let statusTimer
 
 const LEGACY_SESSION_KEY = 'carenexus_pretriage_session'
@@ -184,12 +199,24 @@ async function loadProfile() {
   if (p) Object.assign(profile, { name: p.name || '', gender: p.gender || '男', age: p.age, past_history: p.past_history || '', allergic_history: p.allergic_history || '' })
 }
 async function saveProfile() { saving.value = true; try { await api.post('/patient/profile/save', null, profile); ElMessage.success('健康档案已保存') } finally { saving.value = false } }
+async function loadFacts(episodeId = episode.value?.id) {
+  if (!episodeId) { caseFacts.value = []; return }
+  try { caseFacts.value = await api.get('/patient/episode/facts', { episodeId }) } catch { caseFacts.value = [] }
+}
+async function confirmFact(fact, accepted) {
+  try {
+    const updated = await api.post('/patient/episode/facts/confirm', null, { episodeId: episode.value.id, factId: fact.id, accepted })
+    const index = caseFacts.value.findIndex(item => item.id === fact.id)
+    if (index >= 0) caseFacts.value[index] = updated
+    ElMessage.success(accepted ? '事实已确认' : '已标记为不准确')
+  } catch (e) { ElMessage.error(e.response?.data?.msg || '暂时无法更新事实') }
+}
 async function refreshEpisode() {
   try {
     const current = episode.value?.id
       ? await api.get('/patient/episode/timeline', { episodeId: episode.value.id })
       : await api.get('/patient/episode/current')
-    if (current?.status !== 'EMPTY') episode.value = current
+    if (current?.status !== 'EMPTY') { episode.value = current; await loadFacts(current.id) }
   } catch { /* 状态卡片不是主流程，保留当前页面可用 */ }
 }
 async function restoreSession() {
@@ -206,7 +233,7 @@ async function restoreSession() {
     }
     const data = await api.get('/patient/session/history', { sessionId: Number(saved) })
     if (disposed || sessionId.value !== previousSession) return true
-    sessionId.value = data.sessionId; episode.value = data.episode || null; locked.value = Number(data.locked) === 1 || data.status === 'LOCKED'; msgs.value = (data.messages || []).map(m => ({ role: m.role === 'assistant' ? 'bot' : 'user', text: m.content }))
+    sessionId.value = data.sessionId; episode.value = data.episode || null; await loadFacts(episode.value?.id); locked.value = Number(data.locked) === 1 || data.status === 'LOCKED'; msgs.value = (data.messages || []).map(m => ({ role: m.role === 'assistant' ? 'bot' : 'user', text: m.content }))
     if (data.suggestion) { sug.value = data.suggestion; suggested.value = true; needsReview.value = !!data.suggestion.needs_confirmation; registered.value = Number(data.suggestion.registered) === 1 || !!data.registration; if (data.registration) reg.value = data.registration; lastUpdated.value = new Date(); if (!needsReview.value && !registered.value && data.suggestion.status === 'CONFIRMED') await loadSlots() }
     scroll()
     return true
@@ -219,7 +246,7 @@ async function restoreSession() {
         if (current?.session_id) {
           localStorage.setItem(key, String(current.session_id))
           const data = await api.get('/patient/session/history', { sessionId: Number(current.session_id) })
-          sessionId.value = data.sessionId; episode.value = data.episode || null
+          sessionId.value = data.sessionId; episode.value = data.episode || null; await loadFacts(episode.value?.id)
           locked.value = Number(data.locked) === 1 || data.status === 'LOCKED'
           msgs.value = (data.messages || []).map(m => ({ role: m.role === 'assistant' ? 'bot' : 'user', text: m.content }))
           if (data.suggestion) { sug.value = data.suggestion; suggested.value = true; needsReview.value = !!data.suggestion.needs_confirmation; registered.value = Number(data.suggestion.registered) === 1 || !!data.registration; if (data.registration) reg.value = data.registration; if (!needsReview.value && !registered.value && data.suggestion.status === 'CONFIRMED') await loadSlots() }
@@ -247,7 +274,7 @@ async function startRequest(forceNew = true) {
   cacheSession(r.sessionId)
   // 服务端命中可恢复会话时必须重新加载消息、分诊建议和预约状态，不能只拿到 sessionId 后清空页面。
   if (r.resumed) { await restoreSession(); return }
-  episode.value = { id: r.episodeId, status: r.episodeStatus, current_action: r.nextAction }
+  episode.value = { id: r.episodeId, status: r.episodeStatus, current_action: r.nextAction }; caseFacts.value = []
   msgs.value = []; locked.value = false; suggested.value = false; needsReview.value = false; registered.value = false; sug.value = {}; slots.value = []; selectedSlotId.value = null; showAllSlots.value = false; lastUpdated.value = null
 }
 async function start() {
@@ -275,6 +302,7 @@ async function send() {
   } catch (e) { assistant.text = '连接暂时中断，请检查网络后重试。'; assistant.typing = false; ElMessage.error('导诊助手连接失败，请稍后重试') }
   if (delivered && needsReview.value && sug.value.status === 'NEED_MORE_INFO') { sug.value = { ...sug.value, status: 'PENDING', manual_question: '' } }
   streaming.value = false
+  await loadFacts()
   // 只有助手明确宣布已收齐事实时才进入分诊；不能再按“第 3 轮”硬触发方案。
   if (delivered && !suggested.value && /信息已齐全[，,。\s]*正在为您匹配就诊安排/.test(assistant.text)) await doTriage()
 }

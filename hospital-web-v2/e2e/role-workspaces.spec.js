@@ -95,8 +95,8 @@ test('patient navigation is grouped by the task a patient came to complete', asy
   await page.addInitScript(() => localStorage.setItem('hospital_user', JSON.stringify({ username: 'patient', name: '患者演示', role: 'patient' })))
   await page.route('**/v2/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, data: [] }) }))
   await page.goto('/CareNexus/patient/pre')
-  await expect(page.locator('.nav-section')).toHaveText(['当前就诊', '就诊进展', '费用与用药'])
-  await expect(page.locator('.nav-item')).toHaveCount(5)
+  await expect(page.locator('.nav-section')).toHaveText(['当前就诊', '就诊进展'])
+  await expect(page.locator('.nav-item')).toHaveCount(2)
 })
 
 test('patient records mark an elapsed appointment as expired and keep text aligned', async ({ page }) => {

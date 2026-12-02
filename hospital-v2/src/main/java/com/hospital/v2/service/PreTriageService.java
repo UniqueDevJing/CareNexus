@@ -23,8 +23,9 @@ public class PreTriageService {
     // 该门槛只判断事实是否已被表达，不替代模型做医疗判断。
     private static final Pattern DURATION = Pattern.compile(
             "((?:\\d+|[一二两三四五六七八九十百千万几数]+)\\s*(?:个\\s*)?(小时|天|周|月|年)"
-                    + "|今天|昨天|刚刚|持续|反复|多年|长期|很久|最近|一阵子|数月|数周|数天)");
-    private static final Pattern SAFETY_CONTEXT = Pattern.compile("(没有|无|否|伴随|发热|咳痰|胸闷|胸痛|呼吸|喘|头晕|意识|出血|呕吐|腹泻|过敏|加重|严重)");
+                    + "|昨晚|昨夜|昨天晚上|今早|今天早上|前天|今天|昨天|刚刚|刚才|持续|反复|多年|长期|很久|最近|一阵子|数月|数周|数天)");
+    // “胸闷/咳嗽”等可以是主症状，不能因此推断患者已经回答了伴随风险表现。
+    private static final Pattern SAFETY_CONTEXT = Pattern.compile("(没有|无|否|伴随|发热|咳痰|胸痛|呼吸|喘|头晕|意识|出血|呕吐|腹泻|过敏|加重|严重)");
     private static final Pattern VISIT_GOAL = Pattern.compile("(预约|挂号|就诊|看病|门诊|医生|建议|咨询|检查)");
     private static final String COMPLETION_MARKER = "信息已齐全，正在为您匹配就诊安排…";
     private static final String PRE_SYS = "你是医院预问诊助手，用简短口语化中文追问患者症状，每次只问一个重点，不要罗列。"
@@ -33,10 +34,12 @@ public class PreTriageService {
 
     private final Db db;
     private final LlmGateway llm;
+    private final CareCaseFactService facts;
 
-    public PreTriageService(Db db, LlmGateway llm) {
+    public PreTriageService(Db db, LlmGateway llm, CareCaseFactService facts) {
         this.db = db;
         this.llm = llm;
+        this.facts = facts;
     }
 
     public long startSession(Long patientId) {
@@ -80,6 +83,7 @@ public class PreTriageService {
         m.put("role", "user");
         m.put("content", text);
         db.insert("INSERT INTO pre_triage_message (session_id, role, content) VALUES (:session_id,:role,:content)", m);
+        facts.extractFromSession(sessionId, text);
         refreshMemorySummary(sessionId);
     }
 

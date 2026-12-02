@@ -10,7 +10,7 @@ CREATE TABLE user_account (
     username     VARCHAR(64)  NOT NULL,
     password     VARCHAR(128) NOT NULL,
     real_name    VARCHAR(32),
-    role         VARCHAR(16)  NOT NULL COMMENT 'admin|nurse|doctor|patient',
+    role         VARCHAR(24)  NOT NULL COMMENT 'admin|ops_admin|nurse|triage_nurse|receptionist|clinical_lead|doctor|patient',
     phone        VARCHAR(96) COMMENT 'AES-256-GCM 密文',
     id_card      VARCHAR(96) COMMENT 'AES-256-GCM 密文',
     create_time  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -500,7 +500,27 @@ CREATE TABLE care_episode_event (
     KEY idx_episode_event (episode_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 29. Agent 下一步任务：面向患者或医生的可执行动作，而不是静态提示文案
+-- 29. 就医事件结构化事实：聊天原文的可解释、可确认投影
+CREATE TABLE care_case_fact (
+    id                BIGINT        NOT NULL AUTO_INCREMENT,
+    episode_id        BIGINT        NOT NULL,
+    patient_id        BIGINT        NOT NULL,
+    fact_key          VARCHAR(64)   NOT NULL,
+    fact_value        VARCHAR(512)  NOT NULL,
+    normalized_value  VARCHAR(512),
+    source_type       VARCHAR(24)   NOT NULL DEFAULT 'PATIENT_TEXT',
+    status            VARCHAR(24)   NOT NULL DEFAULT 'EXTRACTED' COMMENT 'EXTRACTED|CONFIRMED|REJECTED|SUPERSEDED',
+    confidence        DECIMAL(4,3)  NOT NULL DEFAULT 0.000,
+    source_text       VARCHAR(1000),
+    captured_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    confirmed_at      DATETIME,
+    confirmed_by      VARCHAR(64),
+    PRIMARY KEY (id),
+    KEY idx_case_fact_episode (episode_id, status, id),
+    KEY idx_case_fact_patient (patient_id, episode_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 30. Agent 下一步任务：面向患者或医生的可执行动作，而不是静态提示文案
 CREATE TABLE agent_task (
     id              BIGINT       NOT NULL AUTO_INCREMENT,
     episode_id      BIGINT       NOT NULL,

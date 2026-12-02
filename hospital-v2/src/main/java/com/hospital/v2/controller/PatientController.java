@@ -36,13 +36,15 @@ public class PatientController {
     private final SensitiveDataCrypto crypto;
     private final ClinicalOrderService orders;
     private final com.hospital.v2.service.CareEpisodeService episodes;
+    private final com.hospital.v2.service.CareCaseFactService facts;
 
     public PatientController(PreTriageService preTriage, ReActTriageAgent agent,
                              RegistrationService registration, MedicalRecordService records,
                              com.hospital.v2.dao.Db db, CurrentUserService currentUser,
                              com.hospital.v2.service.ManualReviewService manualReviews,
                              SensitiveDataCrypto crypto, ClinicalOrderService orders,
-                             com.hospital.v2.service.CareEpisodeService episodes) {
+                             com.hospital.v2.service.CareEpisodeService episodes,
+                             com.hospital.v2.service.CareCaseFactService facts) {
         this.preTriage = preTriage;
         this.agent = agent;
         this.registration = registration;
@@ -53,6 +55,7 @@ public class PatientController {
         this.crypto = crypto;
         this.orders = orders;
         this.episodes = episodes;
+        this.facts = facts;
     }
 
     @PostMapping("/session")
@@ -97,6 +100,25 @@ public class PatientController {
                                      @AuthenticationPrincipal AuthPrincipal principal) {
         long patientId = currentUser.patientId(principal, null);
         return Result.ok(episodes.currentForPatient(episodeId, patientId));
+    }
+
+    /** 患者确认 Agent 从原话提取出的事实；原始聊天不会被覆盖。 */
+    @GetMapping("/episode/facts")
+    public Result<?> episodeFacts(@RequestParam long episodeId,
+                                  @AuthenticationPrincipal AuthPrincipal principal) {
+        long patientId = currentUser.patientId(principal, null);
+        return Result.ok(facts.list(episodeId, patientId));
+    }
+
+    @PostMapping("/episode/facts/confirm")
+    public Result<?> confirmFact(@RequestBody Map<String, Object> body,
+                                 @AuthenticationPrincipal AuthPrincipal principal) {
+        long patientId = currentUser.patientId(principal, null);
+        long episodeId = Long.parseLong(String.valueOf(body.get("episodeId")));
+        long factId = Long.parseLong(String.valueOf(body.get("factId")));
+        boolean accepted = Boolean.parseBoolean(String.valueOf(body.getOrDefault("accepted", true)));
+        return Result.ok(facts.confirm(episodeId, patientId, factId, accepted,
+                principal == null ? "patient" : principal.username()));
     }
 
     /** 恢复患者刷新页面前的会话，避免前端看似“失忆”。 */

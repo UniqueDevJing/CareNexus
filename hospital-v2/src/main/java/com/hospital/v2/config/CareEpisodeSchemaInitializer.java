@@ -51,6 +51,15 @@ public final class CareEpisodeSchemaInitializer implements ApplicationRunner {
                 + "create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, complete_time DATETIME, PRIMARY KEY (id), "
                 + "KEY idx_agent_task_episode (episode_id, status), KEY idx_agent_task_role (assigned_role, status)"
                 + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS care_case_fact ("
+                + "id BIGINT NOT NULL AUTO_INCREMENT, episode_id BIGINT NOT NULL, patient_id BIGINT NOT NULL, "
+                + "fact_key VARCHAR(64) NOT NULL, fact_value VARCHAR(512) NOT NULL, normalized_value VARCHAR(512), "
+                + "source_type VARCHAR(24) NOT NULL DEFAULT 'PATIENT_TEXT', "
+                + "status VARCHAR(24) NOT NULL DEFAULT 'EXTRACTED', confidence DECIMAL(4,3) NOT NULL DEFAULT 0.000, "
+                + "source_text VARCHAR(1000), captured_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "confirmed_at DATETIME, confirmed_by VARCHAR(64), PRIMARY KEY (id), "
+                + "KEY idx_case_fact_episode (episode_id, status, id), KEY idx_case_fact_patient (patient_id, episode_id)"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         try {
             jdbc.execute("ALTER TABLE agent_task ADD COLUMN assigned_id BIGINT");
         } catch (org.springframework.jdbc.BadSqlGrammarException alreadyExists) {

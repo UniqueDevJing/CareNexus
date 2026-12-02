@@ -1,0 +1,46 @@
+package com.hospital.v2.controller;
+
+import com.hospital.v2.common.Result;
+import com.hospital.v2.dao.Db;
+import com.hospital.v2.service.DashboardService;
+import com.hospital.v2.service.KnowledgeService;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+/** Clinical governance APIs: reviewed sources and rules, separated from platform operations. */
+@RestController
+@RequestMapping("/api/clinical")
+public class ClinicalController {
+    private final Db db;
+    private final KnowledgeService knowledge;
+    private final DashboardService dashboard;
+
+    public ClinicalController(Db db, KnowledgeService knowledge, DashboardService dashboard) {
+        this.db = db; this.knowledge = knowledge; this.dashboard = dashboard;
+    }
+
+    @GetMapping("/rules")
+    public Result<?> rules() {
+        return Result.ok(Map.of("redFlags", db.query("SELECT * FROM red_flag_rule ORDER BY level, id", Map.of()),
+                "symptoms", db.query("SELECT * FROM symptom_tag ORDER BY id", Map.of()),
+                "maps", db.query("SELECT * FROM symptom_department_map ORDER BY id", Map.of())));
+    }
+
+    @GetMapping("/evidence")
+    public Result<?> evidence() {
+        return Result.ok(Map.of("bases", knowledge.listBases(),
+                "documents", db.query("SELECT id, base_id, title, source_type, authority_level, source_organization, source_url, "
+                        + "review_status, review_note, reviewed_by, reviewed_at, create_time FROM knowledge_doc ORDER BY id DESC LIMIT 100", Map.of())));
+    }
+
+    @PostMapping("/evidence/review")
+    public Result<?> review(@RequestBody Map<String, Object> body) {
+        long docId = Long.parseLong(String.valueOf(body.get("docId")));
+        String status = String.valueOf(body.getOrDefault("reviewStatus", "PENDING_REVIEW"));
+        return Result.ok(knowledge.reviewDoc(docId, status, String.valueOf(body.getOrDefault("note", "")), "clinical-lead", body));
+    }
+
+    @GetMapping("/quality")
+    public Result<?> quality() { return Result.ok(Map.of("overview", dashboard.overview(), "manualReview", dashboard.manualReview())); }
+}

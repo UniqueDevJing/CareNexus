@@ -33,10 +33,12 @@ jobs:
         with:
           node-version: '20'
           cache: npm
-          cache-dependency-path: hospital-web-v2/package-lock.json
+          cache-dependency-path: |
+            hospital-web-v2/package-lock.json
+            hospital-web-v3/package-lock.json
 
-      - name: Frontend build
-        working-directory: hospital-web-v2
+      - name: Build React frontend
+        working-directory: hospital-web-v3
         run: |
           npm ci
           npm run build
@@ -44,6 +46,16 @@ jobs:
           cp -a dist /tmp/carenexus-production-dist
           test -s /tmp/carenexus-production-dist/index.html
           grep -q 'src="/CareNexus/assets/' /tmp/carenexus-production-dist/index.html
+
+      - name: Build legacy Vue frontend for rollback artifact
+        working-directory: hospital-web-v2
+        run: |
+          npm ci
+          npm run build
+          rm -rf /tmp/carenexus-legacy-dist
+          cp -a dist /tmp/carenexus-legacy-dist
+          test -s /tmp/carenexus-legacy-dist/index.html
+          grep -q 'src="/CareNexus/assets/' /tmp/carenexus-legacy-dist/index.html
 
       - name: Browser regression
         working-directory: hospital-web-v2
@@ -57,8 +69,11 @@ jobs:
           mkdir -p release/web
           cp hospital-v2/target/hospital-v2.jar release/hospital-v2.jar
           cp -a /tmp/carenexus-production-dist/. release/web/
+          mkdir -p release/web-legacy
+          cp -a /tmp/carenexus-legacy-dist/. release/web-legacy/
           test -s release/hospital-v2.jar
           test -s release/web/index.html
+          test -s release/web-legacy/index.html
           tar -czf carenexus-release.tgz -C release .
 
       - uses: actions/upload-artifact@v4
@@ -285,6 +300,7 @@ jobs:
           tar -xzf "$archive" -C "$release_dir"
           test -s "$release_dir/hospital-v2.jar"
           test -s "$release_dir/web/index.html"
+          test -s "$release_dir/web-legacy/index.html"
 
           backup_target() {
             local target="$1"
@@ -297,6 +313,7 @@ jobs:
           backup_target "$APP_DIR/carenexus-web"
           mv "$release_dir/hospital-v2.jar" "$APP_DIR/hospital-v2.jar"
           mv "$release_dir/web" "$APP_DIR/carenexus-web"
+          mv "$release_dir/web-legacy" "$release_dir/legacy-web"
 
           rollback() {
             set +e
