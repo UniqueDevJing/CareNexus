@@ -10,6 +10,37 @@ const roles = [
   ['ops', '/ops/overview', '运行概览']
 ] as const
 
+async function openLogin(page: import('@playwright/test').Page) {
+  await page.goto(`${base}/login`)
+  await page.context().clearCookies()
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+}
+
+async function login(page: import('@playwright/test').Page, username = 'patient') {
+  await openLogin(page)
+  await page.getByLabel('账号').fill(username)
+  await page.getByLabel('密码').fill('123456')
+  const loginResponse = page.waitForResponse(response => response.url().includes('/v2/api/auth/login') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: /登录/ }).click()
+  await expect((await loginResponse).status()).toBe(200)
+}
+
+async function apiRequest(page: import('@playwright/test').Page, path: string, method = 'GET', body?: unknown) {
+  return page.evaluate(async ({ path, method, body }) => {
+    const response = await fetch(`/v2/api${path}`, {
+      method,
+      credentials: 'include',
+      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    })
+    const text = await response.text()
+    let parsed: unknown = null
+    try { parsed = JSON.parse(text) } catch { parsed = text }
+    return { status: response.status, body: parsed as { code?: number; msg?: string; data?: any } }
+  }, { path, method, body })
+}
+
 test('all role workspaces load through the real backend session', async ({ page, context }) => {
   const consoleErrors: string[] = []
   const pageErrors: string[] = []
@@ -17,11 +48,7 @@ test('all role workspaces load through the real backend session', async ({ page,
   page.on('pageerror', error => pageErrors.push(error.message))
 
   for (const [username, path, heading] of roles) {
-    await context.clearCookies()
-    await page.goto(`${base}/login`)
-    await page.getByLabel('账号').fill(username)
-    await page.getByLabel('密码').fill('123456')
-    await page.getByRole('button', { name: /登录/ }).click()
+    await login(page, username)
     await expect(page).toHaveURL(new RegExp(`${path.replaceAll('/', '\\/')}$`))
     await expect(page.locator('h1', { hasText: heading })).toBeVisible()
     if (username !== 'patient') await expect(page.getByText('门诊导诊', { exact: true })).toHaveCount(0)
@@ -35,8 +62,7 @@ test('all role workspaces load through the real backend session', async ({ page,
 })
 
 test('patient case sends a real SSE chat request and renders the reply', async ({ page }) => {
-  await page.goto(`${base}/login`)
-  await page.getByRole('button', { name: /登录/ }).click()
+  await login(page)
   await expect(page).toHaveURL(/\/patient\/case$/)
   const composer = page.locator('.composer-box textarea')
   await composer.fill('我从昨晚开始胸闷，活动后更明显')
@@ -47,10 +73,194 @@ test('patient case sends a real SSE chat request and renders the reply', async (
 
 test('patient workspace remains usable on a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`${base}/login`)
-  await page.getByRole('button', { name: /登录/ }).click()
+  await login(page)
   await expect(page).toHaveURL(/\/patient\/case$/)
   await expect(page.getByRole('heading', { name: '当前就医事件' })).toBeVisible()
+  const sideHeadings = await page.locator('.patient-side-stack > .panel h2').allTextContents()
+  expect(sideHeadings).toEqual(['待确认事实', '这不是诊断结论', '开始风险分流'])
   const metrics = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, width: document.documentElement.scrollWidth }))
   expect(metrics.overflow, `narrow viewport overflow: ${metrics.width}px`).toBe(false)
+})
+
+test('queue workspaces keep actions inside each role boundary', async ({ page, context }) => {
+  const queueRoles = [
+    { username: 'frontdesk', path: '/frontdesk/requests', allowed: '取消预约', forbidden: ['确认分流', '转人工医生', '完成接诊'] },
+    { username: 'nurse', path: '/triage/inbox', allowed: '确认分流', forbidden: ['取消预约', '完成接诊'] },
+    { username: 'doctor', path: '/doctor/queue', allowed: '完成接诊', forbidden: ['取消预约', '确认分流', '转人工医生'] }
+  ] as const
+
+  for (const role of queueRoles) {
+    await login(page, role.username)
+    await expect(page).toHaveURL(new RegExp(`${role.path.replaceAll('/', '\\/')}$`))
+    const queueItem = page.locator('.queue-item').first()
+    if (await queueItem.count()) {
+      await queueItem.click()
+      await expect(page.locator('.detail-content')).toBeVisible()
+      await expect(page.getByRole('button', { name: role.allowed, exact: true })).toBeVisible()
+      for (const forbiddenAction of role.forbidden) await expect(page.getByRole('button', { name: forbiddenAction, exact: true })).toHaveCount(0)
+    }
+  }
+})
+
+test('role route guard blocks a patient from entering a clinician workspace', async ({ page }) => {
+  await login(page)
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  await page.goto(`${base}/doctor/queue`)
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  await expect(page.locator('h1', { hasText: '当前就医事件' })).toBeVisible()
+})
+
+test('patient error states expose recovery controls without replacing real data', async ({ page }) => {
+  await page.route('**/v2/api/patient/episode/facts*', route => route.fulfill({
+    status: 500,
+    contentType: 'application/json',
+    body: JSON.stringify({ code: 500, msg: '模拟事实读取失败' })
+  }))
+  await login(page)
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  await expect(page.getByRole('alert').filter({ hasText: '数据暂时无法读取' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重试', exact: true })).toBeVisible()
+
+  await page.unroute('**/v2/api/patient/episode/facts*')
+  await page.route('**/v2/api/patient/chat', route => route.abort('failed'))
+  await page.locator('.composer-box textarea').fill('我从昨天开始咳嗽')
+  await page.getByRole('button', { name: /^发送/ }).click()
+  await expect(page.getByRole('alert').filter({ hasText: '这次消息没有完成发送' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重新发送', exact: true })).toBeVisible()
+})
+
+test('governance and operations keep separate information models', async ({ page, context }) => {
+  await login(page, 'clinical')
+  await expect(page).toHaveURL(/\/clinical\/rules$/)
+  await expect(page.getByRole('heading', { name: '红旗规则', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '服务健康', exact: true })).toHaveCount(0)
+  await page.goto(`${base}/clinical/evidence`)
+  await expect(page.getByRole('heading', { name: '来源登记与临床链路', exact: true })).toBeVisible()
+  const reviewButton = page.getByRole('button', { name: '审核通过', exact: true }).first()
+  if (await reviewButton.count()) {
+    await reviewButton.click()
+    await expect(page.getByRole('button', { name: '确认审核通过', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+  }
+
+  await login(page, 'ops')
+  await expect(page).toHaveURL(/\/ops\/overview$/)
+  await expect(page.getByRole('heading', { name: '服务健康', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '红旗规则', exact: true })).toHaveCount(0)
+  await page.goto(`${base}/ops/runs`)
+  await expect(page.getByRole('heading', { name: 'Agent 执行时间线', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '工具调用状态', exact: true })).toBeVisible()
+  await page.goto(`${base}/ops/audit`)
+  await expect(page.locator('h1', { hasText: '操作审计' })).toBeVisible()
+  await page.goto(`${base}/ops/access`)
+  await expect(page.locator('h1', { hasText: '访问边界' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '账号与访问边界', exact: true })).toBeVisible()
+})
+
+test('all role workspaces remain usable across the responsive width matrix', async ({ browser }) => {
+  const widths = [1440, 1024, 768, 390]
+  for (const width of widths) {
+    const context = await browser.newContext({ viewport: { width, height: 900 } })
+    const page = await context.newPage()
+    const consoleErrors: string[] = []
+    const pageErrors: string[] = []
+    page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+    page.on('pageerror', error => pageErrors.push(error.message))
+    page.on('response', response => { if (response.status() === 401) consoleErrors.push(`HTTP 401 ${response.url()}`) })
+
+    for (const [username, path, heading] of roles) {
+      await login(page, username)
+      await expect(page).toHaveURL(new RegExp(`${path.replaceAll('/', '\\/')}$`))
+      await expect(page.locator('h1', { hasText: heading })).toBeVisible()
+      const metrics = await page.evaluate(() => {
+        const viewportWidth = document.documentElement.clientWidth
+        const interactive = [...document.querySelectorAll<HTMLElement>('button, a, input, textarea')].filter(element => {
+          let current: HTMLElement | null = element
+          while (current) {
+            const styles = window.getComputedStyle(current)
+            if (styles.display === 'none' || styles.visibility === 'hidden' || styles.opacity === '0') return false
+            current = current.parentElement
+          }
+          const rect = element.getBoundingClientRect()
+          return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < document.documentElement.clientWidth
+        })
+        const unusable = interactive.filter(element => {
+          const rect = element.getBoundingClientRect()
+          const styles = window.getComputedStyle(element)
+          return rect.width < 1 || rect.height < 1 || styles.pointerEvents === 'none' || rect.left < -1 || rect.right > viewportWidth + 1
+        }).map(element => element.outerHTML.slice(0, 120))
+        return {
+          overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+          unusable
+        }
+      })
+      expect(metrics.overflow, `${username} at ${width}px has horizontal overflow`).toBe(false)
+      expect(metrics.unusable, `${username} at ${width}px has unusable controls`).toEqual([])
+    }
+    expect(pageErrors, `${width}px page errors`).toEqual([])
+    expect(consoleErrors, `${width}px console errors`).toEqual([])
+    await context.close()
+  }
+})
+
+test('real manual collaboration actions complete through the role workspaces', async ({ page }) => {
+  const redFlagComplaint = '今天突然胸痛并伴有呼吸困难，活动后更明显，我想尽快就诊并由人工人员处理。'
+  await login(page, 'huimin')
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  await page.locator('.composer-box textarea').fill(redFlagComplaint)
+  await page.getByRole('button', { name: /^发送/ }).click()
+  await expect(page.locator('.chat-line--user').last()).toContainText('胸痛')
+  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toHaveText('正在整理…', { timeout: 30000 })
+  const redSession = await apiRequest(page, '/patient/session/current')
+  const redSessionId = Number(redSession.body.data?.session_id)
+  expect(redSession.status).toBe(200)
+  expect(redSessionId).toBeGreaterThan(0)
+  const redTriage = await apiRequest(page, `/patient/triage?sessionId=${redSessionId}&complaint=${encodeURIComponent(redFlagComplaint)}`, 'POST')
+  expect(redTriage.status).toBe(200)
+  expect(redTriage.body.data?.red_flag).toBe(1)
+  expect(redTriage.body.data?.status).toBe('PENDING')
+
+  await login(page, 'nurse')
+  await expect(page).toHaveURL(/\/triage\/inbox$/)
+  await expect(page.locator('.queue-item').first()).toBeVisible()
+  await page.locator('.queue-item').first().click()
+  await page.getByRole('button', { name: '转人工医生', exact: true }).click()
+  await expect(page.getByText('当前没有匹配记录', { exact: true })).toBeVisible()
+
+  const normalComplaint = '我从昨天开始咳嗽，伴有咳痰，活动后更明显，没有发热和呼吸困难，我想预约呼吸内科门诊。'
+  await login(page, 'patient')
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  const freshSession = await apiRequest(page, '/patient/session?forceNew=true', 'POST')
+  expect(freshSession.status).toBe(200)
+  await page.reload()
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  await page.locator('.composer-box textarea').fill(normalComplaint)
+  await page.getByRole('button', { name: /^发送/ }).click()
+  await expect(page.locator('.chat-line--user').last()).toContainText('咳嗽')
+  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toHaveText('正在整理…', { timeout: 30000 })
+  const normalSession = await apiRequest(page, '/patient/session/current')
+  const normalSessionId = Number(normalSession.body.data?.session_id)
+  const triage = await apiRequest(page, `/patient/triage?sessionId=${normalSessionId}&complaint=${encodeURIComponent(normalComplaint)}`, 'POST')
+  expect(triage.status).toBe(200)
+  expect(triage.body.data?.red_flag).toBe(0)
+  expect(triage.body.data?.doctor_id).toBe(2)
+  const suggestionId = Number(triage.body.data?.suggestion_id)
+  const slots = await apiRequest(page, `/patient/available-slots?suggestionId=${suggestionId}`)
+  const scheduleId = Number(slots.body.data?.[0]?.id)
+  expect(slots.status).toBe(200)
+  expect(scheduleId).toBeGreaterThan(0)
+  const registration = await apiRequest(page, `/patient/register?suggestionId=${suggestionId}&scheduleId=${scheduleId}`, 'POST')
+  expect(registration.status).toBe(200)
+  const payment = await apiRequest(page, '/patient/payment/pay', 'POST', { billId: registration.body.data?.bill_id, channel: 'BALANCE' })
+  expect(payment.status).toBe(200)
+
+  await login(page, 'doctor')
+  await expect(page).toHaveURL(/\/doctor\/queue$/)
+  await expect(page.locator('.queue-item').first()).toBeVisible()
+  await page.locator('.queue-item').first().click()
+  await page.getByLabel('临床备注').fill('已确认主诉、既往史和过敏史，按现场医护判断继续处理。')
+  await page.getByRole('button', { name: '保存判断', exact: true }).click()
+  await expect(page.getByRole('button', { name: '完成接诊', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '完成接诊', exact: true }).click()
+  await expect(page.locator('.queue-item').first()).toContainText('已完成')
 })
