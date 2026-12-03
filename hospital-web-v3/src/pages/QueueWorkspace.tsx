@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, ClipboardCheck, Clock3, FileClock, Filter, RefreshCw, Search, UserRound, X } from 'lucide-react'
+import { AlertTriangle, Check, ClipboardCheck, Clock3, FileClock, Filter, PackageCheck, RefreshCw, Search, UserRound, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { asNumber, asRows, asText, dateText, humanStatus, periodText, registrationStatus, type Row } from '../lib/types'
@@ -91,11 +91,15 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const [params, setParams] = useSearchParams()
   const [selected, setSelected] = useState<Row | null>(null)
   const [note, setNote] = useState('')
+  const [examName, setExamName] = useState('')
+  const [examFee, setExamFee] = useState('')
+  const [drugName, setDrugName] = useState('')
   const search = params.get('q') || ''
   const filter = params.get('status') || '全部'
   const requests = useQuery({ queryKey: [mode, 'queue'], queryFn: () => mode === 'frontdesk' ? api.get<Row[]>('/frontdesk/requests') : mode === 'triage' ? api.get<Row[]>('/triage/inbox') : api.get<Row[]>('/doctor/registrations') })
   const schedule = useQuery({ queryKey: ['frontdesk-schedule'], enabled: mode === 'frontdesk', queryFn: () => api.get<Row[]>('/frontdesk/schedule') })
   const agentTasks = useQuery({ queryKey: ['doctor-agent-tasks'], enabled: mode === 'doctor', queryFn: () => api.get<Row[]>('/doctor/agent-tasks') })
+  const pharmacy = useQuery({ queryKey: ['nurse-pharmacy-queue'], enabled: mode === 'triage', queryFn: () => api.get<Row[]>('/nurse/pharmacy/queue') })
   const sourceRows = asRows(requests.data)
   const filteredRows = useMemo(() => sourceRows.filter(row => {
     const haystack = [row.patient_name, row.department_name, row.department, row.doctor_name, row.queue_code, row.chief_complaint, row.last_user_message].map(value => asText(value, '')).join(' ').toLowerCase()
@@ -109,8 +113,11 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const cancelRegistration = useMutation({ mutationFn: () => api.post<Row>('/frontdesk/registration/cancel', { registrationId: selected?.registration_id }), onSuccess: () => { setSelected(null); client.invalidateQueries({ queryKey: ['frontdesk', 'queue'] }) } })
   const saveRecord = useMutation({ mutationFn: () => api.post<Row>('/doctor/record/save', { registration_id: selected?.registration_id, patient_id: selected?.patient_id, chief_complaint: selected?.chief_complaint || '', present_illness: selected?.present_illness || '', diagnosis: note, treatment: note, past_history: selected?.past_history || '', allergy_history: selected?.allergic_history || '' }), onSuccess: () => { setNote(''); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
   const finishVisit = useMutation({ mutationFn: () => api.post<void>('/doctor/registration/done', undefined, { registrationId: selected?.registration_id }), onSuccess: () => { setSelected(null); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
-  const busy = triageResolve.isPending || cancelRegistration.isPending || saveRecord.isPending || finishVisit.isPending
-  const actionError = triageResolve.error || cancelRegistration.error || saveRecord.error || finishVisit.error
+  const createExam = useMutation({ mutationFn: () => api.post<Row>('/doctor/exam-orders', { registrationId: selected?.registration_id, patientId: selected?.patient_id, itemName: examName.trim(), fee: examFee }), onSuccess: () => { setExamName(''); setExamFee(''); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
+  const createPrescription = useMutation({ mutationFn: () => api.post<Row>('/doctor/prescriptions', { registrationId: selected?.registration_id, patientId: selected?.patient_id, items: [{ drugName: drugName.trim(), dosage: '按医嘱', frequency: '遵医嘱', days: 1, quantity: 1, unitPrice: '0.00' }] }), onSuccess: () => { setDrugName(''); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
+  const dispense = useMutation({ mutationFn: (prescriptionId: number) => api.post<Row>('/nurse/pharmacy/dispense', undefined, { prescriptionId }), onSuccess: () => pharmacy.refetch() })
+  const busy = triageResolve.isPending || cancelRegistration.isPending || saveRecord.isPending || finishVisit.isPending || createExam.isPending || createPrescription.isPending
+  const actionError = triageResolve.error || cancelRegistration.error || saveRecord.error || finishVisit.error || createExam.error || createPrescription.error
   const filterOptions = mode === 'triage' ? ['全部', '风险优先', '待处理', '等待补充'] : mode === 'doctor' ? ['全部', '待支付', '已支付', '已过期', '已完成'] : ['全部', '待支付', '已支付', '已过期', '已完成', '已取消']
 
   const updateParam = (key: string, value: string, fallback = '') => {
@@ -134,7 +141,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
           {filteredRows.length ? <div className="queue-list">{filteredRows.map(row => {
             const info = completeness(row, mode)
             const risk = roleRisk(row, mode)
-            return <button type="button" aria-pressed={selected === row} className={`queue-item ${selected === row ? 'is-selected' : ''} ${row.red_flag ? 'is-risk' : ''}`} key={queueKey(row)} onClick={() => { setSelected(row); setNote('') }}>
+            return <button type="button" aria-pressed={selected === row} className={`queue-item ${selected === row ? 'is-selected' : ''} ${row.red_flag ? 'is-risk' : ''}`} key={queueKey(row)} onClick={() => { setSelected(row); setNote(''); setExamName(''); setExamFee(''); setDrugName('') }}>
               <span className={`priority-mark ${row.red_flag ? 'priority-mark--danger' : ''}`} aria-hidden="true" />
               <span className="queue-item-content">
                 <span className="queue-item-head"><strong>{asText(row.patient_name, '未命名患者')}</strong><StatusPill value={risk} tone={row.red_flag ? 'danger' : 'neutral'} /></span>
@@ -152,15 +159,16 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
       </Panel>
       {selected && <button type="button" className="detail-scrim" aria-label="关闭详情" onClick={() => setSelected(null)} />}
       <Panel className={`detail-panel ${selected ? 'is-open' : ''}`}>
-        {selected ? <Detail mode={mode} selected={selected} note={note} setNote={setNote} busy={busy} actionError={actionError} onClose={() => setSelected(null)} onTriage={action => triageResolve.mutate(action)} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} /> : <EmptyState icon={<FileClock size={22} />} title="选择一条记录" description="详细事实、证据和当前角色允许的操作会在这里展开。" />}
+        {selected ? <Detail mode={mode} selected={selected} note={note} setNote={setNote} examName={examName} setExamName={setExamName} examFee={examFee} setExamFee={setExamFee} drugName={drugName} setDrugName={setDrugName} busy={busy} actionError={actionError} onClose={() => setSelected(null)} onTriage={action => triageResolve.mutate(action)} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} onCreateExam={() => createExam.mutate()} onCreatePrescription={() => createPrescription.mutate()} /> : <EmptyState icon={<FileClock size={22} />} title="选择一条记录" description="详细事实、证据和当前角色允许的操作会在这里展开。" />}
       </Panel>
     </div>
     {mode === 'frontdesk' && <Panel className="secondary-board"><SectionHeading eyebrow="SCHEDULE" title="近期号源" meta="只显示可被服务台处理的排班信息。" /><QueryState query={schedule}>{asRows(schedule.data).length ? <div className="schedule-grid">{asRows(schedule.data).slice(0, 12).map(row => <div className="schedule-card" key={String(row.schedule_id)}><strong>{asText(row.department_name)}</strong><span>{asText(row.doctor_name)} · {dateText(row.work_date)} {periodText(row.period)}</span><StatusPill value={`余 ${asText(row.remain_num)}`} tone="positive" /></div>)}</div> : <EmptyState title="暂无近期号源" description="排班接口当前没有返回可用数据。" />}</QueryState></Panel>}
     {mode === 'doctor' && <Panel className="secondary-board"><SectionHeading eyebrow="AGENT HANDOFF" title="Agent 交接任务" meta="任务只提供上下文，不替医生做结论。" /><div className="handoff-list">{asRows(agentTasks.data).slice(0, 4).map(task => <div key={String(task.id || task.task_id)}><span>{asText(task.title, asText(task.task_type))}</span><StatusPill value={humanStatus(task.status)} /></div>)}{!asRows(agentTasks.data).length && <EmptyState title="暂无 Agent 交接任务" description="当前没有需要医生接管的任务。" />}</div></Panel>}
+    {mode === 'triage' && <Panel className="secondary-board"><SectionHeading eyebrow="PHARMACY" title="待发药处方" meta="只显示已支付且未完成发药的处方。" /><QueryState query={pharmacy} onRetry={() => pharmacy.refetch()}>{asRows(pharmacy.data).length ? <div className="handoff-list">{asRows(pharmacy.data).map(row => <div key={String(row.prescription_id)}><span><strong>{asText(row.patient_name, '未命名患者')}</strong><small>{asText(row.doctor_name, '医生未提供')} · {asText(row.prescription_id)}</small></span><button type="button" className="button button--quiet" disabled={dispense.isPending} onClick={() => dispense.mutate(asNumber(row.prescription_id))}><PackageCheck size={15} />发药</button></div>)}</div> : <EmptyState icon={<PackageCheck size={18} />} title="暂无待发药处方" description="支付完成的处方会自动进入这里。" />}</QueryState></Panel>}
   </div>
 }
 
-function Detail({ mode, selected, note, setNote, busy, actionError, onClose, onTriage, onCancel, onSave, onFinish }: { mode: QueueMode; selected: Row; note: string; setNote: (value: string) => void; busy: boolean; actionError: unknown; onClose: () => void; onTriage: (action: string) => void; onCancel: () => void; onSave: () => void; onFinish: () => void }) {
+function Detail({ mode, selected, note, setNote, examName, setExamName, examFee, setExamFee, drugName, setDrugName, busy, actionError, onClose, onTriage, onCancel, onSave, onFinish, onCreateExam, onCreatePrescription }: { mode: QueueMode; selected: Row; note: string; setNote: (value: string) => void; examName: string; setExamName: (value: string) => void; examFee: string; setExamFee: (value: string) => void; drugName: string; setDrugName: (value: string) => void; busy: boolean; actionError: unknown; onClose: () => void; onTriage: (action: string) => void; onCancel: () => void; onSave: () => void; onFinish: () => void; onCreateExam: () => void; onCreatePrescription: () => void }) {
   const info = completeness(selected, mode)
   const config = configs[mode]
   const appointmentTime = `${dateText(selected.work_date)} ${periodText(selected.period)}`
@@ -174,6 +182,7 @@ function Detail({ mode, selected, note, setNote, busy, actionError, onClose, onT
     </div>
     <aside className="detail-actions-column"><span className="eyebrow">ALLOWED ACTIONS</span><h3>{mode === 'frontdesk' ? '预约与号源' : mode === 'triage' ? '风险复核' : '接诊记录'}</h3><p className="detail-action-boundary">{config.boundary}</p>
       {mode === 'doctor' && <label className="input-field"><span>临床备注</span><textarea value={note} onChange={event => setNote(event.target.value)} placeholder="只记录已确认的事实与下一步处理。" /></label>}
+      {mode === 'doctor' && <div className="doctor-order-tools"><span className="eyebrow">CLINICAL ORDERS</span><label className="input-field"><span>检查项目</span><input value={examName} onChange={event => setExamName(event.target.value)} placeholder="例如：血常规" /></label><label className="input-field"><span>检查费用</span><input value={examFee} onChange={event => setExamFee(event.target.value)} inputMode="decimal" placeholder="例如：20.00" /></label><button type="button" className="button button--quiet" disabled={busy || !examName.trim() || !examFee.trim()} onClick={onCreateExam}>开立检查</button><label className="input-field"><span>处方药品</span><input value={drugName} onChange={event => setDrugName(event.target.value)} placeholder="例如：对乙酰氨基酚" /></label><button type="button" className="button button--quiet" disabled={busy || !drugName.trim()} onClick={onCreatePrescription}>开立处方</button></div>}
       <div className="detail-actions">{mode === 'triage' && <><button type="button" className="button button--quiet" disabled={busy || Boolean(selected.red_flag)} onClick={() => onTriage('REQUEST_INFO')}>请求补充</button><button type="button" className="button button--primary" disabled={busy || Boolean(selected.red_flag)} onClick={() => onTriage('CONFIRM')}>确认分流<Check size={15} /></button><button type="button" className="button button--danger" disabled={busy} onClick={() => onTriage('REJECT')}>转人工医生</button></>}{mode === 'frontdesk' && <button type="button" className="button button--danger" disabled={busy || ['DONE', 'CANCEL', 'EXPIRED'].includes(registrationStatus(selected))} onClick={onCancel}>取消预约<X size={15} /></button>}{mode === 'doctor' && <><button type="button" className="button button--outline" disabled={busy || registrationStatus(selected) === 'EXPIRED' || !note.trim()} onClick={onSave}>保存判断</button><button type="button" className="button button--primary" disabled={busy || registrationStatus(selected) === 'EXPIRED'} onClick={onFinish}>完成接诊<Check size={15} /></button></>}</div>
       {busy && <ProcessingNotice>正在提交业务动作，请勿重复点击。</ProcessingNotice>}
       {Boolean(actionError) && <div className="action-error" role="alert"><AlertTriangle size={16} /><span>{actionErrorText(actionError)}</span></div>}

@@ -48,7 +48,7 @@ jobs:
           grep -q 'src="/CareNexus/assets/' /tmp/carenexus-production-dist/index.html
 
       - name: Browser regression
-        working-directory: hospital-web-v2
+        working-directory: hospital-web-v3
         run: |
           npm ci
           npx playwright install --with-deps chromium

@@ -240,6 +240,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .appointment-row > div { display: grid; gap: 5px; min-width: 0; }
 .appointment-row strong { font-size: 14px; overflow-wrap: anywhere; }
 .appointment-row span { color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.records-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 16px; margin-top: 16px; align-items: start; }
+.record-list, .clinical-order-list { display: grid; gap: 0; padding: 0 24px 24px; }
+.record-card { border-top: 1px solid var(--line); }
+.record-card-toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 12px 0; background: transparent; color: var(--text); text-align: left; }
+.record-card-toggle:hover { color: var(--accent); }
+.record-card-toggle > span:first-child { display: grid; gap: 4px; min-width: 0; }
+.record-card-toggle strong { font-size: 14px; overflow-wrap: anywhere; }
+.record-card-toggle small, .record-toggle-label { color: var(--muted); font-size: 12px; }
+.record-toggle-label { white-space: nowrap; }
+.record-card.is-expanded { padding-bottom: 12px; }
+.record-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 6px 0 2px; }
+.record-detail-grid .key-value { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-muted); }
+.record-detail-grid .key-value:last-child { grid-column: 1 / -1; }
+.clinical-order { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.clinical-order > div { display: grid; gap: 5px; min-width: 0; }
+.clinical-order strong, .clinical-order span { overflow-wrap: anywhere; }
+.clinical-order strong { font-size: 14px; }
+.clinical-order span { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.doctor-order-tools { display: grid; grid-template-columns: minmax(0, 1.35fr) 140px auto minmax(0, 1.35fr) auto; align-items: end; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-muted); }
+.doctor-order-tools .eyebrow { grid-column: 1 / -1; }
+.doctor-order-tools .input-field { gap: 5px; }
+.doctor-order-tools .input-field span { font-size: 12px; color: var(--muted); }
+.doctor-order-tools input { min-height: 38px; }
+.action-hint { margin: 0 24px 16px; padding: 10px 12px; border: 1px solid #efcc9f; border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning); font-size: 12px; line-height: 1.5; }
 
 .queue-metrics { display: grid; grid-template-columns: 1.2fr repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
 .queue-metrics > div { display: grid; gap: 6px; min-width: 0; padding: 15px 16px; border: 1px solid var(--line); background: var(--surface); }
@@ -337,7 +361,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (max-width: 1100px) {
   .nav-rail { flex-basis: 220px; }
   .topbar-search { width: min(260px, 28vw); }
-  .patient-grid, .progress-grid, .governance-grid, .ops-overview-grid { grid-template-columns: 1fr; }
+  .patient-grid, .progress-grid, .records-grid, .governance-grid, .ops-overview-grid { grid-template-columns: 1fr; }
   .patient-side-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .queue-workspace { grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr); }
@@ -366,6 +390,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .metric-row, .metric-grid, .queue-metrics, .case-status-strip { grid-template-columns: 1fr 1fr; }
   .metric-row .event-summary, .queue-metrics .queue-count, .case-status-strip .status-pill { grid-column: 1 / -1; }
   .patient-side-stack { grid-template-columns: 1fr; }
+  .records-grid { grid-template-columns: 1fr; }
+  .record-detail-grid { grid-template-columns: 1fr; }
+  .record-detail-grid .key-value:last-child { grid-column: auto; }
   .queue-workspace { grid-template-columns: 1fr; }
   .detail-panel { position: relative; top: auto; }
   .detail-panel.is-open { position: fixed; right: 0; bottom: 0; left: 0; z-index: 70; max-height: min(82vh, 720px); overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-strong); }
@@ -379,6 +406,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .conversation-panel .composer-box { padding-left: 0; padding-right: 0; }
   .detail-content { padding: 18px 16px; }
   .detail-actions .button { flex: 1 1 140px; }
+  .doctor-order-tools { grid-template-columns: 1fr 1fr; }
+  .doctor-order-tools .input-field:first-of-type { grid-column: 1 / -1; }
+  .doctor-order-tools .button { width: 100%; }
   .schedule-grid { grid-template-columns: 1fr; }
   .ops-row { grid-template-columns: auto minmax(0, 1fr); }
   .ops-detail, .ops-row > .status-pill { grid-column: 2; }

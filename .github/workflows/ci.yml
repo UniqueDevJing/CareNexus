@@ -85,6 +85,8 @@ jobs:
           cache-dependency-path: hospital-web-v3/package-lock.json
       - run: npm ci
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       - run: |
           test -s dist/index.html
           grep -q 'src="/CareNexus/assets/' dist/index.html

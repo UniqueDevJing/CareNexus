@@ -32,6 +32,13 @@ async function request<T>(path: string, init: RequestInit = {}) {
   return body.data as T
 }
 
+function parseEvent(block: string) {
+  const data = block.split(/\r?\n/)
+    .filter(line => line.startsWith('data:'))
+    .map(line => line.slice(5).replace(/^ /, ''))
+  return data.length ? data.join('\n') : null
+}
+
 export const api = {
   get<T>(path: string, params?: QueryParams) {
     return request<T>(`${path}${queryString(params)}`)
@@ -52,18 +59,23 @@ export const api = {
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const events = buffer.split(/\r?\n\r?\n/)
-      buffer = events.pop() || ''
-      for (const event of events) {
-        const line = event.split(/\r?\n/).find(item => item.startsWith('data:'))
-        if (!line) continue
-        const data = line.slice(5).trimStart()
-        if (data !== '[DONE]') onData(data)
+    const consume = (block: string) => {
+      const data = parseEvent(block)
+      if (data && data !== '[DONE]') onData(data)
+    }
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split(/\r?\n\r?\n/)
+        buffer = events.pop() || ''
+        events.forEach(consume)
       }
+      buffer += decoder.decode()
+      if (buffer.trim()) consume(buffer)
+    } finally {
+      reader.releaseLock()
     }
   }
 }

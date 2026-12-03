@@ -82,6 +82,24 @@ test('patient workspace remains usable on a narrow viewport', async ({ page }) =
   expect(metrics.overflow, `narrow viewport overflow: ${metrics.width}px`).toBe(false)
 })
 
+test('patient progress exposes expandable records and clinical orders from real APIs', async ({ page }) => {
+  await login(page)
+  await page.goto(`${base}/patient/progress`)
+  await expect(page).toHaveURL(/\/patient\/progress$/)
+  await expect(page.getByRole('heading', { name: '就医进展', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '电子病历', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '检查与用药', exact: true })).toBeVisible()
+  const records = page.locator('.record-card')
+  if (await records.count()) {
+    await records.first().getByRole('button').click()
+    await expect(records.first().getByText('收起详情', { exact: true })).toBeVisible()
+    await expect(records.first().locator('.record-detail-grid')).toBeVisible()
+  } else {
+    await expect(page.getByText('还没有电子病历', { exact: true })).toBeVisible()
+  }
+  await expect(page.locator('.records-grid .query-error')).toHaveCount(0)
+})
+
 test('queue workspaces keep actions inside each role boundary', async ({ page, context }) => {
   const queueRoles = [
     { username: 'frontdesk', path: '/frontdesk/requests', allowed: '取消预约', forbidden: ['确认分流', '转人工医生', '完成接诊'] },
@@ -203,7 +221,10 @@ test('all role workspaces remain usable across the responsive width matrix', asy
   }
 })
 
-test('real manual collaboration actions complete through the role workspaces', async ({ page }) => {
+test('real manual collaboration actions complete through the role workspaces', async ({ page }, testInfo) => {
+  // This workflow mutates shared demo rows (slot inventory, payments and queue state).
+  // Run it once on desktop; the responsive suite above covers mobile interaction geometry.
+  test.skip(testInfo.project.name === 'mobile', 'Stateful collaboration flow is intentionally single-run.')
   const redFlagComplaint = '今天突然胸痛并伴有呼吸困难，活动后更明显，我想尽快就诊并由人工人员处理。'
   await login(page, 'huimin')
   await expect(page).toHaveURL(/\/patient\/case$/)
