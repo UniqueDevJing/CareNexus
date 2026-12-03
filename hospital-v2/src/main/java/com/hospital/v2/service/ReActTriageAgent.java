@@ -35,7 +35,7 @@ public class ReActTriageAgent {
 
     /** 动态系统提示词：注入今天日期与步数预算，强约束收敛行为（真实模型防幻觉/防发散的关键）。 */
     private String systemPrompt(int maxSteps) {
-        String today = LocalDate.now().toString();
+        String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
         String managed = llm.activePromptTemplate("你是智慧医院分诊 Agent。");
         return managed + "\n今天是 " + today + "，查询号源时 work_date 只能填 " + today
                 + " 及之后的日期。\n"
@@ -148,12 +148,12 @@ public class ReActTriageAgent {
         if (docRow == null || !deptEquals(docRow, dept)) {
             doc = firstDoctor(dept);
         }
-        String date = nearestAvailableDate(doc);
+        String date = nearestAvailableDate(doc, patientId);
         if (date == null) {
-            long replacement = firstAvailableDoctor(dept);
+            long replacement = firstAvailableDoctor(dept, patientId);
             if (replacement > 0) {
                 doc = replacement;
-                date = nearestAvailableDate(doc);
+                date = nearestAvailableDate(doc, patientId);
                 reason += "（已为你切换到本科室当前有号源的医生）";
             } else {
                 reason += "（当前科室暂无可约号源，请稍后重试或联系人工服务）";
@@ -248,12 +248,19 @@ public class ReActTriageAgent {
         return false;
     }
 
-    private String nearestAvailableDate(long doctorId) {
-        String today = LocalDate.now().toString();
-        Map<String, Object> row = db.queryOne(
+    private String nearestAvailableDate(long doctorId, long patientId) {
+        String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
+        List<Map<String, Object>> rows = db.query(
                 "SELECT work_date, period FROM doctor_schedule WHERE doctor_id=:doc AND status=1 "
-                        + "AND remain_num>0 AND work_date>=:today ORDER BY work_date, period LIMIT 1",
-                Map.of("doc", doctorId, "today", today));
+                        + "AND remain_num>0 AND work_date>=:today "
+                        + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
+                        + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
+                        + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
+                        + "ORDER BY work_date, period",
+                Map.of("doc", doctorId, "today", today, "patient", patientId));
+        Map<String, Object> row = rows.stream()
+                .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))
+                .findFirst().orElse(null);
         if (row == null) return null;
         return row.get("work_date") + " " + row.get("period");
     }
@@ -264,12 +271,19 @@ public class ReActTriageAgent {
         return row == null ? 1L : ((Number) row.get("id")).longValue();
     }
 
-    private long firstAvailableDoctor(long deptId) {
-        String today = LocalDate.now().toString();
-        Map<String, Object> row = db.queryOne(
+    private long firstAvailableDoctor(long deptId, long patientId) {
+        String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
+        List<Map<String, Object>> rows = db.query(
                 "SELECT doctor_id FROM doctor_schedule WHERE department_id=:d AND status=1 "
-                        + "AND remain_num>0 AND work_date>=:today ORDER BY work_date, period, doctor_id LIMIT 1",
-                Map.of("d", deptId, "today", today));
+                        + "AND remain_num>0 AND work_date>=:today "
+                        + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
+                        + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
+                        + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
+                        + "ORDER BY work_date, period, doctor_id",
+                Map.of("d", deptId, "today", today, "patient", patientId));
+        Map<String, Object> row = rows.stream()
+                .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))
+                .findFirst().orElse(null);
         return row == null ? 0L : ((Number) row.get("doctor_id")).longValue();
     }
 

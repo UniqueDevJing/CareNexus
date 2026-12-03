@@ -244,10 +244,40 @@ class HospitalV2FlowTest {
         long sid = preTriage.startSession(2L);
         TriageResult r = agent.triage(sid, 2L, "头痛眩晕");
         long suggestionId = ((Number) r.suggestion().get("suggestion_id")).longValue();
+        db.update("UPDATE triage_suggestion SET status='CONFIRMED' WHERE id=:id", Map.of("id", suggestionId));
         // 第一次挂号成功
         assertDoesNotThrow(() -> registration.register(suggestionId, 2L));
         // 同一建议重复挂号应抛业务异常（乐观锁 + 唯一约束）
         assertThrows(BizException.class, () -> registration.register(suggestionId, 2L));
+    }
+
+    @Test
+    void available_slots_hide_period_already_booked_by_same_patient() {
+        LocalDate date = LocalDate.now().plusDays(1);
+        long sessionId = preTriage.startSession(1L);
+        long doctorId = db.insert("INSERT INTO doctor(name,department_id,title,specialty,good_at) "
+                        + "VALUES('预约过滤测试医生',4,'主治医师','测试专科','号源过滤')", Map.of());
+        long runId = db.insert("INSERT INTO agent_run(session_id,patient_id,status) VALUES(:session,:patient,'DONE')",
+                Map.of("session", sessionId, "patient", 1L));
+        long suggestionId = db.insert("INSERT INTO triage_suggestion(run_id,session_id,patient_id,department_id,doctor_id,confidence,red_flag,reason,status) "
+                        + "VALUES(:run,:session,:patient,4,:doctor,0.9,0,'测试分诊','CONFIRMED')",
+                Map.of("run", runId, "session", sessionId, "patient", 1L, "doctor", doctorId));
+        long bookedSlot = db.insert("INSERT INTO doctor_schedule(doctor_id,department_id,work_date,period,total_num,remain_num,status) "
+                        + "VALUES(:doctor,4,:date,'AM',20,20,1)", Map.of("doctor", doctorId, "date", date));
+        long openSlot = db.insert("INSERT INTO doctor_schedule(doctor_id,department_id,work_date,period,total_num,remain_num,status) "
+                        + "VALUES(:doctor,4,:date,'PM',20,20,1)", Map.of("doctor", doctorId, "date", date));
+        db.insert("INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) "
+                        + "VALUES(1,4,:doctor,:schedule,:date,'AM','PAID','UNPAID')",
+                Map.of("doctor", doctorId, "schedule", bookedSlot, "date", date));
+
+        List<Map<String, Object>> slots = registration.availableSlots(suggestionId, 1L);
+        assertTrue(slots.stream().noneMatch(row -> ((Number) row.get("id")).longValue() == bookedSlot),
+                "已占用的同日同时段不能再次展示为可预约号源");
+        assertTrue(slots.stream().anyMatch(row -> ((Number) row.get("id")).longValue() == openSlot),
+                "患者仍应看到同日未占用的其他时段");
+        BizException conflict = assertThrows(BizException.class,
+                () -> registration.register(suggestionId, 1L, bookedSlot));
+        assertEquals("您已预约该日期该时段，请到就医进展查看现有预约", conflict.getMessage());
     }
 
     @Test

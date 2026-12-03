@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 
 /**
  * 临床接管队列：只把异常与不确定情况交给具备权限的临床人员，并支持
@@ -93,10 +94,13 @@ public class ManualReviewService {
                     "SELECT id FROM doctor WHERE id=:doctor AND department_id=:dept",
                     Map.of("doctor", doctor, "dept", dept));
             if (doctorRow == null) throw new BizException("医生不属于所选科室");
-            Map<String, Object> slot = db.queryOne(
-                    "SELECT id FROM doctor_schedule WHERE doctor_id=:doctor AND status=1 AND remain_num>0 "
-                            + "AND work_date>=CURRENT_DATE ORDER BY work_date, period LIMIT 1",
-                    Map.of("doctor", doctor));
+            List<Map<String, Object>> slots = db.query(
+                    "SELECT id, work_date, period FROM doctor_schedule WHERE doctor_id=:doctor AND status=1 AND remain_num>0 "
+                            + "AND work_date>=:today ORDER BY work_date, period",
+                    Map.of("doctor", doctor, "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString()));
+            Map<String, Object> slot = slots.stream()
+                    .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))
+                    .findFirst().orElse(null);
             if (slot == null) throw new BizException("当前医生暂无可用号源，请改派医生或联系人工服务");
             Map<String, Object> update = new LinkedHashMap<>();
             update.put("dept", dept); update.put("doctor", doctor); update.put("reason", reason);

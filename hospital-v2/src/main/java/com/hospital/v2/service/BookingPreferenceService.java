@@ -19,7 +19,7 @@ public class BookingPreferenceService {
     private static final Pattern WEEKDAY = Pattern.compile("(下周|本周|这周|周|星期)([一二三四五六日天])");
 
     public List<Map<String, Object>> rank(List<Map<String, Object>> slots, String conversation) {
-        return rank(slots, conversation, LocalDate.now());
+        return rank(slots, conversation, LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE));
     }
 
     List<Map<String, Object>> rank(List<Map<String, Object>> slots, String conversation, LocalDate today) {

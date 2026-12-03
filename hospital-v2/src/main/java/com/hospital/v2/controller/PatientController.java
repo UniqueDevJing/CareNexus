@@ -7,6 +7,7 @@ import com.hospital.v2.service.MedicalRecordService;
 import com.hospital.v2.service.PreTriageService;
 import com.hospital.v2.service.ReActTriageAgent;
 import com.hospital.v2.service.RegistrationService;
+import com.hospital.v2.service.ScheduleAvailabilityPolicy;
 import com.hospital.v2.service.ClinicalOrderService;
 import com.hospital.v2.security.AuthPrincipal;
 import com.hospital.v2.security.CurrentUserService;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 import java.util.concurrent.CompletableFuture;
 
 /** 患者端：智能预问诊（SSE 流式）、发起分诊、预约挂号、病历查看。 */
@@ -159,10 +161,18 @@ public class PatientController {
                     "SELECT id AS registration_id, work_date, period, status, payment_status FROM registration "
                             + "WHERE suggestion_id=:suggestion AND patient_id=:patient ORDER BY id DESC LIMIT 1",
                     Map.of("suggestion", suggestion.get("suggestion_id"), "patient", session.get("patient_id")));
-            Map<String, Object> schedule = db.queryOne(
+            List<Map<String, Object>> schedules = db.query(
                     "SELECT work_date, period FROM doctor_schedule WHERE doctor_id=:doctor AND status=1 "
-                            + "AND remain_num>0 AND work_date>=CURRENT_DATE ORDER BY work_date, period LIMIT 1",
-                    Map.of("doctor", suggestion.get("doctor_id")));
+                            + "AND remain_num>0 AND work_date>=:today "
+                            + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
+                            + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
+                            + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
+                            + "ORDER BY work_date, period",
+                    Map.of("doctor", suggestion.get("doctor_id"), "patient", session.get("patient_id"),
+                            "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString()));
+            Map<String, Object> schedule = schedules.stream()
+                    .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))
+                    .findFirst().orElse(null);
             Map<String, Object> slot = registration != null ? registration : schedule;
             suggestion.put("suggested_date", slot == null ? "" : String.valueOf(slot.get("work_date"))
                     + " " + String.valueOf(slot.get("period")));
@@ -171,7 +181,7 @@ public class PatientController {
             boolean confirmed = "CONFIRMED".equals(reviewStatus) || "REGISTERED".equals(reviewStatus)
                     || registration != null;
             suggestion.put("needs_confirmation", pendingReview);
-            suggestion.put("can_register", registration != null || (confirmed && schedule != null));
+            suggestion.put("can_register", registration == null && confirmed && schedule != null);
             suggestion.put("manual_review", pendingReview);
             suggestion.put("queue_code", queueCode(suggestion.get("suggestion_id")));
             suggestion.put("next_action", pendingReview ? "WAIT_FOR_CLINICAL_REVIEW"

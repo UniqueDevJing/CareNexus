@@ -134,20 +134,21 @@ public class ToolCenter {
         p.put("doc", doctorId);
         p.put("date", date);
         p.put("period", normPeriod);
-        p.put("until", LocalDate.now().plusDays(7));
+        p.put("today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE));
+        p.put("until", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).plusDays(7));
         String sql = "SELECT id, doctor_id, department_id, work_date, period, total_num, remain_num, status "
                 + "FROM doctor_schedule WHERE doctor_id=:doc AND work_date=:date AND status=1 AND remain_num>0";
         if (normPeriod != null && !normPeriod.isBlank()) sql += " AND period=:period";
-        List<Map<String, Object>> rows = db.query(sql, p);
+        List<Map<String, Object>> rows = ScheduleAvailabilityPolicy.filter(db.query(sql, p));
         if (!rows.isEmpty()) {
             return JsonUtils.toJson(Map.of("count", rows.size(), "schedules", rows));
         }
         // 容错：指定日期查不到时，自动放宽到未来 7 天该医生的所有排班
-        List<Map<String, Object>> wide = db.query(
+        List<Map<String, Object>> wide = ScheduleAvailabilityPolicy.filter(db.query(
                 "SELECT id, doctor_id, department_id, work_date, period, total_num, remain_num, status "
                         + "FROM doctor_schedule WHERE doctor_id=:doc AND status=1 AND remain_num>0 "
-                        + "AND work_date>=CURDATE() AND work_date<:until ORDER BY work_date, period LIMIT 10",
-                Map.of("doc", doctorId, "until", p.get("until")));
+                        + "AND work_date>=:today AND work_date<:until ORDER BY work_date, period LIMIT 10",
+                Map.of("doc", doctorId, "today", p.get("today"), "until", p.get("until"))));
         return JsonUtils.toJson(Map.of(
                 "count", wide.size(), "schedules", wide,
                 "note", "指定日期 " + date + (normPeriod == null || normPeriod.isBlank() ? "" : " " + normPeriod)
