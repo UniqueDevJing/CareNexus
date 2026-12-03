@@ -27,6 +27,7 @@ async function request<T>(path: string, init: RequestInit = {}) {
   })
   const body = await response.json().catch(() => null) as { code?: number; msg?: string; data?: T } | null
   if (!response.ok || !body || body.code !== 200) {
+    if (response.status === 401) window.dispatchEvent(new Event('carenexus:session-expired'))
     throw new ApiError(body?.msg || `请求失败（${response.status}）`, response.status)
   }
   return body.data as T
@@ -55,7 +56,10 @@ export const api = {
       headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
       body: JSON.stringify(payload), signal
     })
-    if (!response.ok || !response.body) throw new ApiError(`流式请求失败（${response.status}）`, response.status)
+    if (!response.ok || !response.body) {
+      if (response.status === 401) window.dispatchEvent(new Event('carenexus:session-expired'))
+      throw new ApiError(`流式请求失败（${response.status}）`, response.status)
+    }
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''

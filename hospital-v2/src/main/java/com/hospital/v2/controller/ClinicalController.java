@@ -31,7 +31,8 @@ public class ClinicalController {
     public Result<?> evidence() {
         return Result.ok(Map.of("bases", knowledge.listBases(),
                 "documents", db.query("SELECT id, base_id, title, source_type, authority_level, source_organization, source_url, "
-                        + "review_status, review_note, reviewed_by, reviewed_at, create_time FROM knowledge_doc ORDER BY id DESC LIMIT 100", Map.of())));
+                        + "source_version, jurisdiction, population, evidence_grade, review_status, review_note, reviewed_by, reviewed_at, create_time "
+                        + "FROM knowledge_doc ORDER BY id DESC LIMIT 100", Map.of())));
     }
 
     @PostMapping("/evidence/review")

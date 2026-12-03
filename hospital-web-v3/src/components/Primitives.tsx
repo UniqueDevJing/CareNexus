@@ -24,7 +24,7 @@ export function Panel({ children, className = '' }: { children: ReactNode; class
 }
 
 export function QueryState<T>({ query, onRetry, children }: { query: UseQueryResult<T>; onRetry?: () => void; children: ReactNode }) {
-  if (query.isLoading) return <div className="query-state" role="status" aria-live="polite"><LoaderCircle className="spin" size={20} /><span>正在读取业务数据</span></div>
+  if (query.isPending || query.isFetching) return <div className="query-state" role="status" aria-live="polite"><LoaderCircle className="spin" size={20} /><span>正在读取业务数据</span></div>
   if (query.isError) return <div className="query-state query-state--error" role="alert"><AlertCircle size={20} /><div><strong>数据暂时无法读取</strong><span>{query.error instanceof Error ? query.error.message : '请稍后重试'}</span></div>{onRetry && <button type="button" className="button button--quiet" onClick={onRetry}><RefreshCw size={15} />重试</button>}</div>
   return <>{children}</>
 }

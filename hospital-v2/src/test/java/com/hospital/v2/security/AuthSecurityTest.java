@@ -83,6 +83,16 @@ class AuthSecurityTest {
     }
 
     @Test
+    void logout_invalidates_the_current_access_token() throws Exception {
+        String token = login("patient", "123456");
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/patient/profile").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void registerIssuesHttpOnlySessionCookie() throws Exception {
         String username = "qa_" + System.nanoTime();
         String body = json.createObjectNode()

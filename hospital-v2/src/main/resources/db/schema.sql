@@ -11,6 +11,7 @@ CREATE TABLE user_account (
     password     VARCHAR(128) NOT NULL,
     real_name    VARCHAR(32),
     role         VARCHAR(24)  NOT NULL COMMENT 'admin|ops_admin|nurse|triage_nurse|receptionist|clinical_lead|doctor|patient',
+    token_version INT          NOT NULL DEFAULT 0 COMMENT '令牌撤销版本，登出或安全事件递增',
     phone        VARCHAR(96) COMMENT 'AES-256-GCM 密文',
     id_card      VARCHAR(96) COMMENT 'AES-256-GCM 密文',
     create_time  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -42,7 +43,8 @@ CREATE TABLE doctor (
     user_id       BIGINT        COMMENT '开通的医生登录账号（user_account.id）',
     create_time   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    KEY idx_doctor_dept (department_id)
+    KEY idx_doctor_dept (department_id),
+    UNIQUE KEY uk_doctor_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 4. 医生排班（含每日号源，挂号乐观锁扣减）
@@ -77,7 +79,8 @@ CREATE TABLE patient_profile (
     allergic_history VARCHAR(255),
     past_history    VARCHAR(255),
     create_time     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_patient_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 6. 症状标签
@@ -271,11 +274,11 @@ CREATE TABLE registration (
     schedule_id    BIGINT       NOT NULL,
     work_date      DATE         NOT NULL,
     period         VARCHAR(8)   NOT NULL,
-    status         VARCHAR(16)  NOT NULL DEFAULT 'PAID' COMMENT 'PAID|DONE|CANCEL',
+    status         VARCHAR(16)  NOT NULL DEFAULT 'AWAITING_PAYMENT' COMMENT 'AWAITING_PAYMENT|PAID|DONE|CANCELLED|EXPIRED',
     payment_status VARCHAR(16)  NOT NULL DEFAULT 'UNPAID' COMMENT 'UNPAID|PAID|REFUNDED',
     create_time    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_reg_patient (patient_id, work_date, period)
+    UNIQUE KEY uk_reg_patient_active (patient_id, work_date, period, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 19. 账单、支付流水与余额流水
@@ -409,7 +412,10 @@ CREATE TABLE medical_record (
     status            VARCHAR(16)  NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT 草稿可编辑|SUBMITTED 已提交锁定',
     create_time       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    KEY idx_record_registration (registration_id),
+    KEY idx_record_patient (patient_id),
+    KEY idx_record_doctor (doctor_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 23. AI 调用观测（每次对话/Embedding 调用都记）

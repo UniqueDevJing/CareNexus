@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Bell, ChevronDown, LogOut, Menu, Search, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { workspaceFor } from '../app/workspaces'
@@ -10,6 +11,7 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
   const workspace = workspaceFor(user.role)
   const location = useLocation()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [navOpen, setNavOpen] = useState(false)
   const [roleMenuOpen, setRoleMenuOpen] = useState(false)
   const current = useMemo(() => workspace.nav.find(item => location.pathname.startsWith(item.path)) || workspace.nav[0], [location.pathname, workspace.nav])
@@ -25,7 +27,7 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
   }, [])
 
   async function logout() {
-    try { await api.post('/auth/logout') } finally { onLogout(); navigate('/login', { replace: true }) }
+    try { await api.post('/auth/logout') } finally { queryClient.clear(); onLogout(); navigate('/login', { replace: true }) }
   }
 
   return <div className={`control-room control-room--${user.role}`}>

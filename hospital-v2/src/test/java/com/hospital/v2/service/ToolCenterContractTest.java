@@ -48,4 +48,15 @@ class ToolCenterContractTest {
             assertTrue(!workDate.isAfter(limit));
         }
     }
+
+    @Test
+    void disabled_tool_cannot_be_invoked_directly() {
+        db.update("UPDATE mcp_tool SET enabled=0 WHERE tool_code='department_query'", Map.of());
+        try {
+            String result = tools.execute("department_query", "{\"symptom\":\"咳嗽\"}", null, null, "manual");
+            assertTrue(result.contains("不可用") || result.contains("未启用"));
+        } finally {
+            db.update("UPDATE mcp_tool SET enabled=1 WHERE tool_code='department_query'", Map.of());
+        }
+    }
 }

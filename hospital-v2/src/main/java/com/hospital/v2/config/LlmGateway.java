@@ -2,6 +2,7 @@ package com.hospital.v2.config;
 
 import com.hospital.v2.common.ProviderUnavailableException;
 import com.hospital.v2.dao.Db;
+import com.hospital.v2.service.ScheduleAvailabilityPolicy;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.AiMessage;
@@ -239,7 +240,7 @@ public class LlmGateway {
                 case 1 -> out = toolCall("department_query", "{\"keyword\":\"" + kw + "\"}");
                 case 2 -> out = toolCall("doctor_query", "{\"department_id\":" + dept + "}");
                 case 3 -> out = toolCall("schedule_query", "{\"doctor_id\":" + doc + ",\"work_date\":\""
-                        + java.time.LocalDate.now().plusDays(1) + "\",\"period\":\"AM\"}");
+                        + java.time.LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).plusDays(1) + "\",\"period\":\"AM\"}");
                 default -> out = AiMessage.from("{\"department_id\":" + dept + ",\"doctor_id\":" + doc
                         + ",\"confidence\":0.92,\"reason\":\"根据症状[" + kw + "]结合知识库与工具核查，推荐对应科室与医生。\"}");
             }

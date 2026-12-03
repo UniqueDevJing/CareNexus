@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -33,13 +34,14 @@ public final class ScheduleAvailabilityInitializer implements ApplicationRunner 
     private void ensureFutureDemoSchedules() {
         if (!props.getSchedule().isSeedDemo()) return;
         List<Map<String, Object>> doctors = jdbc.queryForList("SELECT id, department_id FROM doctor ORDER BY id");
-        LocalDate from = LocalDate.now().plusDays(1);
+        String today = LocalDate.now(ZoneId.of("Asia/Shanghai")).toString();
+        LocalDate from = LocalDate.parse(today).plusDays(1);
         for (Map<String, Object> doctor : doctors) {
             long doctorId = ((Number) doctor.get("id")).longValue();
             long departmentId = ((Number) doctor.get("department_id")).longValue();
             Integer available = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM doctor_schedule WHERE doctor_id=? AND status=1 "
-                            + "AND remain_num>0 AND work_date>=CURRENT_DATE", Integer.class, doctorId);
+                            + "AND remain_num>0 AND work_date>=?", Integer.class, doctorId, today);
             if (available != null && available > 0) continue;
             for (int offset = 0; offset < 7; offset++) {
                 LocalDate date = from.plusDays(offset);

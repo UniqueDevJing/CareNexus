@@ -50,6 +50,12 @@ public class RegistrationService {
 
     @Transactional
     public Map<String, Object> register(Long suggestionId, Long patientId, Long scheduleId) {
+        // 同一患者的预约必须串行化。仅查询“已有预约”无法阻止两个并发请求同时通过，
+        // 而把状态字段放进唯一键又会允许 AWAITING_PAYMENT 与 PAID 并存。
+        if (db.queryOne("SELECT id FROM patient_profile WHERE id=:patient FOR UPDATE",
+                Map.of("patient", patientId)) == null) {
+            throw new BizException("患者档案不存在，无法提交预约");
+        }
         Map<String, Object> sug = confirmedSuggestion(suggestionId, patientId, true);
         long dept = ((Number) sug.get("department_id")).longValue();
         long doc = ((Number) sug.get("doctor_id")).longValue();
@@ -99,8 +105,8 @@ public class RegistrationService {
         long regId;
         try {
             regId = db.insert("INSERT INTO registration (suggestion_id, patient_id, department_id, doctor_id, "
-                    + "schedule_id, work_date, period) VALUES "
-                    + "(:suggestion_id,:patient_id,:department_id,:doctor_id,:schedule_id,:work_date,:period)", ins);
+                    + "schedule_id, work_date, period, status, payment_status) VALUES "
+                    + "(:suggestion_id,:patient_id,:department_id,:doctor_id,:schedule_id,:work_date,:period,'AWAITING_PAYMENT','UNPAID')", ins);
         } catch (DuplicateKeyException e) {
             db.update("UPDATE doctor_schedule SET remain_num=remain_num+1 WHERE id=:id", Map.of("id", schedId));
             throw new BizException("您已预约该时段，不可重复预约");

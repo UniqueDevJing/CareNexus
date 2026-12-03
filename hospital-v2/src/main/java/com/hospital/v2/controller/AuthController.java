@@ -50,16 +50,17 @@ public class AuthController {
         String username = text(body.get("username"));
         String password = text(body.get("password"));
         Map<String, Object> row = db.queryOne(
-                "SELECT id,username,password,real_name,role FROM user_account WHERE username=:u",
+                "SELECT id,username,password,real_name,role,token_version FROM user_account WHERE username=:u",
                 Map.of("u", username));
         if (row == null || !passwords.matches(password, String.valueOf(row.get("password")))) {
             throw new BizException("用户名或密码错误");
         }
         AuthPrincipal p = new AuthPrincipal(((Number) row.get("id")).longValue(), username,
                 String.valueOf(row.get("role")));
-        Map<String, Object> out = response(p, String.valueOf(row.get("real_name")));
+        int tokenVersion = number(row.get("token_version"));
+        Map<String, Object> out = response(p, String.valueOf(row.get("real_name")), tokenVersion);
         setSessionCookie(response, String.valueOf(out.get("token")));
-        setRefreshCookie(response, tokens.issueRefresh(p));
+        setRefreshCookie(response, tokens.issueRefresh(p, tokenVersion));
         return Result.ok(out);
     }
 
@@ -102,18 +103,24 @@ public class AuthController {
             throw new BizException("用户名已存在");
         }
         AuthPrincipal p = new AuthPrincipal(uid, username, "patient");
-        Map<String, Object> out = response(p, name);
+        Map<String, Object> out = response(p, name, 0);
         // 注册成功即建立同一 HttpOnly 会话，避免前端只能拿到响应 token 却无法进入受保护页面。
         setSessionCookie(response, String.valueOf(out.get("token")));
-        setRefreshCookie(response, tokens.issueRefresh(p));
+        setRefreshCookie(response, tokens.issueRefresh(p, 0));
         return Result.ok(out);
     }
 
     @GetMapping("/me")
-    public Result<?> me(@AuthenticationPrincipal AuthPrincipal p) { return Result.ok(response(p, p.username())); }
+    public Result<?> me(@AuthenticationPrincipal AuthPrincipal p) {
+        Map<String, Object> row = db.queryOne("SELECT real_name, token_version FROM user_account WHERE id=:id", Map.of("id", p.userId()));
+        return Result.ok(response(p, row == null ? p.username() : String.valueOf(row.get("real_name")), row == null ? 0 : number(row.get("token_version"))));
+    }
 
     @PostMapping("/logout")
-    public Result<?> logout(HttpServletResponse response) {
+    public Result<?> logout(HttpServletResponse response, @AuthenticationPrincipal AuthPrincipal principal) {
+        if (principal != null) {
+            db.update("UPDATE user_account SET token_version=token_version+1 WHERE id=:id", Map.of("id", principal.userId()));
+        }
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie("").maxAge(0).build().toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie("").maxAge(0).build().toString());
         return Result.ok();
@@ -127,8 +134,14 @@ public class AuthController {
         AuthPrincipal p;
         try { p = tokens.verifyRefresh(refreshToken); }
         catch (IllegalArgumentException e) { throw new BizException(401, "刷新令牌不存在或已失效"); }
-        Map<String, Object> out = response(p, p.username());
+        Map<String, Object> account = db.queryOne("SELECT real_name, token_version FROM user_account WHERE id=:id", Map.of("id", p.userId()));
+        if (account == null) throw new BizException(401, "账号不存在或已失效");
+        int tokenVersion = number(account.get("token_version"));
+        try { p = tokens.verifyRefresh(refreshToken, tokenVersion); }
+        catch (IllegalArgumentException e) { throw new BizException(401, "刷新令牌不存在或已失效"); }
+        Map<String, Object> out = response(p, String.valueOf(account.get("real_name")), tokenVersion);
         setSessionCookie(response, String.valueOf(out.get("token")));
+        setRefreshCookie(response, tokens.issueRefresh(p, tokenVersion));
         return Result.ok(Map.of("token", out.get("token"), "expiresIn", cookieMaxAgeSeconds));
     }
 
@@ -158,9 +171,9 @@ public class AuthController {
                 .maxAge(token.isBlank() ? 0 : refreshCookieMaxAgeSeconds);
     }
 
-    private Map<String, Object> response(AuthPrincipal p, String name) {
+    private Map<String, Object> response(AuthPrincipal p, String name, int tokenVersion) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("token", tokens.issue(p)); out.put("userId", p.userId());
+        out.put("token", tokens.issue(p, tokenVersion)); out.put("userId", p.userId());
         out.put("username", p.username()); out.put("name", name); out.put("role", p.role());
         out.put("workspaceRole", RolePolicy.canonical(p.role()));
         out.put("capabilities", RolePolicy.capabilities(p.role()));
@@ -173,5 +186,10 @@ public class AuthController {
         if (value == null || text(value).isBlank()) return null;
         try { return Integer.valueOf(text(value)); }
         catch (Exception e) { throw new BizException("年龄必须是 0-130 的整数"); }
+    }
+
+    private int number(Object value) {
+        if (value instanceof Number n) return n.intValue();
+        try { return Integer.parseInt(String.valueOf(value)); } catch (Exception e) { return 0; }
     }
 }

@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.hospital.v2.common.ProviderUnavailableException;
 import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.config.HospitalProps;
 import com.hospital.v2.dao.Db;
@@ -63,10 +64,10 @@ public class ToolCenter {
             for (Map<String, Object> row : enabledRows) enabled.add(String.valueOf(row.get("tool_code")));
             return registry.entrySet().stream()
                     .filter(entry -> enabled.contains(entry.getKey())).map(Map.Entry::getValue).toList();
-        } catch (RuntimeException ignored) {
-            // 兼容旧库或精简库：工具契约仍可工作，管理员开关在迁移完成后恢复。
+        } catch (RuntimeException failure) {
+            // 工具注册表不可读时必须 fail-closed，不能把全部工具重新暴露给 Agent。
+            throw new ProviderUnavailableException("工具注册表不可用，已拒绝启动 Agent 工具调用", failure);
         }
-        return new ArrayList<>(registry.values());
     }
 
     /** 执行工具：解析入参 → 分发 → 记日志 → 返回结果文本。 */
@@ -79,6 +80,12 @@ public class ToolCenter {
             return error;
         }
         try {
+            // 管理端关闭工具后，直接执行入口也必须复核开关；不能只约束发给模型的 schema。
+            Map<String, Object> enabledRow = db.queryOne(
+                    "SELECT enabled FROM mcp_tool WHERE tool_code=:code", Map.of("code", toolCode));
+            if (enabledRow == null || !Boolean.TRUE.equals(asEnabled(enabledRow.get("enabled")))) {
+                throw new IllegalStateException("工具未启用: " + toolCode);
+            }
             String result = switch (toolCode) {
                 case "department_query" -> departmentQuery(str(args, "keyword"));
                 case "doctor_query" -> doctorQuery(num(args, "department_id"), str(args, "title"));
@@ -90,7 +97,8 @@ public class ToolCenter {
             writeLog(toolCode, argsJson, result, "SUCCESS", (int) (System.currentTimeMillis() - t0), runId, stepId, source);
             return result;
         } catch (Exception e) {
-            String err = "{\"error\":\"" + e.getMessage() + "\"}";
+            String message = e.getMessage() == null || e.getMessage().isBlank() ? "工具执行失败" : e.getMessage();
+            String err = JsonUtils.toJson(Map.of("error", message));
             writeLog(toolCode, argsJson, err, "FAILED", (int) (System.currentTimeMillis() - t0), runId, stepId, source);
             return err;
         }
@@ -98,9 +106,9 @@ public class ToolCenter {
 
     private String departmentQuery(String kw) {
         Map<String, Object> p = new LinkedHashMap<>();
-        p.put("kw", "%" + (kw == null ? "" : kw) + "%");
+        p.put("kw", likePattern(kw));
         List<Map<String, Object>> rows = db.query(
-                "SELECT id, name, code, description FROM department WHERE name LIKE :kw OR code LIKE :kw", p);
+                "SELECT id, name, code, description FROM department WHERE (name LIKE :kw ESCAPE '\\' OR code LIKE :kw ESCAPE '\\')", p);
         if (!rows.isEmpty()) {
             return JsonUtils.toJson(Map.of("count", rows.size(), "matched_by", "department_name", "departments", rows));
         }
@@ -108,7 +116,7 @@ public class ToolCenter {
         List<Map<String, Object>> mapped = db.query(
                 "SELECT d.id, d.name, d.code, d.description, m.symptom_keyword, m.weight "
                         + "FROM symptom_department_map m JOIN department d ON d.id=m.department_id "
-                        + "WHERE m.symptom_keyword LIKE :kw ORDER BY m.weight DESC", p);
+                        + "WHERE m.symptom_keyword LIKE :kw ESCAPE '\\' ORDER BY m.weight DESC", p);
         if (!mapped.isEmpty()) {
             return JsonUtils.toJson(Map.of("count", mapped.size(), "matched_by", "symptom_map", "departments", mapped));
         }
@@ -123,6 +131,7 @@ public class ToolCenter {
         String sql = "SELECT id, name, department_id, title, specialty, good_at FROM doctor WHERE 1=1";
         if (deptId != null) sql += " AND department_id=:dept";
         if (title != null && !title.isBlank()) sql += " AND title=:title";
+        sql += " ORDER BY id LIMIT 50";
         List<Map<String, Object>> rows = db.query(sql, p);
         return JsonUtils.toJson(Map.of("count", rows.size(), "doctors", rows));
     }
@@ -166,9 +175,9 @@ public class ToolCenter {
 
     private String symptomSearch(String kw) {
         Map<String, Object> p = new LinkedHashMap<>();
-        p.put("kw", "%" + (kw == null ? "" : kw) + "%");
+        p.put("kw", likePattern(kw));
         List<Map<String, Object>> tags = db.query(
-                "SELECT id, name, department_id, description FROM symptom_tag WHERE name LIKE :kw OR description LIKE :kw", p);
+                "SELECT id, name, department_id, description FROM symptom_tag WHERE (name LIKE :kw ESCAPE '\\' OR description LIKE :kw ESCAPE '\\')", p);
         List<Map<String, Object>> maps = db.query(
                 "SELECT symptom_keyword, department_id, weight FROM symptom_department_map WHERE symptom_keyword LIKE :kw", p);
         return JsonUtils.toJson(Map.of("tags", tags, "deptHints", maps));
@@ -222,5 +231,16 @@ public class ToolCenter {
         if (v == null) return null;
         if (v instanceof Number) return ((Number) v).longValue();
         try { return Long.parseLong(String.valueOf(v)); } catch (Exception e) { return null; }
+    }
+
+    private String likePattern(String value) {
+        String raw = value == null ? "" : value.trim();
+        return "%" + raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    }
+
+    private Boolean asEnabled(Object value) {
+        if (value instanceof Boolean b) return b;
+        if (value instanceof Number n) return n.intValue() == 1;
+        return "1".equals(String.valueOf(value)) || "true".equalsIgnoreCase(String.valueOf(value));
     }
 }

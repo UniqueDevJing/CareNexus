@@ -18,7 +18,7 @@ public class DashboardService {
     }
 
     public Map<String, Object> overview() {
-        String today = LocalDate.now().toString();
+        String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("todayRegistration", count("SELECT COUNT(*) c FROM registration WHERE work_date=:t", today));
         m.put("pendingTriage", count("SELECT COUNT(*) c FROM triage_suggestion WHERE status IN ('PENDING','NEED_MORE_INFO') AND registered=0", null));

@@ -47,12 +47,17 @@ public class TokenService {
     }
 
     public String issue(AuthPrincipal p) {
+        return issue(p, 0);
+    }
+
+    public String issue(AuthPrincipal p, int tokenVersion) {
         try {
             String header = enc(json.writeValueAsBytes(Map.of("alg", "HS256", "typ", "JWT")));
             Map<String, Object> claims = new LinkedHashMap<>();
             claims.put("sub", p.username());
             claims.put("uid", p.userId());
             claims.put("role", p.role());
+            claims.put("ver", tokenVersion);
             claims.put("typ", "access");
             claims.put("iat", Instant.now().getEpochSecond());
             claims.put("exp", Instant.now().getEpochSecond() + tokenSeconds);
@@ -65,18 +70,34 @@ public class TokenService {
     }
 
     public String issueRefresh(AuthPrincipal p) {
-        return issue(p, "refresh", refreshSeconds);
+        return issueRefresh(p, 0);
+    }
+
+    public String issueRefresh(AuthPrincipal p, int tokenVersion) {
+        return issue(p, "refresh", refreshSeconds, tokenVersion);
     }
 
     public AuthPrincipal verifyRefresh(String token) {
-        return verify(token, "refresh");
+        return verifyRefresh(token, null);
+    }
+
+    public AuthPrincipal verifyRefresh(String token, Integer expectedVersion) {
+        return verify(token, "refresh", expectedVersion);
     }
 
     public AuthPrincipal verify(String token) {
-        return verify(token, null);
+        return verify(token, null, null);
+    }
+
+    public AuthPrincipal verify(String token, int expectedVersion) {
+        return verify(token, null, expectedVersion);
     }
 
     private AuthPrincipal verify(String token, String expectedType) {
+        return verify(token, expectedType, null);
+    }
+
+    private AuthPrincipal verify(String token, String expectedType, Integer expectedVersion) {
         try {
             String[] parts = token == null ? new String[0] : token.split("\\.");
             if (parts.length != 3) throw new IllegalArgumentException("令牌格式错误");
@@ -88,6 +109,8 @@ public class TokenService {
             String type = c.get("typ") == null ? "access" : String.valueOf(c.get("typ"));
             if (expectedType != null && !expectedType.equals(type)) throw new IllegalArgumentException("令牌类型错误");
             if (expectedType == null && !"access".equals(type)) throw new IllegalArgumentException("访问令牌类型错误");
+            int version = c.get("ver") instanceof Number n ? n.intValue() : 0;
+            if (expectedVersion != null && version != expectedVersion) throw new IllegalArgumentException("令牌已撤销");
             long exp = ((Number) c.get("exp")).longValue();
             if (exp <= Instant.now().getEpochSecond()) throw new IllegalArgumentException("令牌已过期");
             return new AuthPrincipal(((Number) c.get("uid")).longValue(),
@@ -100,6 +123,10 @@ public class TokenService {
     }
 
     private String issue(AuthPrincipal p, String type, long lifetimeSeconds) {
+        return issue(p, type, lifetimeSeconds, 0);
+    }
+
+    private String issue(AuthPrincipal p, String type, long lifetimeSeconds, int tokenVersion) {
         try {
             String header = enc(json.writeValueAsBytes(Map.of("alg", "HS256", "typ", "JWT")));
             long now = Instant.now().getEpochSecond();
@@ -107,6 +134,7 @@ public class TokenService {
             claims.put("sub", p.username());
             claims.put("uid", p.userId());
             claims.put("role", p.role());
+            claims.put("ver", tokenVersion);
             claims.put("typ", type);
             claims.put("iat", now);
             claims.put("exp", now + lifetimeSeconds);

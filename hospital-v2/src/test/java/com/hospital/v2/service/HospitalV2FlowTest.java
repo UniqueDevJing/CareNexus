@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.config.RegistrationExpiryScheduler;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.domain.TriageResult;
 import com.hospital.v2.security.AuthPrincipal;
@@ -12,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -42,7 +44,11 @@ class HospitalV2FlowTest {
     @Autowired
     private CareCaseFactService facts;
     @Autowired
+    private MedicalRecordService records;
+    @Autowired
     private Db db;
+    @Autowired
+    private RegistrationExpiryScheduler expiryScheduler;
 
     @BeforeEach
     void keepFixtureSchedulesInTheFuture() {
@@ -202,6 +208,30 @@ class HospitalV2FlowTest {
     }
 
     @Test
+    void care_episode_can_reach_completed_after_doctor_finishes_booked_visit() {
+        long episodeId = ((Number) episodes.open(1L).get("id")).longValue();
+        episodes.advance(episodeId, CareEpisodeService.TRIAGED, "TEST_TRIAGED", "SYSTEM", null, "flow-triaged-" + episodeId, "", null);
+        episodes.advance(episodeId, CareEpisodeService.SLOT_PROPOSED, "TEST_SLOTS", "SYSTEM", null, "flow-slots-" + episodeId, "", null);
+        episodes.advance(episodeId, CareEpisodeService.BOOKED, "TEST_BOOKED", "PATIENT", 1L, "flow-booked-" + episodeId, "", null);
+        episodes.advance(episodeId, CareEpisodeService.COMPLETED, "TEST_COMPLETED", "DOCTOR", null, "flow-completed-" + episodeId, "", null);
+        assertEquals(CareEpisodeService.COMPLETED, db.queryOne("SELECT status FROM care_episode WHERE id=:id",
+                Map.of("id", episodeId)).get("status"));
+    }
+
+    @Test
+    void booked_episode_can_be_cancelled_without_reopening_tasks() {
+        long episodeId = ((Number) episodes.open(1L).get("id")).longValue();
+        episodes.advance(episodeId, CareEpisodeService.TRIAGED, "TEST_TRIAGED", "SYSTEM", null, "cancel-triaged-" + episodeId, "", null);
+        episodes.advance(episodeId, CareEpisodeService.SLOT_PROPOSED, "TEST_SLOTS", "SYSTEM", null, "cancel-slots-" + episodeId, "", null);
+        episodes.advance(episodeId, CareEpisodeService.BOOKED, "TEST_BOOKED", "PATIENT", 1L, "cancel-booked-" + episodeId, "", null);
+        episodes.advance(episodeId, CareEpisodeService.CANCELLED, "TEST_CANCELLED", "FRONTDESK", null, "cancel-done-" + episodeId, "", null);
+        assertEquals(CareEpisodeService.CANCELLED, db.queryOne("SELECT status FROM care_episode WHERE id=:id",
+                Map.of("id", episodeId)).get("status"));
+        assertEquals(0, ((Number) db.queryOne("SELECT COUNT(*) total FROM agent_task WHERE episode_id=:id AND status='OPEN'",
+                Map.of("id", episodeId)).get("total")).intValue());
+    }
+
+    @Test
     void fresh_consultation_archives_previous_intake_instead_of_resuming_it() {
         Map<String, Object> oldEpisode = episodes.open(1L);
         long oldEpisodeId = ((Number) oldEpisode.get("id")).longValue();
@@ -249,6 +279,40 @@ class HospitalV2FlowTest {
         assertDoesNotThrow(() -> registration.register(suggestionId, 2L));
         // 同一建议重复挂号应抛业务异常（乐观锁 + 唯一约束）
         assertThrows(BizException.class, () -> registration.register(suggestionId, 2L));
+    }
+
+    @Test
+    void unpaid_registration_expiry_releases_bill_and_slot_atomically() {
+        long schedule = db.insert("INSERT INTO doctor_schedule(doctor_id,department_id,work_date,period,total_num,remain_num,status) "
+                + "VALUES(1,1,:date,'AM',1,0,1)", Map.of("date", LocalDate.now().plusDays(300)));
+        long registrationId = db.insert("INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) "
+                + "VALUES(1,1,1,:schedule,:date,'AM','AWAITING_PAYMENT','UNPAID')",
+                Map.of("schedule", schedule, "date", LocalDate.now().plusDays(300)));
+        long billId = payments.createRegistrationBill(registrationId, 1L, new BigDecimal("10.00"));
+        db.update("UPDATE registration SET create_time=DATEADD('MINUTE',-20,CURRENT_TIMESTAMP) WHERE id=:id", Map.of("id", registrationId));
+
+        expiryScheduler.expireUnpaidRegistrations();
+
+        assertEquals("EXPIRED", db.queryOne("SELECT status FROM registration WHERE id=:id", Map.of("id", registrationId)).get("status"));
+        assertEquals("CANCELLED", db.queryOne("SELECT status FROM bill WHERE id=:id", Map.of("id", billId)).get("status"));
+        assertEquals(1, ((Number) db.queryOne("SELECT remain_num FROM doctor_schedule WHERE id=:id", Map.of("id", schedule)).get("remain_num")).intValue());
+        expiryScheduler.expireUnpaidRegistrations();
+        assertEquals(1, ((Number) db.queryOne("SELECT remain_num FROM doctor_schedule WHERE id=:id", Map.of("id", schedule)).get("remain_num")).intValue(),
+                "重复扫描不能重复释放号源");
+    }
+
+    @Test
+    void finishing_visit_requires_a_complete_record() {
+        long registrationId = db.insert("INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) "
+                + "VALUES(1,1,1,1,:date,'AM','PAID','PAID')", Map.of("date", LocalDate.now().plusDays(400)));
+        assertThrows(BizException.class, () -> records.finishVisit(registrationId));
+        Map<String, Object> body = new HashMap<>(Map.of("registration_id", registrationId, "patient_id", 1,
+                "doctor_id", 1, "chief_complaint", "胸闷", "present_illness", "三天",
+                "diagnosis", "待排查", "treatment", "观察并复诊"));
+        long recordId = records.saveDraft(body);
+        records.finishVisit(registrationId);
+        assertEquals("SUBMITTED", records.detail(recordId).get("status"));
+        assertEquals("DONE", db.queryOne("SELECT status FROM registration WHERE id=:id", Map.of("id", registrationId)).get("status"));
     }
 
     @Test

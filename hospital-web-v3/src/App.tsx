@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { create } from 'zustand'
+import { useQueryClient } from '@tanstack/react-query'
 import { KeyRound, LockKeyhole } from 'lucide-react'
 import { api } from './lib/api'
 import { canonicalRole, workspaceFor } from './app/workspaces'
@@ -30,13 +31,14 @@ export default function App() {
 }
 
 function LoginPage() {
-  const navigate = useNavigate(); const setUser = useSession(state => state.setUser)
+  const navigate = useNavigate(); const setUser = useSession(state => state.setUser); const queryClient = useQueryClient()
   const [username, setUsername] = useState('patient'); const [password, setPassword] = useState('123456'); const [error, setError] = useState(''); const [loading, setLoading] = useState(false)
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(''); setLoading(true)
     try {
       const data = await api.post<{ username: string; name?: string; real_name?: string; role?: string; workspaceRole?: string; capabilities?: string[] }>('/auth/login', { username, password })
       const user: User = { username: data.username, name: data.name || data.real_name || data.username, role: canonicalRole(data.workspaceRole || data.role), capabilities: data.capabilities || [] }
+      queryClient.clear()
       setUser(user); navigate(workspaceFor(user.role).nav[0].path, { replace: true })
     } catch (cause) { setError(cause instanceof Error ? cause.message : '登录失败，请检查账号和密码') } finally { setLoading(false) }
   }
@@ -44,7 +46,12 @@ function LoginPage() {
 }
 
 function ProtectedRoutes() {
-  const user = useSession(state => state.user); const setUser = useSession(state => state.setUser)
+  const user = useSession(state => state.user); const setUser = useSession(state => state.setUser); const navigate = useNavigate(); const queryClient = useQueryClient()
+  useEffect(() => {
+    const expire = () => { queryClient.clear(); setUser(null); navigate('/login', { replace: true }) }
+    window.addEventListener('carenexus:session-expired', expire)
+    return () => window.removeEventListener('carenexus:session-expired', expire)
+  }, [navigate, queryClient, setUser])
   if (!user) return <Navigate to="/login" replace />
   return <AppFrame user={user} onLogout={() => setUser(null)}><Routes><Route path="/patient/case" element={<RoleRoute user={user} role="patient"><PatientCase /></RoleRoute>} /><Route path="/patient/progress" element={<RoleRoute user={user} role="patient"><PatientProgress /></RoleRoute>} /><Route path="/frontdesk/requests" element={<RoleRoute user={user} role="receptionist"><QueueWorkspace mode="frontdesk" /></RoleRoute>} /><Route path="/frontdesk/schedule" element={<RoleRoute user={user} role="receptionist"><QueueWorkspace mode="frontdesk" /></RoleRoute>} /><Route path="/triage/inbox" element={<RoleRoute user={user} role="triage_nurse"><QueueWorkspace mode="triage" /></RoleRoute>} /><Route path="/doctor/queue" element={<RoleRoute user={user} role="doctor"><QueueWorkspace mode="doctor" /></RoleRoute>} /><Route path="/clinical/rules" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="rules" /></RoleRoute>} /><Route path="/clinical/evidence" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="evidence" /></RoleRoute>} /><Route path="/clinical/quality" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="quality" /></RoleRoute>} /><Route path="/ops/overview" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="overview" /></RoleRoute>} /><Route path="/ops/runs" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="runs" /></RoleRoute>} /><Route path="/ops/audit" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="audit" /></RoleRoute>} /><Route path="/ops/access" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="access" /></RoleRoute>} /><Route path="*" element={<Navigate to={workspaceFor(user.role).nav[0].path} replace />} /></Routes></AppFrame>
 }

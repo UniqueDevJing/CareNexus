@@ -16,8 +16,9 @@ import java.util.List;
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
     private final TokenService tokens;
+    private final com.hospital.v2.dao.Db db;
 
-    public JwtAuthFilter(TokenService tokens) { this.tokens = tokens; }
+    public JwtAuthFilter(TokenService tokens, com.hospital.v2.dao.Db db) { this.tokens = tokens; this.db = db; }
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -26,7 +27,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String token = auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : cookieToken(req);
         if (token != null && !token.isBlank()) {
             try {
-                AuthPrincipal p = tokens.verify(token);
+                AuthPrincipal raw = tokens.verify(token);
+                var row = db.queryOne("SELECT token_version FROM user_account WHERE id=:id", java.util.Map.of("id", raw.userId()));
+                if (row == null) throw new IllegalArgumentException("账号不存在");
+                int version = row.get("token_version") instanceof Number n ? n.intValue() : Integer.parseInt(String.valueOf(row.get("token_version")));
+                AuthPrincipal p = tokens.verify(token, version);
                 var authorities = new java.util.ArrayList<SimpleGrantedAuthority>();
                 authorities.add(new SimpleGrantedAuthority("ROLE_" + p.role().toUpperCase(java.util.Locale.ROOT)));
                 authorities.add(new SimpleGrantedAuthority("ROLE_" + RolePolicy.canonical(p.role()).toUpperCase(java.util.Locale.ROOT)));

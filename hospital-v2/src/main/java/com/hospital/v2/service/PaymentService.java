@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -96,8 +95,11 @@ public class PaymentService {
                 Map.of("id", billId));
         if (updated == 0) throw new BizException("账单已被其他请求处理，请刷新");
         if ("REGISTRATION".equals(String.valueOf(bill.get("bill_type")))) {
-            db.update("UPDATE registration SET payment_status='PAID' WHERE id=:id AND patient_id=:patient",
+            int registrationUpdated = db.update("UPDATE registration SET status='PAID', payment_status='PAID' "
+                            + "WHERE id=:id AND patient_id=:patient "
+                            + "AND status NOT IN ('DONE','CANCEL','CANCELLED','EXPIRED')",
                     Map.of("id", bill.get("source_id"), "patient", patientId));
+            if (registrationUpdated == 0) throw new BizException("该预约已取消或过期，不能支付");
         }
     }
 
@@ -136,17 +138,20 @@ public class PaymentService {
                     "SELECT id,status,schedule_id FROM registration WHERE id=:id FOR UPDATE",
                     Map.of("id", bill.get("source_id")));
             if (registration == null) throw new BizException("关联挂号不存在，无法完成退费");
-            if ("DONE".equals(String.valueOf(registration.get("status")))
-                    || "CANCELLED".equals(String.valueOf(registration.get("status")))) {
-                throw new BizException("该挂号已完成或已取消，不能重复退费");
+            String registrationStatus = String.valueOf(registration.get("status"));
+            if ("DONE".equals(registrationStatus) || "EXPIRED".equals(registrationStatus)) {
+                throw new BizException("该挂号已完成或已过期，不能退费");
             }
+            boolean releaseSlot = !List.of("CANCEL", "CANCELLED").contains(registrationStatus);
             int affected = db.update("UPDATE registration SET status='CANCELLED', payment_status='REFUNDED' "
-                    + "WHERE id=:id AND status NOT IN ('DONE','CANCELLED')",
+                    + "WHERE id=:id AND status NOT IN ('DONE','EXPIRED')",
                     Map.of("id", bill.get("source_id")));
             if (affected == 0) throw new BizException("挂号状态已变化，请刷新后重试");
-            db.update("UPDATE doctor_schedule SET remain_num=remain_num+1 "
-                    + "WHERE id=:schedule AND remain_num<total_num",
-                    Map.of("schedule", registration.get("schedule_id")));
+            if (releaseSlot) {
+                db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) "
+                        + "WHERE id=:schedule AND remain_num<total_num",
+                        Map.of("schedule", registration.get("schedule_id")));
+            }
         }
     }
 
@@ -198,7 +203,7 @@ public class PaymentService {
             if (refund) refunded = refunded.add(amount); else paid = paid.add(amount);
             Object time = row.get("created_at");
             LocalDate date = time instanceof java.sql.Timestamp ts
-                    ? ts.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+                    ? ts.toInstant().atZone(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toLocalDate()
                     : LocalDate.parse(String.valueOf(time).substring(0, 10));
             String key = "monthly".equals(mode) ? YearMonth.from(date).toString() : date.toString();
             series.merge(key, refund ? amount.negate() : amount, BigDecimal::add);

@@ -43,11 +43,56 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         addColumnIfMissing("patient_profile", "balance", "DECIMAL(10,2) NOT NULL DEFAULT 0.00");
         addColumnIfMissing("patient_profile", "id_card_hash", "VARCHAR(64)");
         addColumnIfMissing("registration", "payment_status", "VARCHAR(16) NOT NULL DEFAULT 'UNPAID'");
+        addColumnIfMissing("user_account", "token_version", "INT NOT NULL DEFAULT 0");
+        migrateRegistrationUniqueness();
+        migrateOwnershipIndexes();
+        normalizeUnpaidRegistrations();
         resizeSensitiveColumns();
         validateScheduleData();
         createBillingTables();
         createClinicalOrderTables();
         encryptLegacySensitiveData();
+    }
+
+    /** 旧版本把未付款挂号默认写成 PAID，启动时纠正为可支付状态。 */
+    private void normalizeUnpaidRegistrations() throws SQLException {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE registration SET status='AWAITING_PAYMENT' "
+                    + "WHERE status='PAID' AND payment_status='UNPAID'");
+        }
+    }
+
+    /** 允许取消/过期后的同一时段重新预约，同时仍禁止两个相同状态的活动重复单。 */
+    private void migrateRegistrationUniqueness() throws SQLException {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            try { statement.execute("ALTER TABLE registration DROP INDEX uk_reg_patient"); } catch (SQLException ignored) { }
+            try { statement.execute("CREATE UNIQUE INDEX uk_reg_patient_active ON registration(patient_id, work_date, period, status)"); }
+            catch (SQLException ignored) { /* 已存在或旧数据库方言不支持时保持现有约束 */ }
+        }
+    }
+
+    /** 身份归属必须一对一，且医生队列/患者档案查询不能全表扫描。 */
+    private void migrateOwnershipIndexes() throws SQLException {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            for (String table : new String[]{"patient_profile", "doctor"}) {
+                try (ResultSet duplicates = statement.executeQuery("SELECT user_id,COUNT(*) c FROM " + table
+                        + " WHERE user_id IS NOT NULL GROUP BY user_id HAVING COUNT(*)>1")) {
+                    if (duplicates.next()) {
+                        throw new SQLException(table + ".user_id contains duplicate ownership rows; repair before startup");
+                    }
+                }
+            }
+            try { statement.execute("CREATE UNIQUE INDEX uk_patient_user ON patient_profile(user_id)"); }
+            catch (SQLException ignored) { }
+            try { statement.execute("CREATE UNIQUE INDEX uk_doctor_user ON doctor(user_id)"); }
+            catch (SQLException ignored) { }
+            try { statement.execute("CREATE INDEX idx_record_registration ON medical_record(registration_id)"); }
+            catch (SQLException ignored) { }
+            try { statement.execute("CREATE INDEX idx_record_patient ON medical_record(patient_id)"); }
+            catch (SQLException ignored) { }
+            try { statement.execute("CREATE INDEX idx_record_doctor ON medical_record(doctor_id)"); }
+            catch (SQLException ignored) { }
+        }
     }
 
     private void validateScheduleData() throws SQLException {

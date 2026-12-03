@@ -16,6 +16,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -393,6 +396,7 @@ public class AdminController {
     // ---- AI 模型配置：保存 + 连通性测试 ----
     @PostMapping("/ai-models/save")
     public Result<?> modelSave(@RequestBody Map<String, Object> body) {
+        if (body.get("base_url") != null) validateProviderUrl(String.valueOf(body.get("base_url")));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
             return Result.ok(Map.of("id", db.insert("INSERT INTO ai_model_config (name, provider, base_url, model, purpose, prompt_template, enabled, sort) "
@@ -409,6 +413,7 @@ public class AdminController {
         long t0 = System.currentTimeMillis();
         try {
             String baseUrl = String.valueOf(body.getOrDefault("base_url", "https://dashscope.aliyuncs.com/compatible-mode/v1"));
+            validateProviderUrl(baseUrl);
             String model = String.valueOf(body.getOrDefault("model", "qwen-flash"));
             String apiKey = System.getenv("LLM_API_KEY");
             if (apiKey == null || apiKey.isBlank()) apiKey = System.getenv("DASHSCOPE_API_KEY");
@@ -425,7 +430,32 @@ public class AdminController {
             return Result.ok(Map.of("ok", true, "ms", (int) (System.currentTimeMillis() - t0), "reply", reply));
         } catch (Exception e) {
             return Result.ok(Map.of("ok", false, "ms", (int) (System.currentTimeMillis() - t0), "reply",
-                    String.valueOf(e.getMessage())));
+                    "模型服务不可用，请检查已登记的服务地址与凭据"));
+        }
+    }
+
+    private void validateProviderUrl(String value) {
+        URI uri;
+        try { uri = URI.create(value.trim()); }
+        catch (Exception e) { throw new BizException("模型服务地址格式不正确"); }
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null
+                || (uri.getPort() != -1 && uri.getPort() != 443) || uri.getHost() == null) {
+            throw new BizException("模型服务地址必须使用已登记的 HTTPS 服务");
+        }
+        String host = uri.getHost().toLowerCase(java.util.Locale.ROOT);
+        String configured = System.getenv().getOrDefault("CARENEXUS_LLM_ALLOWED_HOSTS", "dashscope.aliyuncs.com,api.deepseek.com,api.openai.com");
+        boolean allowed = java.util.Arrays.stream(configured.split(","))
+                .map(String::trim).map(String::toLowerCase).anyMatch(host::equals);
+        if (!allowed || isPrivateHost(host)) throw new BizException("模型服务地址不在允许列表");
+    }
+
+    private boolean isPrivateHost(String host) {
+        try {
+            InetAddress address = InetAddress.getByName(host);
+            return address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
+                    || address.isSiteLocalAddress() || address.isMulticastAddress();
+        } catch (UnknownHostException e) {
+            return true;
         }
     }
 

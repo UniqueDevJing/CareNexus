@@ -16,7 +16,7 @@ const copy: Record<OpsMode, { eyebrow: string; title: string; description: strin
 const runLabel = (value: unknown) => ({ RUNNING: '运行中', DONE: '已完成', FAILED: '失败' } as Record<string, string>)[String(value)] || asText(value, '未提供状态')
 const runTone = (value: unknown): 'neutral' | 'positive' | 'warning' | 'danger' => value === 'DONE' ? 'positive' : value === 'FAILED' ? 'danger' : value === 'RUNNING' ? 'warning' : 'neutral'
 const toolLabel = (value: unknown) => ({ SUCCESS: '调用成功', FAILED: '调用失败' } as Record<string, string>)[String(value)] || asText(value, '未提供状态')
-const roleLabel = (value: unknown) => ({ ADMIN: '系统管理员', OPS_ADMIN: '平台运营', CLINICAL_LEAD: '临床治理', RECEPTIONIST: '门诊服务台', TRIAGE_NURSE: '分流护士', DOCTOR: '医生', PATIENT: '患者' } as Record<string, string>)[String(value)] || asText(value, '未提供角色')
+const roleLabel = (value: unknown) => ({ ADMIN: '系统管理员', admin: '系统管理员', OPS_ADMIN: '平台运营', ops_admin: '平台运营', CLINICAL_LEAD: '临床治理', clinical_lead: '临床治理', RECEPTIONIST: '门诊服务台', receptionist: '门诊服务台', TRIAGE_NURSE: '分流护士', triage_nurse: '分流护士', DOCTOR: '医生', doctor: '医生', PATIENT: '患者', patient: '患者' } as Record<string, string>)[String(value)] || asText(value, '未提供角色')
 
 function preview(value: unknown, fallback = '未提供结果') {
   const text = asText(value, fallback)

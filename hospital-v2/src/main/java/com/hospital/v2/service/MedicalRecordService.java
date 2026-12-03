@@ -16,9 +16,11 @@ import java.util.Map;
 @Service
 public class MedicalRecordService {
     private final Db db;
+    private final CareEpisodeService episodes;
 
-    public MedicalRecordService(Db db) {
+    public MedicalRecordService(Db db, CareEpisodeService episodes) {
         this.db = db;
+        this.episodes = episodes;
     }
 
     private static final String[] SEGMENTS = {
@@ -75,7 +77,10 @@ public class MedicalRecordService {
         int aff = db.update("UPDATE medical_record SET status='SUBMITTED' WHERE id=:id AND registration_id=:registration AND status='DRAFT'",
                 Map.of("id", recordId, "registration", registrationId));
         if (aff == 0) throw new BizException("病历不存在、挂号不匹配或已提交");
-        db.update("UPDATE registration SET status='DONE' WHERE id=:registration", Map.of("registration", registrationId));
+        int registrationUpdated = db.update("UPDATE registration SET status='DONE' WHERE id=:registration "
+                + "AND status='PAID' AND payment_status='PAID'", Map.of("registration", registrationId));
+        if (registrationUpdated == 0) throw new BizException("挂号状态已变化，病历提交未完成");
+        completeEpisode(registrationId);
     }
 
     private long requiredId(Map<String, Object> body, String key) {
@@ -85,12 +90,43 @@ public class MedicalRecordService {
         catch (NumberFormatException e) { throw new BizException("病历关联字段格式错误：" + key); }
     }
 
-    /** 完成就诊（不写病历直接结诊）。 */
+    /** 完成就诊：必须存在内容完整的草稿，提交病历与结诊在同一事务内完成。 */
     @Transactional
     public void finishVisit(long registrationId) {
-        int aff = db.update("UPDATE registration SET status='DONE' WHERE id=:id AND status='PAID' AND payment_status='PAID'",
+        Map<String, Object> record = db.queryOne("SELECT id, status, diagnosis, treatment FROM medical_record "
+                + "WHERE registration_id=:registration ORDER BY id DESC LIMIT 1 FOR UPDATE", Map.of("registration", registrationId));
+        if (record == null) throw new BizException("请先保存病历，不能在没有临床记录的情况下结诊");
+        if (!"DRAFT".equals(String.valueOf(record.get("status")))) {
+            throw new BizException("病历已提交或状态不可变更，请刷新后重试");
+        }
+        if (record.get("diagnosis") == null || String.valueOf(record.get("diagnosis")).isBlank()
+                || record.get("treatment") == null || String.valueOf(record.get("treatment")).isBlank()) {
+            throw new BizException("请补全诊断与处理意见后再完成接诊");
+        }
+        Map<String, Object> registration = db.queryOne("SELECT id FROM registration WHERE id=:id AND status='PAID' AND payment_status='PAID' FOR UPDATE",
                 Map.of("id", registrationId));
-        if (aff == 0) throw new BizException("挂号不存在、费用未支付或已结诊");
+        if (registration == null) throw new BizException("挂号不存在、费用未支付或已结诊");
+        int recordUpdated = db.update("UPDATE medical_record SET status='SUBMITTED' WHERE id=:record AND status='DRAFT'",
+                Map.of("record", record.get("id")));
+        if (recordUpdated == 0) throw new BizException("病历状态已变化，请刷新后重试");
+        int registrationUpdated = db.update("UPDATE registration SET status='DONE' WHERE id=:id AND status='PAID' AND payment_status='PAID'",
+                Map.of("id", registrationId));
+        if (registrationUpdated == 0) throw new BizException("挂号状态已变化，请刷新后重试");
+        completeEpisode(registrationId);
+    }
+
+    private void completeEpisode(long registrationId) {
+        Map<String, Object> episode = db.queryOne("SELECT e.id episode_id,e.patient_id,e.status FROM registration r "
+                + "JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                + "JOIN care_episode e ON e.id=ps.episode_id WHERE r.id=:registration LIMIT 1",
+                Map.of("registration", registrationId));
+        if (episode == null) return;
+        String status = String.valueOf(episode.get("status"));
+        if (CareEpisodeService.COMPLETED.equals(status) || CareEpisodeService.FOLLOW_UP.equals(status)) return;
+        episodes.advance(((Number) episode.get("episode_id")).longValue(), CareEpisodeService.COMPLETED,
+                "VISIT_COMPLETED", "DOCTOR", null, "registration-complete:" + registrationId,
+                "医生已提交病历，门诊事件完成", null);
     }
 
     public Map<String, Object> detail(long recordId) {
@@ -117,10 +153,13 @@ public class MedicalRecordService {
     public List<Map<String, Object>> doctorRegistrations(long doctorId) {
         return db.query("SELECT r.id registration_id, r.patient_id, r.work_date, r.period, r.status, r.payment_status, "
                 + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
+                + "(SELECT m.content FROM pre_triage_message m WHERE m.session_id=s.session_id AND m.role='user' "
+                + "ORDER BY m.id DESC LIMIT 1) chief_complaint, s.reason present_illness, s.reason, s.red_flag, "
                 + "dep.name department, mr.id record_id, mr.status record_status "
                 + "FROM registration r LEFT JOIN patient_profile p ON p.id=r.patient_id "
                 + "LEFT JOIN department dep ON dep.id=r.department_id "
                 + "LEFT JOIN medical_record mr ON mr.registration_id=r.id "
+                + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id "
                 + "WHERE r.doctor_id=:doc ORDER BY r.id DESC", Map.of("doc", doctorId));
     }
 }

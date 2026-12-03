@@ -233,6 +233,26 @@ public class CareEpisodeService {
                 hasSlots ? "请选择一个可用时间完成预约。" : "当前没有可用号源，稍后可重试或调整医生。", "PATIENT");
     }
 
+    /** 预约被服务台取消时同步关闭对应就医事件，避免患者端继续看到 BOOKED。 */
+    @Transactional
+    public void cancelForRegistration(long registrationId, String actor, Long actorId) {
+        Map<String, Object> row = db.queryOne("SELECT e.id episode_id,e.patient_id,e.status FROM registration r "
+                + "JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                + "JOIN care_episode e ON e.id=ps.episode_id WHERE r.id=:registration LIMIT 1",
+                Map.of("registration", registrationId));
+        if (row == null) return;
+        String status = String.valueOf(row.get("status"));
+        if (!BOOKED.equals(status)) return;
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        long patientId = ((Number) row.get("patient_id")).longValue();
+        if (transition(episodeId, patientId, CANCELLED, "APPOINTMENT_CANCELLED",
+                actor == null ? "SYSTEM" : actor, actorId, "registration-cancel:" + registrationId,
+                "预约已取消，就医事件已关闭")) {
+            closeOpenTasks(episodeId);
+        }
+    }
+
     @Transactional
     public Map<String, Object> advance(long episodeId, String targetStatus, String eventType,
                                        String actorRole, Long actorId, String idempotencyKey, String detail,
@@ -248,7 +268,10 @@ public class CareEpisodeService {
             }
         }
         long patientId = ((Number) episode.get("patient_id")).longValue();
-        transition(episodeId, patientId, targetStatus, eventType, actorRole, actorId, idempotencyKey, detail);
+        boolean changed = transition(episodeId, patientId, targetStatus, eventType, actorRole, actorId,
+                idempotencyKey, detail);
+        // 所有取消入口都必须关闭待处理任务，避免事件已终止但任务仍可被继续执行。
+        if (changed && CANCELLED.equals(targetStatus)) closeOpenTasks(episodeId);
         return currentForPatient(episodeId, patientId);
     }
 
@@ -270,14 +293,18 @@ public class CareEpisodeService {
     }
 
     private boolean allowed(String from, String to) {
+        if (CANCELLED.equals(to)) {
+            return INTAKE.equals(from) || TRIAGED.equals(from) || SLOT_PROPOSED.equals(from)
+                    || WAITING_CONFIRMATION.equals(from) || BOOKED.equals(from) || NEEDS_REVIEW.equals(from);
+        }
         if (EMERGENCY_GUIDANCE.equals(to)) return !COMPLETED.equals(from);
         return switch (from) {
             case INTAKE -> TRIAGED.equals(to) || NEEDS_REVIEW.equals(to);
             case TRIAGED -> SLOT_PROPOSED.equals(to) || WAITING_CONFIRMATION.equals(to) || BOOKED.equals(to);
             case SLOT_PROPOSED, WAITING_CONFIRMATION -> BOOKED.equals(to) || NEEDS_REVIEW.equals(to)
                     || SLOT_PROPOSED.equals(to) || WAITING_CONFIRMATION.equals(to);
-            case BOOKED -> CHECKED_IN.equals(to) || WAITING_DOCTOR.equals(to);
-            case CHECKED_IN, WAITING_DOCTOR -> IN_CONSULTATION.equals(to);
+            case BOOKED -> CHECKED_IN.equals(to) || WAITING_DOCTOR.equals(to) || COMPLETED.equals(to);
+            case CHECKED_IN, WAITING_DOCTOR -> IN_CONSULTATION.equals(to) || COMPLETED.equals(to);
             case IN_CONSULTATION -> ORDERS_PENDING.equals(to) || COMPLETED.equals(to);
             case ORDERS_PENDING -> WAITING_RESULTS.equals(to) || COMPLETED.equals(to);
             case WAITING_RESULTS -> NEEDS_REVIEW.equals(to) || COMPLETED.equals(to);

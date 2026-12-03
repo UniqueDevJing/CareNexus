@@ -2,6 +2,7 @@ package com.hospital.v2.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hospital.v2.dao.Db;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -10,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -22,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PatientNurseBoundaryTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired Db db;
 
     @Test
     void health_is_public_but_role_workbenches_are_isolated() throws Exception {
@@ -45,16 +48,16 @@ class PatientNurseBoundaryTest {
         long sessionId = startSession(patient);
         mvc.perform(post("/api/patient/triage")
                         .header("Authorization", "Bearer " + patient)
-                        .param("sessionId", String.valueOf(sessionId))
-                        .param("complaint", ""))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.createObjectNode().put("sessionId", sessionId).put("complaint", "").toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString("不能为空")));
 
         mvc.perform(post("/api/patient/triage")
                         .header("Authorization", "Bearer " + patient)
-                        .param("sessionId", String.valueOf(sessionId))
-                        .param("complaint", "症状".repeat(2001)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.createObjectNode().put("sessionId", sessionId).put("complaint", "症状".repeat(2001)).toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400));
     }
@@ -129,8 +132,9 @@ class PatientNurseBoundaryTest {
         long first = startSession(patient);
         mvc.perform(post("/api/patient/triage")
                         .header("Authorization", "Bearer " + patient)
-                        .param("sessionId", String.valueOf(first))
-                        .param("complaint", "咳嗽一周，没有发热、呼吸困难和胸痛，想预约门诊"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.createObjectNode().put("sessionId", first)
+                                .put("complaint", "咳嗽一周，没有发热、呼吸困难和胸痛，想预约门诊").toString()))
                 .andExpect(status().isOk());
 
         String nextBody = mvc.perform(post("/api/patient/session")
@@ -154,6 +158,30 @@ class PatientNurseBoundaryTest {
                         .param("sessionId", String.valueOf(sessionId)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString("无权访问")));
+    }
+
+    @Test
+    void pending_triage_without_verified_doctor_survives_session_restore() throws Exception {
+        String patientToken = login("patient", "123456");
+        long sessionId = startSession(patientToken);
+        Map<String, Object> session = db.queryOne("SELECT patient_id FROM pre_triage_session WHERE id=:id",
+                Map.of("id", sessionId));
+        long patientId = ((Number) session.get("patient_id")).longValue();
+        long runId = db.insert("INSERT INTO agent_run (session_id,patient_id,status,steps,cost_ms) "
+                + "VALUES (:session,:patient,'DONE',1,1)",
+                Map.of("session", sessionId, "patient", patientId));
+        long suggestionId = db.insert("INSERT INTO triage_suggestion "
+                + "(run_id,session_id,patient_id,department_id,doctor_id,confidence,red_flag,reason,status) "
+                + "VALUES (:run,:session,:patient,NULL,NULL,0,0,'需要人工确认','PENDING')",
+                Map.of("run", runId, "session", sessionId, "patient", patientId));
+
+        mvc.perform(get("/api/patient/session/history")
+                        .header("Authorization", "Bearer " + patientToken)
+                        .param("sessionId", String.valueOf(sessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.suggestion.suggestion_id").value((int) suggestionId))
+                .andExpect(jsonPath("$.data.suggestion.manual_review").value(true))
+                .andExpect(jsonPath("$.data.suggestion.can_register").value(false));
     }
 
     @Test

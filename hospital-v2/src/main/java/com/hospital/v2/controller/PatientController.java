@@ -14,6 +14,7 @@ import com.hospital.v2.security.CurrentUserService;
 import com.hospital.v2.security.SensitiveDataCrypto;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -150,9 +151,9 @@ public class PatientController {
                 "SELECT s.id AS suggestion_id, s.department_id, dep.name AS department_name, "
                         + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.reason, s.status, "
                         + "s.registered, s.manual_question, s.review_note, s.reviewer, s.review_time "
-                        + "FROM triage_suggestion s "
-                        + "JOIN department dep ON dep.id=s.department_id "
-                        + "JOIN doctor doc ON doc.id=s.doctor_id "
+                + "FROM triage_suggestion s "
+                + "LEFT JOIN department dep ON dep.id=s.department_id "
+                + "LEFT JOIN doctor doc ON doc.id=s.doctor_id "
                         + "WHERE s.session_id=:session AND s.patient_id=:patient "
                         + "ORDER BY s.id DESC LIMIT 1",
                 Map.of("session", sessionId, "patient", session.get("patient_id")));
@@ -161,15 +162,20 @@ public class PatientController {
                     "SELECT id AS registration_id, work_date, period, status, payment_status FROM registration "
                             + "WHERE suggestion_id=:suggestion AND patient_id=:patient ORDER BY id DESC LIMIT 1",
                     Map.of("suggestion", suggestion.get("suggestion_id"), "patient", session.get("patient_id")));
-            List<Map<String, Object>> schedules = db.query(
-                    "SELECT work_date, period FROM doctor_schedule WHERE doctor_id=:doctor AND status=1 "
-                            + "AND remain_num>0 AND work_date>=:today "
-                            + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
-                            + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
-                            + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
-                            + "ORDER BY work_date, period",
-                    Map.of("doctor", suggestion.get("doctor_id"), "patient", session.get("patient_id"),
-                            "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString()));
+            List<Map<String, Object>> schedules = List.of();
+            if (suggestion.get("doctor_id") instanceof Number doctorId) {
+                Map<String, Object> scheduleParams = new LinkedHashMap<>();
+                scheduleParams.put("doctor", doctorId.longValue());
+                scheduleParams.put("patient", session.get("patient_id"));
+                scheduleParams.put("today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString());
+                schedules = db.query(
+                        "SELECT work_date, period FROM doctor_schedule WHERE doctor_id=:doctor AND status=1 "
+                                + "AND remain_num>0 AND work_date>=:today "
+                                + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
+                                + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
+                                + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
+                                + "ORDER BY work_date, period", scheduleParams);
+            }
             Map<String, Object> schedule = schedules.stream()
                     .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))
                     .findFirst().orElse(null);
@@ -236,12 +242,15 @@ public class PatientController {
         catch (java.io.IOException e) { emitter.completeWithError(e); }
     }
 
-    /** 发起 ReAct 分诊并锁定会话。 */
-    @PostMapping("/triage")
-    public Result<?> triage(@RequestParam long sessionId,
-                            @RequestParam(required = false) Long patientId,
-                            @RequestParam String complaint,
+    public record TriageRequest(long sessionId, String complaint, Long patientId) {}
+
+    /** 发起 ReAct 分诊并锁定会话。主诉只允许进入 JSON body，避免出现在 URL/代理访问日志。 */
+    @PostMapping(value = "/triage", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public Result<?> triage(@RequestBody TriageRequest request,
                             @AuthenticationPrincipal AuthPrincipal principal) {
+        long sessionId = request.sessionId();
+        Long patientId = request.patientId();
+        String complaint = request.complaint();
         if (complaint == null || complaint.isBlank() || complaint.length() > 4000) {
             throw new BizException("主诉不能为空且不能超过 4000 个字符");
         }
@@ -283,6 +292,7 @@ public class PatientController {
     }
 
     @PostMapping("/register")
+    @Transactional
     public Result<?> register(@RequestParam long suggestionId, @RequestParam(required = false) Long scheduleId,
                               @RequestParam(required = false) Long patientId,
                               @AuthenticationPrincipal AuthPrincipal principal) {
