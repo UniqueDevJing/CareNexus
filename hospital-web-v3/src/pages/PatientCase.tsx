@@ -47,8 +47,10 @@ export function PatientCase() {
     if (historyData?.suggestion && typeof historyData.suggestion === 'object') setSuggestion(historyData.suggestion as Row)
   }, [history.data])
 
-  const startSession = useMutation({ mutationFn: () => api.post<Row>('/patient/session', { forceNew: false }), onSuccess: () => { client.invalidateQueries({ queryKey: ['patient-session'] }); client.invalidateQueries({ queryKey: ['patient-episode'] }) } })
-  const newSession = useMutation({ mutationFn: () => api.post<Row>('/patient/session', { forceNew: true }), onSuccess: () => { setMessages([]); setSuggestion(null); setSelectedSlot(null); setStreamError(null); client.invalidateQueries({ queryKey: ['patient-session'] }); client.invalidateQueries({ queryKey: ['patient-episode'] }); client.invalidateQueries({ queryKey: ['patient-history'] }); client.invalidateQueries({ queryKey: ['patient-facts'] }) } })
+  // Session controls are query parameters in the Spring contract; sending them as JSON
+  // silently resumes the previous episode and leaves the patient viewing stale facts.
+  const startSession = useMutation({ mutationFn: () => api.post<Row>('/patient/session'), onSuccess: () => { client.invalidateQueries({ queryKey: ['patient-session'] }); client.invalidateQueries({ queryKey: ['patient-episode'] }) } })
+  const newSession = useMutation({ mutationFn: () => api.post<Row>('/patient/session', undefined, { forceNew: true }), onSuccess: () => { setMessages([]); setSuggestion(null); setSelectedSlot(null); setStreamError(null); client.invalidateQueries({ queryKey: ['patient-session'] }); client.invalidateQueries({ queryKey: ['patient-episode'] }); client.invalidateQueries({ queryKey: ['patient-history'] }); client.invalidateQueries({ queryKey: ['patient-facts'] }) } })
   useEffect(() => {
     if (session.data?.status === 'EMPTY' && !started.current) { started.current = true; startSession.mutate() }
   }, [session.data?.status])

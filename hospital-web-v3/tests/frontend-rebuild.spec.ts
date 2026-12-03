@@ -71,6 +71,24 @@ test('patient case sends a real SSE chat request and renders the reply', async (
   await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toHaveText('正在整理…', { timeout: 30000 })
 })
 
+test('starting a new consultation creates a fresh server session', async ({ page }) => {
+  await login(page)
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  const before = await apiRequest(page, '/patient/session/current')
+  const beforeSessionId = Number(before.body.data?.session_id || before.body.data?.sessionId || 0)
+  const sessionResponse = page.waitForResponse(response => response.url().includes('/v2/api/patient/session?forceNew=true') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: '开始新咨询', exact: true }).click()
+  expect((await sessionResponse).status()).toBe(200)
+  await expect(page.locator('.thread-count')).toHaveText('0 条记录')
+  const after = await apiRequest(page, '/patient/session/current')
+  const afterSessionId = Number(after.body.data?.session_id || after.body.data?.sessionId || 0)
+  expect(afterSessionId).toBeGreaterThan(beforeSessionId)
+  const episodeId = Number(after.body.data?.episode_id || after.body.data?.episodeId || 0)
+  const facts = await apiRequest(page, `/patient/episode/facts?episodeId=${episodeId}`)
+  expect(facts.status).toBe(200)
+  expect(facts.body.data).toEqual([])
+})
+
 test('patient workspace remains usable on a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await login(page)
