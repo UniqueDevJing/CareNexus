@@ -23,7 +23,8 @@ public class UsageService {
 
     public Map<String, Object> summary() {
         Map<String, Object> row = db.queryOne(
-                "SELECT COUNT(*) total, SUM(success) success, ROUND(AVG(cost_ms),1) avg_ms, SUM(total_tokens) tokens "
+                "SELECT COUNT(*) total, SUM(success) success, SUM(CASE WHEN success=0 THEN 1 ELSE 0 END) failures, "
+                        + "ROUND(AVG(cost_ms),1) avg_ms, SUM(total_tokens) tokens "
                         + "FROM ai_usage_log", Map.of());
         return row == null ? Map.of() : row;
     }

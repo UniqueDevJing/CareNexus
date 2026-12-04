@@ -573,9 +573,11 @@ public class AdminController {
     }
 
     @PostMapping("/payment/refund")
-    public Result<?> refund(@RequestBody Map<String, Object> body) {
+    public Result<?> refund(@RequestBody Map<String, Object> body,
+                            @AuthenticationPrincipal AuthPrincipal principal) {
         long billId = Long.parseLong(String.valueOf(body.get("billId")));
-        payments.refundBill(billId, String.valueOf(body.getOrDefault("reason", "管理员退费")));
+        payments.refundBill(billId, String.valueOf(body.getOrDefault("reason", "管理员退费")),
+                principal == null ? "admin" : principal.username());
         return Result.ok();
     }
 }

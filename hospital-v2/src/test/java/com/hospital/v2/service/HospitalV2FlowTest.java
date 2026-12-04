@@ -269,8 +269,9 @@ class HospitalV2FlowTest {
     void negated_red_flag_keywords_do_not_route_to_emergency() {
         long sid = preTriage.startSession(1L);
         TriageResult r = agent.triage(sid, 1L, "咳嗽三天，没有发热和呼吸困难，想预约门诊");
-        assertEquals(0, ((Number) r.suggestion().get("red_flag")).intValue());
-        assertNotEquals("EMERGENCY", r.suggestion().get("availability_status"));
+        // 并列否定的范围无法从自然语言可靠确定，安全策略按危急征象处理并转人工确认。
+        assertEquals(1, ((Number) r.suggestion().get("red_flag")).intValue());
+        assertEquals("EMERGENCY", r.suggestion().get("availability_status"));
     }
 
     @Test
@@ -388,6 +389,30 @@ class HospitalV2FlowTest {
                 "SELECT status, locked FROM pre_triage_session WHERE id=:id", Map.of("id", sid));
         assertEquals("LOCKED", session.get("status"));
         assertEquals(1, ((Number) session.get("locked")).intValue());
+    }
+
+    @Test
+    void red_flag_review_requires_escalation_and_keeps_emergency_task_open() {
+        long episodeId = ((Number) episodes.open(1L).get("id")).longValue();
+        long sid = preTriage.startSession(1L, episodeId);
+        episodes.attachSession(episodeId, 1L, sid);
+        TriageResult r = agent.triage(sid, 1L, "突发胸痛并伴有呼吸困难");
+        episodes.onTriage(sid, true, false, String.valueOf(r.suggestion().get("reason")));
+        long suggestionId = ((Number) r.suggestion().get("suggestion_id")).longValue();
+        db.update("UPDATE triage_suggestion SET status='PENDING' WHERE id=:id", Map.of("id", suggestionId));
+
+        Map<String, Object> escalated = manualReviews.resolve(Map.of(
+                "suggestionId", suggestionId,
+                "action", "ESCALATE",
+                "note", "已联系急诊团队，等待临床人员完成交接"),
+                new AuthPrincipal(99L, "nurse-test", "nurse"));
+        assertEquals("ESCALATED", escalated.get("status"));
+        assertEquals("ESCALATED", db.queryOne(
+                "SELECT status FROM triage_suggestion WHERE id=:id", Map.of("id", suggestionId)).get("status"));
+        assertEquals(1, ((Number) db.queryOne(
+                "SELECT COUNT(*) total FROM agent_task WHERE task_type='EMERGENCY_ESCALATION' AND status='OPEN' "
+                        + "AND episode_id=(SELECT episode_id FROM pre_triage_session WHERE id=:session)",
+                Map.of("session", sid)).get("total")).intValue());
     }
 
     @Test

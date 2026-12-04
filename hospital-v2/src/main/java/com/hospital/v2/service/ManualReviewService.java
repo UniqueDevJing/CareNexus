@@ -37,11 +37,16 @@ public class ManualReviewService {
                 "SELECT s.id suggestion_id, s.session_id, s.patient_id, s.department_id, s.doctor_id, "
                         + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                         + "dep.name department_name, doc.name doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, "
-                        + "s.status, s.manual_question, s.review_note, s.reviewer, s.review_time, s.create_time "
+                        + "s.status, s.manual_question, s.review_note, s.reviewer, s.review_time, s.create_time, "
+                        + "(SELECT MIN(t.due_time) FROM agent_task t WHERE t.episode_id=ps.episode_id "
+                        + "AND t.status IN ('OPEN','IN_PROGRESS','WAITING_PATIENT')) due_time "
                         + "FROM triage_suggestion s LEFT JOIN patient_profile p ON p.id=s.patient_id "
                         + "LEFT JOIN department dep ON dep.id=s.department_id LEFT JOIN doctor doc ON doc.id=s.doctor_id "
+                        + "LEFT JOIN pre_triage_session ps ON ps.id=s.session_id "
                         + "WHERE s.status IN ('PENDING','NEED_MORE_INFO') AND s.registered=0 "
-                        + "ORDER BY CASE WHEN s.red_flag=1 THEN 0 WHEN s.status='PENDING' THEN 1 ELSE 2 END, "
+                        + "ORDER BY CASE WHEN s.red_flag=1 THEN 0 ELSE 1 END, "
+                        + "CASE WHEN s.red_flag=1 THEN COALESCE(s.red_flag_level, 99) ELSE 99 END, "
+                        + "CASE WHEN s.status='PENDING' THEN 0 ELSE 1 END, "
                         + "s.id ASC LIMIT 200", Map.of()));
         for (Map<String, Object> row : rows) {
             Map<String, Object> message = db.queryOne(
@@ -133,7 +138,26 @@ public class ManualReviewService {
             if (suggestion.get("session_id") instanceof Number sessionId) {
                 episodes.markReviewWaitingForPatient(sessionId.longValue());
             }
+        } else if ("ESCALATE".equals(action)) {
+            if (Integer.valueOf(String.valueOf(suggestion.getOrDefault("red_flag", 0))) != 1) {
+                throw new BizException("只有命中危急征象的建议才能升级急诊处置");
+            }
+            Map<String, Object> update = new LinkedHashMap<>();
+            update.put("reason", reason); update.put("reviewer", reviewer); update.put("id", suggestionId);
+            int updated = db.update("UPDATE triage_suggestion SET status='ESCALATED', manual_question=NULL, review_note=:reason, "
+                            + "reviewer=:reviewer, review_time=CURRENT_TIMESTAMP, reason=:reason "
+                            + "WHERE id=:id AND status='PENDING'", update);
+            if (updated == 0) throw new BizException("该分诊建议刚刚被其他临床人员处理，请刷新队列");
+            if (suggestion.get("session_id") != null) {
+                db.update("UPDATE pre_triage_session SET locked=1, status='LOCKED', summary=:summary WHERE id=:id",
+                        Map.of("summary", "危急患者已升级急诊/人工医生处置，等待临床任务完成", "id", suggestion.get("session_id")));
+            }
+            // 不关闭 EMERGENCY_ESCALATION：临床人员完成急诊交接后，必须在任务入口显式确认，
+            // 由 CareEpisodeService.completeClinicalTaskById 记录最终转归并关闭就医事件。
         } else if ("REJECT".equals(action)) {
+            if (Integer.valueOf(String.valueOf(suggestion.getOrDefault("red_flag", 0))) == 1) {
+                throw new BizException("命中危急征象的建议不能直接驳回，请转急诊或人工医生处理");
+            }
             Map<String, Object> update = new LinkedHashMap<>();
             update.put("reason", reason); update.put("reviewer", reviewer); update.put("id", suggestionId);
             int updated = db.update("UPDATE triage_suggestion SET status='REJECTED', manual_question=NULL, review_note=:reason, "
@@ -146,7 +170,7 @@ public class ManualReviewService {
             }
             episodes.completeClinicalTask(suggestionId);
         } else {
-            throw new BizException("只支持 CONFIRM、REQUEST_INFO 或 REJECT");
+            throw new BizException("只支持 CONFIRM、REQUEST_INFO、ESCALATE 或 REJECT");
         }
 
         db.insert("INSERT INTO operation_audit (operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
@@ -157,7 +181,8 @@ public class ManualReviewService {
         result.put("suggestionId", suggestionId);
         result.put("queueCode", queueCode(suggestionId));
         result.put("status", "CONFIRM".equals(action) ? "CONFIRMED"
-                : "REQUEST_INFO".equals(action) ? "NEED_MORE_INFO" : "REJECTED");
+                : "REQUEST_INFO".equals(action) ? "NEED_MORE_INFO"
+                : "ESCALATE".equals(action) ? "ESCALATED" : "REJECTED");
         result.put("nextAction", "CONFIRM".equals(action) ? "PATIENT_CAN_BOOK"
                 : "REQUEST_INFO".equals(action) ? "WAIT_FOR_PATIENT" : "ESCALATE_OR_END");
         return result;

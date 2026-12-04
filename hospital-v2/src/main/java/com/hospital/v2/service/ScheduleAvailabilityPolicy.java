@@ -23,6 +23,17 @@ public final class ScheduleAvailabilityPolicy {
         return isBookable(workDate, period, LocalDateTime.now(HOSPITAL_ZONE));
     }
 
+    /** 到院签到只能发生在预约当天，不能把未来预约提前签到，也不能把过号预约伪装成已到院。 */
+    public static boolean isCheckInOpen(Object workDate, Object period) {
+        LocalDateTime now = LocalDateTime.now(HOSPITAL_ZONE);
+        try {
+            return LocalDate.parse(String.valueOf(workDate)).equals(now.toLocalDate())
+                    && isBookable(workDate, period, now);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
     static boolean isBookable(Object workDate, Object period, LocalDateTime now) {
         if (workDate == null || period == null) return false;
         final LocalDate date;

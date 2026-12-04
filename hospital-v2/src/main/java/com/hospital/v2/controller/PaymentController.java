@@ -50,7 +50,8 @@ public class PaymentController {
             throw new BizException("现金支付需由收费窗口工作人员入账");
         }
         payments.payBill(billId, patientId, channel,
-                body.get("tradeNo") == null ? null : String.valueOf(body.get("tradeNo")));
+                body.get("tradeNo") == null ? null : String.valueOf(body.get("tradeNo")),
+                principal == null ? "patient:" + patientId : principal.username());
         return Result.ok(payments.getBillDetail(billId, patientId));
     }
 

@@ -6,6 +6,7 @@ import com.hospital.v2.dao.Db;
 import com.hospital.v2.security.AuthPrincipal;
 import com.hospital.v2.service.ScheduleAvailabilityPolicy;
 import com.hospital.v2.service.PaymentService;
+import com.hospital.v2.service.CareEpisodeService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -50,6 +51,48 @@ public class FrontdeskController {
         return Result.ok(ScheduleAvailabilityPolicy.filter(rows));
     }
 
+    /**
+     * 服务台补签：患者未在预约时段内操作时，由现场服务台核验到院后补记签到。
+     * 不改写支付状态，也不允许把已取消/已完成的预约重新带回就医流程。
+     */
+    @PostMapping("/registration/check-in")
+    @Transactional
+    public Result<?> checkIn(@RequestParam long registrationId,
+                             @AuthenticationPrincipal AuthPrincipal principal) {
+        Map<String, Object> row = db.queryOne(
+                "SELECT r.id, r.patient_id, r.payment_status, r.status, e.id episode_id, e.status episode_status "
+                        + "FROM registration r JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                        + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                        + "JOIN care_episode e ON e.id=ps.episode_id "
+                        + "WHERE r.id=:registration FOR UPDATE",
+                Map.of("registration", registrationId));
+        if (row == null) throw new BizException("预约不存在或未绑定就医事件");
+        if (!"PAID".equals(String.valueOf(row.get("payment_status")))) {
+            throw new BizException("请先完成挂号缴费后再签到");
+        }
+        String registrationStatus = String.valueOf(row.get("status"));
+        if (List.of("DONE", "CANCEL", "CANCELLED", "EXPIRED").contains(registrationStatus)) {
+            throw new BizException("当前预约已结束或取消，不能补签");
+        }
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        String episodeStatus = String.valueOf(row.get("episode_status"));
+        if (CareEpisodeService.CHECKED_IN.equals(episodeStatus)
+                || CareEpisodeService.WAITING_DOCTOR.equals(episodeStatus)) {
+            return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
+                    "status", episodeStatus, "idempotent", true));
+        }
+        episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "FRONTDESK_CHECK_IN",
+                principal == null ? "frontdesk" : principal.role(),
+                principal == null ? null : principal.userId(),
+                "frontdesk-check-in:" + registrationId, "服务台核验到院并补记签到", principal);
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", principal == null ? "frontdesk" : principal.username(),
+                        "action", "FRONTDESK_CHECK_IN", "target", "registration:" + registrationId,
+                        "detail", "服务台核验到院并补记签到"));
+        return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
+                "status", CareEpisodeService.CHECKED_IN));
+    }
+
     @PostMapping("/registration/cancel")
     @Transactional
     public Result<?> cancel(@RequestParam long registrationId,
@@ -68,7 +111,8 @@ public class FrontdeskController {
         // 已支付挂号必须走统一退款事务，不能仅取消预约而留下已扣余额的 PAID 账单。
         String billStatus = bill == null ? "NONE" : String.valueOf(bill.get("status"));
         if ("PAID".equals(billStatus)) {
-            payments.refundBill(((Number) bill.get("id")).longValue(), "服务台取消预约");
+            payments.refundBill(((Number) bill.get("id")).longValue(), "服务台取消预约",
+                    principal == null ? "frontdesk" : principal.username());
             billStatus = "REFUNDED";
         } else {
             int affected = db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id "

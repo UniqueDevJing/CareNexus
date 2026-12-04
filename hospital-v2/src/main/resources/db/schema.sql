@@ -398,6 +398,32 @@ CREATE TABLE pharmacy_dispense (
     KEY idx_dispense_rx (prescription_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 21. 药品目录与成分级过敏关系（医生可按 code 选药；服务端统一取价和成分）
+CREATE TABLE drug_catalog (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    code       VARCHAR(64)  NOT NULL,
+    name       VARCHAR(128) NOT NULL,
+    ingredient VARCHAR(256) NOT NULL,
+    spec       VARCHAR(128),
+    unit       VARCHAR(32),
+    price      DECIMAL(10,2) NOT NULL,
+    status     VARCHAR(16)  NOT NULL DEFAULT 'ACTIVE',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_drug_code (code),
+    KEY idx_drug_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE drug_allergen (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    ingredient VARCHAR(128) NOT NULL,
+    allergen   VARCHAR(128) NOT NULL,
+    severity   VARCHAR(16)  NOT NULL DEFAULT 'WARNING',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_drug_allergen (ingredient, allergen)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- 22. 病历
 CREATE TABLE medical_record (
     id                BIGINT       NOT NULL AUTO_INCREMENT,
@@ -415,7 +441,7 @@ CREATE TABLE medical_record (
     create_time       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    KEY idx_record_registration (registration_id),
+    UNIQUE KEY uk_record_registration (registration_id),
     KEY idx_record_patient (patient_id),
     KEY idx_record_doctor (doctor_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -19,10 +19,12 @@ import java.util.Map;
 public class ClinicalOrderService {
     private final Db db;
     private final PaymentService payments;
+    private final CareEpisodeService episodes;
 
-    public ClinicalOrderService(Db db, PaymentService payments) {
+    public ClinicalOrderService(Db db, PaymentService payments, CareEpisodeService episodes) {
         this.db = db;
         this.payments = payments;
+        this.episodes = episodes;
     }
 
     @Transactional
@@ -38,6 +40,7 @@ public class ClinicalOrderService {
         long id = db.insert("INSERT INTO exam_order(registration_id,patient_id,doctor_id,item_code,item_name,fee,status) "
                 + "VALUES(:registration,:patient,:doctor,:code,:name,:fee,'ORDERED')", p);
         long billId = payments.createExaminationBill(id, patientId, fee);
+        episodes.onOrdersIssued(registrationId, "DOCTOR", doctorId);
         return examDetail(id, patientId, billId);
     }
 
@@ -57,18 +60,27 @@ public class ClinicalOrderService {
         BigDecimal total = BigDecimal.ZERO;
         for (Object raw : items) {
             if (!(raw instanceof Map<?, ?> item)) throw new BizException("处方药品格式错误");
-            String drugName = requiredText(item.get("drugName"), 128);
-            if (allergyConflict(allergy, drugName)) {
+            String drugCode = text(item.get("drugCode"));
+            Map<String, Object> catalog = drugCode.isBlank() ? null : db.queryOne(
+                    "SELECT code,name,ingredient,price FROM drug_catalog WHERE code=:code AND status='ACTIVE'",
+                    Map.of("code", drugCode));
+            if (!drugCode.isBlank() && catalog == null) throw new BizException("药品目录中不存在或已停用该药品");
+            String drugName = catalog == null ? requiredText(item.get("drugName"), 128)
+                    : requiredText(catalog.get("name"), 128);
+            String ingredient = catalog == null ? "" : text(catalog.get("ingredient"));
+            if (allergyConflict(allergy, drugName + " " + ingredient)) {
                 throw new BizException("患者过敏史与药品“" + drugName + "”存在冲突，请改用其他方案并由医生确认");
             }
             String dosage = requiredText(item.get("dosage"), 64);
             String frequency = requiredText(item.get("frequency"), 64);
             int days = positiveInt(item.get("days"), "用药天数");
             BigDecimal quantity = positiveAmount(item.get("quantity"), "药品数量");
-            BigDecimal unitPrice = nonNegativeAmount(item.get("unitPrice"), "药品单价");
+            Object rawPrice = item.get("unitPrice");
+            if (rawPrice == null && catalog != null) rawPrice = catalog.get("price");
+            BigDecimal unitPrice = nonNegativeAmount(rawPrice, "药品单价");
             BigDecimal amount = unitPrice.multiply(quantity).setScale(2, java.math.RoundingMode.HALF_UP);
             total = total.add(amount);
-            normalized.add(Map.of("code", text(item.get("drugCode")), "name", drugName, "dosage", dosage,
+            normalized.add(Map.of("code", drugCode, "name", drugName, "dosage", dosage,
                     "frequency", frequency, "days", days, "quantity", quantity, "unitPrice", unitPrice, "amount", amount));
         }
         Map<String, Object> p = new LinkedHashMap<>();
@@ -83,22 +95,43 @@ public class ClinicalOrderService {
                     + "VALUES(:prescription,:code,:name,:dosage,:frequency,:days,:quantity,:unitPrice,:amount)", row);
         }
         long billId = payments.createPrescriptionBill(prescriptionId, patientId, total);
+        episodes.onOrdersIssued(registrationId, "DOCTOR", doctorId);
         return prescriptionDetail(prescriptionId, patientId, billId);
     }
 
     @Transactional
-    public Map<String, Object> recordExamResult(long examId, String result, long staffId) {
+    public Map<String, Object> recordExamResult(long examId, String result, long staffId, String staffRole) {
+        if (!"nurse".equalsIgnoreCase(staffRole) && !"triage_nurse".equalsIgnoreCase(staffRole)) {
+            throw new BizException("只有授权护理人员可以回填检查结果");
+        }
         if (text(result).isBlank() || result.length() > 4000) throw new BizException("检查结果不能为空且不能超过 4000 个字符");
         Map<String, Object> bill = db.queryOne(
-                "SELECT b.status FROM exam_order e JOIN bill b ON b.bill_type='EXAMINATION' AND b.source_id=e.id "
+                "SELECT b.status,e.registration_id,e.patient_id FROM exam_order e JOIN bill b ON b.bill_type='EXAMINATION' AND b.source_id=e.id "
                         + "WHERE e.id=:id FOR UPDATE", Map.of("id", examId));
         if (bill == null || !"PAID".equals(String.valueOf(bill.get("status")))) {
             throw new BizException("检查费用尚未支付，不能回填检查结果");
+        }
+        Map<String, Object> episode = db.queryOne("SELECT e.status FROM registration r "
+                + "JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                + "JOIN care_episode e ON e.id=ps.episode_id "
+                + "WHERE r.id=:registration AND r.patient_id=:patient FOR UPDATE",
+                Map.of("registration", bill.get("registration_id"), "patient", bill.get("patient_id")));
+        if (episode == null || !(CareEpisodeService.CHECKED_IN.equals(String.valueOf(episode.get("status")))
+                || CareEpisodeService.WAITING_DOCTOR.equals(String.valueOf(episode.get("status")))
+                || CareEpisodeService.IN_CONSULTATION.equals(String.valueOf(episode.get("status")))
+                || CareEpisodeService.ORDERS_PENDING.equals(String.valueOf(episode.get("status")))
+                || CareEpisodeService.WAITING_RESULTS.equals(String.valueOf(episode.get("status"))))) {
+            throw new BizException("当前就医事件不允许回填检查结果");
         }
         int updated = db.update("UPDATE exam_order SET status='RESULT_READY', result_text=:result, performed_by=:staff, "
                 + "result_time=CURRENT_TIMESTAMP WHERE id=:id AND status IN ('ORDERED','SAMPLE_COLLECTED')",
                 Map.of("id", examId, "result", result.trim(), "staff", staffId));
         if (updated == 0) throw new BizException("检查单不存在或当前状态不可回填");
+        episodes.onExamResultRecorded(((Number) bill.get("registration_id")).longValue(), staffRole, staffId);
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", staffRole + ":" + staffId, "action", "EXAM_RESULT_RECORDED",
+                        "target", "exam:" + examId, "detail", "registration=" + bill.get("registration_id")));
         return db.queryOne("SELECT * FROM exam_order WHERE id=:id", Map.of("id", examId));
     }
 
@@ -246,7 +279,15 @@ public class ClinicalOrderService {
         if (allergy.isBlank() || drugName.isBlank()) return false;
         String a = allergy.toLowerCase(java.util.Locale.ROOT);
         String d = drugName.toLowerCase(java.util.Locale.ROOT);
-        return a.contains(d) || (a.contains("青霉素") && (d.contains("阿莫西林") || d.contains("amoxicillin")))
-                || (a.contains("头孢") && d.contains("头孢"));
+        if (a.contains(d)) return true;
+        String[] allergyTokens = a.split("[、，,;；/\\s]+" );
+        for (String token : allergyTokens) {
+            String normalized = token.replaceAll("(过敏史|过敏|阳性|史)$", "").trim();
+            if (!normalized.isBlank() && d.contains(normalized)) return true;
+        }
+        return (a.contains("青霉素") && (d.contains("阿莫西林") || d.contains("氨苄西林")
+                || d.contains("哌拉西林") || d.contains("penicillin") || d.contains("amoxicillin")))
+                || (a.contains("头孢") && (d.contains("头孢") || d.contains("cephalosporin")))
+                || (a.contains("磺胺") && (d.contains("磺胺") || d.contains("sulfa")));
     }
 }

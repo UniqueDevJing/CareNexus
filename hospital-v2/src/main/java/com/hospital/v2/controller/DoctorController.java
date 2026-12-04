@@ -88,6 +88,16 @@ public class DoctorController {
         return Result.ok(records.detail(recordId));
     }
 
+    /** 已提交病历不可覆盖，只能追加带原因和操作者的更正说明。 */
+    @PostMapping("/record/amend")
+    public Result<?> amend(@RequestBody Map<String, Object> body,
+                           @AuthenticationPrincipal AuthPrincipal principal) {
+        long recordId = Long.parseLong(String.valueOf(body.get("recordId")));
+        currentUser.assertDoctorOwnsRecord(principal, recordId);
+        return Result.ok(records.amend(recordId, String.valueOf(body.getOrDefault("reason", "")),
+                String.valueOf(body.getOrDefault("content", "")), principal.username()));
+    }
+
     @PostMapping("/exam-orders")
     public Result<?> createExam(@RequestBody Map<String, Object> body,
                                 @AuthenticationPrincipal AuthPrincipal principal) {

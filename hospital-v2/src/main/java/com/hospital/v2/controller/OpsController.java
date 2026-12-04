@@ -30,5 +30,15 @@ public class OpsController {
     public Result<?> audit() { return Result.ok(db.query("SELECT id, operator, action, target, detail, create_time FROM operation_audit ORDER BY id DESC LIMIT 100", Map.of())); }
 
     @GetMapping("/access")
-    public Result<?> access() { return Result.ok(db.query("SELECT id, username, real_name, role, create_time FROM user_account ORDER BY id", Map.of())); }
+    public Result<?> access() {
+        // “访问边界”必须返回真实访问/操作记录；账号名册另提供 /accounts，避免把静态账号列表冒充审计日志。
+        return Result.ok(db.query("SELECT id, operator, action, target, detail, create_time "
+                + "FROM operation_audit WHERE action LIKE '%LOGIN%' OR action LIKE '%READ%' "
+                + "OR action LIKE '%ACCESS%' OR action LIKE '%PHI%' ORDER BY id DESC LIMIT 200", Map.of()));
+    }
+
+    @GetMapping("/accounts")
+    public Result<?> accounts() {
+        return Result.ok(db.query("SELECT id, username, real_name, role, create_time FROM user_account ORDER BY id", Map.of()));
+    }
 }

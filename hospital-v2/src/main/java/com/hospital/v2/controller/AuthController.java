@@ -53,6 +53,8 @@ public class AuthController {
                 "SELECT id,username,password,real_name,role,token_version FROM user_account WHERE username=:u",
                 Map.of("u", username));
         if (row == null || !passwords.matches(password, String.valueOf(row.get("password")))) {
+            audit(username.isBlank() ? "anonymous" : username, "LOGIN_FAILED", "account:" + username,
+                    "reason=invalid_credentials");
             throw new BizException("用户名或密码错误");
         }
         AuthPrincipal p = new AuthPrincipal(((Number) row.get("id")).longValue(), username,
@@ -61,6 +63,7 @@ public class AuthController {
         Map<String, Object> out = response(p, String.valueOf(row.get("real_name")), tokenVersion);
         setSessionCookie(response, String.valueOf(out.get("token")));
         setRefreshCookie(response, tokens.issueRefresh(p, tokenVersion));
+        audit(username, "LOGIN_SUCCESS", "account:" + p.userId(), "role=" + p.role());
         return Result.ok(out);
     }
 
@@ -191,5 +194,11 @@ public class AuthController {
     private int number(Object value) {
         if (value instanceof Number n) return n.intValue();
         try { return Integer.parseInt(String.valueOf(value)); } catch (Exception e) { return 0; }
+    }
+
+    /** 登录审计只记录账号、角色和结果，不记录密码、token 或其他敏感凭据。 */
+    private void audit(String operator, String action, String target, String detail) {
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", operator, "action", action, "target", target, "detail", detail));
     }
 }

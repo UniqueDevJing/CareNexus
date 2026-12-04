@@ -26,9 +26,7 @@ public class PreTriageService {
                     + "|昨晚|昨夜|昨天晚上|今早|今天早上|前天|今天|昨天|刚刚|刚才|持续|反复|多年|长期|很久|最近|一阵子|数月|数周|数天)");
     // “胸闷/咳嗽”等可以是主症状，不能因此推断患者已经回答了伴随风险表现。
     private static final Pattern SAFETY_CONTEXT = Pattern.compile("(没有|无|否|伴随|发热|咳痰|胸痛|呼吸|喘|头晕|意识|出血|呕吐|腹泻|过敏|加重|严重)");
-    private static final Pattern PRIMARY_SYMPTOM = Pattern.compile("(咳嗽|咳痰|胸闷|胸痛|腹痛|腹泻|恶心|呕吐|头痛|眩晕|心悸|乏力|失眠|睡不着|睡眠|关节|腰痛|皮疹|鼻塞|咽痛|耳鸣|麻木|疼痛|不适|症状|出血|气促|喘|发热|发烧)");
     private static final Pattern VISIT_GOAL = Pattern.compile("(预约|挂号|就诊|看病|门诊|医生|建议|咨询|检查)");
-    private static final Pattern PRIORITY_SAFETY = Pattern.compile("(自杀|不想活|自残|伤害自己|孕期出血|怀孕出血|车祸|交通事故|昏迷|中毒|呼吸困难|胸痛|偏瘫|意识丧失)");
     private static final String COMPLETION_MARKER = "信息已齐全，正在为您匹配就诊安排…";
     private static final String PRE_SYS = "你是医院预问诊助手，用简短口语化中文追问患者症状，每次只问一个重点，不要罗列。"
             + "当症状、持续时间和重要伴随症状已经明确，或患者已经回答三轮时，不再重复追问，"
@@ -103,6 +101,13 @@ public class PreTriageService {
                                java.util.function.Consumer<String> onComplete,
                                java.util.function.Consumer<Throwable> onError) {
         if (isLocked(sessionId)) return false;
+        if (hasPrioritySafetySignal(userContext(sessionId))) {
+            String reply = crisisReply();
+            appendAssistant(sessionId, reply);
+            onToken.accept(reply);
+            onComplete.accept(reply);
+            return true;
+        }
         // 流式通道也必须经过与普通通道相同的事实门槛。此前这里直接把请求交给
         // 模型，模型偶尔会在信息不完整时给出科室/预约建议，前端又只能依赖结束标记
         // 触发分诊，导致“看起来回答了，但业务没有进入下一步”的断链。
@@ -125,6 +130,11 @@ public class PreTriageService {
     /** 生成助手追问（真实模型或本地脚本）。 */
     public String generateReply(long sessionId, String userText) {
         if (isLocked(sessionId)) return "本次预问诊已结束并生成分诊建议，如需继续请咨询医生。";
+        if (hasPrioritySafetySignal(userContext(sessionId))) {
+            String reply = crisisReply();
+            appendAssistant(sessionId, reply);
+            return reply;
+        }
         String reply;
         Readiness readiness = assessReadiness(sessionId, userText);
         if (!readiness.ready()) {
@@ -168,26 +178,22 @@ public class PreTriageService {
 
     /** 安全优先：自伤、重大外伤、孕期出血等高危表达不能被普通信息门槛拦住。 */
     public boolean hasPrioritySafetySignal(String text) {
-        return text != null && PRIORITY_SAFETY.matcher(text).find();
+        return ClinicalTextMatcher.hasPositive(text, ClinicalTextMatcher.prioritySafetySignals());
     }
 
     /** 只把患者明确陈述的症状计入主诉，不能把“没有发热”误当成主诉。 */
     private boolean hasPositivePrimarySymptom(String text) {
-        var matcher = PRIMARY_SYMPTOM.matcher(text == null ? "" : text);
-        while (matcher.find()) {
-            int boundary = -1;
-            for (char punctuation : new char[]{'，', ',', '。', ';', '；', '！', '？'}) {
-                boundary = Math.max(boundary, text.lastIndexOf(punctuation, matcher.start() - 1));
-            }
-            String prefix = text.substring(boundary + 1, matcher.start());
-            var negation = Pattern.compile("(没有|无|否认|未见|未有|未出现|不伴)").matcher(prefix);
-            if (!negation.find()) return true;
-            var contrast = Pattern.compile("(但|但是|不过|而是|却)").matcher(prefix);
-            boolean contrasted = false;
-            while (contrast.find()) if (contrast.start() > negation.start()) contrasted = true;
-            if (contrasted) return true;
-        }
-        return false;
+        return ClinicalTextMatcher.hasPositive(text, ClinicalTextMatcher.primarySymptoms());
+    }
+
+    private String userContext(long sessionId) {
+        return String.join("，", history(sessionId).stream()
+                .filter(row -> "user".equalsIgnoreCase(String.valueOf(row.get("role"))))
+                .map(row -> String.valueOf(row.getOrDefault("content", ""))).toList());
+    }
+
+    private String crisisReply() {
+        return "我先暂停普通预问诊：你描述的情况可能存在紧急风险。请立即拨打 120 或前往最近的急诊，不要独处；如果涉及自伤想法，请马上联系身边可信任的人陪同，并联系当地心理援助或危机干预服务。这里不能替代急救或临床判断。";
     }
 
     private String nextQuestion(Readiness readiness) {

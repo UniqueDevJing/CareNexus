@@ -2,13 +2,19 @@ package com.hospital.v2.common;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import java.time.format.DateTimeParseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,10 +42,19 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class,
-            MethodArgumentTypeMismatchException.class, IllegalArgumentException.class})
+            MissingPathVariableException.class, MethodArgumentTypeMismatchException.class,
+            HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class,
+            InvalidDataAccessApiUsageException.class, DateTimeParseException.class,
+            NumberFormatException.class})
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Result<?> handleInvalidRequest(Exception e) {
         return Result.fail(400, "请求参数格式错误，请检查后重试");
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Result<?> handleNotFound(NoResourceFoundException e) {
+        return Result.fail(404, "请求资源不存在");
     }
 
     @ExceptionHandler(AsyncRequestNotUsableException.class)

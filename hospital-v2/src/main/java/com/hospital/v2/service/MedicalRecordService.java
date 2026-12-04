@@ -47,7 +47,20 @@ public class MedicalRecordService {
         if ("DONE".equals(registration.get("status"))) throw new BizException("已结诊，不能修改病历");
         if (id == null) {
             Map<String, Object> existing = db.queryOne("SELECT id FROM medical_record WHERE registration_id=:id", Map.of("id", registrationId));
-            if (existing != null) throw new BizException("该挂号已有病历，请刷新后编辑现有草稿");
+            if (existing != null) {
+                // 保存按钮可能被快速连续点击；把同一挂号的草稿转为更新，避免重复记录和前端快照竞态。
+                id = ((Number) existing.get("id")).longValue();
+                m.put("id", id);
+                Map<String, Object> existingState = db.queryOne("SELECT status, registration_id, patient_id, doctor_id "
+                        + "FROM medical_record WHERE id=:id FOR UPDATE", Map.of("id", id));
+                if (!"DRAFT".equals(String.valueOf(existingState.get("status")))) {
+                    throw new BizException("病历已提交锁定，不可修改");
+                }
+                updateDraft(id, registrationId, patientId, doctorId, m);
+                audit("doctor-service", "MEDICAL_RECORD_DRAFT_SAVED", "record:" + id,
+                        "registration=" + registrationId + ", patient=" + patientId + ", idempotent=true");
+                return id;
+            }
             long recordId = db.insert("INSERT INTO medical_record (registration_id, patient_id, doctor_id, chief_complaint, "
                     + "present_illness, past_history, allergy_history, assistant_exam, diagnosis, treatment, status) "
                     + "VALUES (:registration_id,:patient_id,:doctor_id,:chief_complaint,:present_illness,:past_history,"
@@ -64,12 +77,22 @@ public class MedicalRecordService {
                 || !String.valueOf(row.get("doctor_id")).equals(String.valueOf(doctorId))) {
             throw new BizException("病历归属与挂号不一致");
         }
-        db.update("UPDATE medical_record SET chief_complaint=:chief_complaint, present_illness=:present_illness, "
-                + "past_history=:past_history, allergy_history=:allergy_history, assistant_exam=:assistant_exam, "
-                + "diagnosis=:diagnosis, treatment=:treatment WHERE id=:id AND status='DRAFT'", m);
+        updateDraft(id, registrationId, patientId, doctorId, m);
         audit("doctor-service", "MEDICAL_RECORD_DRAFT_SAVED", "record:" + id,
                 "registration=" + registrationId + ", patient=" + patientId);
         return id;
+    }
+
+    private void updateDraft(long id, long registrationId, long patientId, long doctorId, Map<String, Object> values) {
+        Map<String, Object> params = new LinkedHashMap<>(values);
+        params.put("id", id);
+        params.put("registration", registrationId);
+        params.put("patient", patientId);
+        params.put("doctor", doctorId);
+        db.update("UPDATE medical_record SET chief_complaint=:chief_complaint, present_illness=:present_illness, "
+                + "past_history=:past_history, allergy_history=:allergy_history, assistant_exam=:assistant_exam, "
+                + "diagnosis=:diagnosis, treatment=:treatment WHERE id=:id AND registration_id=:registration "
+                + "AND patient_id=:patient AND doctor_id=:doctor AND status='DRAFT'", params);
     }
 
     /** 提交病历：草稿 → SUBMITTED 锁定；同步把对应挂号置为 DONE（完成就诊）。 */
@@ -134,11 +157,9 @@ public class MedicalRecordService {
         String status = String.valueOf(episode.get("status"));
         if (CareEpisodeService.COMPLETED.equals(status) || CareEpisodeService.FOLLOW_UP.equals(status)) return;
         long episodeId = ((Number) episode.get("episode_id")).longValue();
-        // 医生提交病历时允许补齐真实接诊链路，但仍禁止 BOOKED 直接跳到 COMPLETED。
+        // 生产挂号必须先由患者/服务台完成签到；医生结诊不能伪造到院事件。
         if (CareEpisodeService.BOOKED.equals(status)) {
-            episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "CHECKIN_RECORDED", "DOCTOR", null,
-                    "record-complete-checkin:" + registrationId, "接诊时补记到院签到", null);
-            status = CareEpisodeService.CHECKED_IN;
+            throw new BizException("患者尚未签到，不能完成接诊");
         }
         if (CareEpisodeService.CHECKED_IN.equals(status) || CareEpisodeService.WAITING_DOCTOR.equals(status)) {
             episodes.advance(episodeId, CareEpisodeService.IN_CONSULTATION, "CONSULTATION_STARTED", "DOCTOR", null,
@@ -155,13 +176,42 @@ public class MedicalRecordService {
     }
 
     public Map<String, Object> detail(long recordId) {
-        return db.queryOne("SELECT r.*, d.name doctor_name, p.name patient_name, reg.work_date, reg.period, "
+        Map<String, Object> detail = db.queryOne("SELECT r.*, d.name doctor_name, p.name patient_name, reg.work_date, reg.period, "
                 + "reg.status registration_status, reg.payment_status, reg.department_id, dep.name department_name "
                 + "FROM medical_record r "
                 + "LEFT JOIN doctor d ON d.id=r.doctor_id LEFT JOIN patient_profile p ON p.id=r.patient_id "
                 + "LEFT JOIN registration reg ON reg.id=r.registration_id "
                 + "LEFT JOIN department dep ON dep.id=reg.department_id "
                 + "WHERE r.id=:id", Map.of("id", recordId));
+        if (detail != null) {
+            detail.put("addenda", db.query("SELECT id, author, reason, content, create_time FROM medical_record_addendum "
+                    + "WHERE record_id=:record ORDER BY id", Map.of("record", recordId)));
+        }
+        return detail;
+    }
+
+    /** 已提交病历只能追加更正说明，原始正文不可覆盖，满足临床留痕要求。 */
+    @Transactional
+    public Map<String, Object> amend(long recordId, String reason, String content, String author) {
+        String safeReason = text(reason);
+        String safeContent = text(content);
+        if (safeReason.isBlank() || safeReason.length() > 256) throw new BizException("请填写更正原因（不超过 256 个字符）");
+        if (safeContent.isBlank() || safeContent.length() > 8000) throw new BizException("请填写更正内容（不超过 8000 个字符）");
+        Map<String, Object> record = db.queryOne("SELECT id, registration_id, status FROM medical_record WHERE id=:id FOR UPDATE",
+                Map.of("id", recordId));
+        if (record == null) throw new BizException("病历不存在");
+        if (!"SUBMITTED".equals(String.valueOf(record.get("status")))) {
+            throw new BizException("仅已提交病历可以追加更正说明");
+        }
+        String operator = text(author);
+        if (operator.isBlank()) operator = "doctor";
+        long addendumId = db.insert("INSERT INTO medical_record_addendum(record_id,registration_id,author,reason,content) "
+                        + "VALUES(:record,:registration,:author,:reason,:content)",
+                Map.of("record", recordId, "registration", record.get("registration_id"), "author", operator,
+                        "reason", safeReason, "content", safeContent));
+        audit(operator, "MEDICAL_RECORD_AMENDED", "record:" + recordId,
+                "addendum=" + addendumId + ", reason=" + safeReason);
+        return Map.of("addendumId", addendumId, "recordId", recordId, "status", "APPENDED");
     }
 
     public List<Map<String, Object>> myRecords(Long patientId) {
@@ -188,4 +238,6 @@ public class MedicalRecordService {
                 + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id "
                 + "WHERE r.doctor_id=:doc ORDER BY r.id DESC", Map.of("doc", doctorId));
     }
+
+    private String text(Object value) { return value == null ? "" : String.valueOf(value).trim(); }
 }

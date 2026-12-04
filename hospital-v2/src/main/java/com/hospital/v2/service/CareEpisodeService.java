@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDateTime;
 
 /**
  * 门诊就医任务的唯一状态边界。
@@ -138,6 +139,82 @@ public class CareEpisodeService {
                 + "AND (t.assigned_id IS NULL OR t.assigned_id=:doctor) ORDER BY "
                 + "CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END,t.id DESC",
                 Map.of("doctor", doctorId));
+    }
+
+    /** 危急征象任务必须有可见的临床处理入口，不能只停留在患者端提示。 */
+    public List<Map<String, Object>> clinicalTasks() {
+        return db.query("SELECT t.id task_id,t.episode_id,t.task_type,t.status,t.priority,t.title,t.detail,t.assigned_id,"
+                        + "t.due_time,t.create_time,e.status episode_status,e.patient_id,p.name patient_name "
+                        + "FROM agent_task t JOIN care_episode e ON e.id=t.episode_id "
+                        + "LEFT JOIN patient_profile p ON p.id=e.patient_id "
+                        + "WHERE t.assigned_role='CLINICAL' AND t.status IN ('OPEN','IN_PROGRESS') "
+                        + "ORDER BY CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END, t.due_time, t.id",
+                Map.of());
+    }
+
+    @Transactional
+    public void completeClinicalTaskById(long taskId, long operatorId) {
+        Map<String, Object> task = db.queryOne("SELECT id,episode_id,task_type,status FROM agent_task "
+                + "WHERE id=:id AND assigned_role='CLINICAL' FOR UPDATE", Map.of("id", taskId));
+        if (task == null || !("OPEN".equals(String.valueOf(task.get("status")))
+                || "IN_PROGRESS".equals(String.valueOf(task.get("status"))))) {
+            throw new BizException("临床任务不存在、已完成或不属于临床接管队列");
+        }
+        int updated = db.update("UPDATE agent_task SET status='DONE',complete_time=CURRENT_TIMESTAMP,assigned_id=:operator "
+                        + "WHERE id=:id AND assigned_role='CLINICAL' AND status IN ('OPEN','IN_PROGRESS')",
+                Map.of("id", taskId, "operator", operatorId));
+        if (updated == 0) throw new BizException("临床任务不存在、已完成或不属于临床接管队列");
+        if (EMERGENCY_ESCALATION.equals(String.valueOf(task.get("task_type")))) {
+            Map<String, Object> episode = db.queryOne("SELECT patient_id,status FROM care_episode WHERE id=:id FOR UPDATE",
+                    Map.of("id", task.get("episode_id")));
+            if (episode != null && EMERGENCY_GUIDANCE.equals(String.valueOf(episode.get("status")))) {
+                transition(((Number) task.get("episode_id")).longValue(),
+                        ((Number) episode.get("patient_id")).longValue(), COMPLETED,
+                        "EMERGENCY_HANDOFF_COMPLETED", "CLINICAL", operatorId,
+                        "emergency-task:" + taskId, "临床人员已确认急诊/人工接管完成");
+                closeOpenTasks(((Number) task.get("episode_id")).longValue());
+            }
+        }
+    }
+
+    public static final String EMERGENCY_ESCALATION = "EMERGENCY_ESCALATION";
+
+    /** 医生开立医嘱后推进同一就医事件，避免状态永远停在接诊中。 */
+    @Transactional
+    public void onOrdersIssued(long registrationId, String actorRole, Long actorId) {
+        Map<String, Object> row = registrationEpisode(registrationId);
+        if (row == null) return;
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        long patientId = ((Number) row.get("patient_id")).longValue();
+        String status = String.valueOf(row.get("status"));
+        if (IN_CONSULTATION.equals(status)) {
+            transition(episodeId, patientId, ORDERS_PENDING, "ORDERS_ISSUED",
+                    actorRole, actorId, "orders-issued:" + registrationId,
+                    "医生已开立检查或处方，等待执行");
+        }
+    }
+
+    /** 首个检查结果回填后进入等待结果/复核阶段。 */
+    @Transactional
+    public void onExamResultRecorded(long registrationId, String actorRole, Long actorId) {
+        Map<String, Object> row = registrationEpisode(registrationId);
+        if (row == null) return;
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        long patientId = ((Number) row.get("patient_id")).longValue();
+        String status = String.valueOf(row.get("status"));
+        if (ORDERS_PENDING.equals(status) || IN_CONSULTATION.equals(status)) {
+            transition(episodeId, patientId, WAITING_RESULTS, "EXAM_RESULT_RECORDED",
+                    actorRole, actorId, "exam-result:" + registrationId,
+                    "检查结果已回填，等待医生查看");
+        }
+    }
+
+    private Map<String, Object> registrationEpisode(long registrationId) {
+        return db.queryOne("SELECT e.id episode_id,e.patient_id,e.status FROM registration r "
+                + "JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                + "JOIN care_episode e ON e.id=ps.episode_id WHERE r.id=:registration LIMIT 1",
+                Map.of("registration", registrationId));
     }
 
     public void completeClinicalTask(long suggestionId) {
@@ -296,9 +373,11 @@ public class CareEpisodeService {
     private boolean allowed(String from, String to) {
         if (CANCELLED.equals(to)) {
             return INTAKE.equals(from) || TRIAGED.equals(from) || SLOT_PROPOSED.equals(from)
-                    || WAITING_CONFIRMATION.equals(from) || BOOKED.equals(from) || NEEDS_REVIEW.equals(from);
+                    || WAITING_CONFIRMATION.equals(from) || BOOKED.equals(from) || NEEDS_REVIEW.equals(from)
+                    || EMERGENCY_GUIDANCE.equals(from);
         }
         if (EMERGENCY_GUIDANCE.equals(to)) return !COMPLETED.equals(from);
+        if (EMERGENCY_GUIDANCE.equals(from)) return COMPLETED.equals(to);
         return switch (from) {
             case INTAKE -> TRIAGED.equals(to) || NEEDS_REVIEW.equals(to);
             case TRIAGED -> SLOT_PROPOSED.equals(to) || WAITING_CONFIRMATION.equals(to) || BOOKED.equals(to);
@@ -359,8 +438,12 @@ public class CareEpisodeService {
         values.put("episode", episodeId); values.put("type", type); values.put("status", status);
         values.put("priority", priority); values.put("title", title); values.put("detail", clip(detail));
         values.put("role", assignedRole); values.put("assigned", assignedId);
-        db.insert("INSERT INTO agent_task (episode_id,task_type,status,priority,title,detail,assigned_role,assigned_id) "
-                + "VALUES (:episode,:type,:status,:priority,:title,:detail,:role,:assigned)", values);
+        values.put("due", "URGENT".equals(priority)
+                ? LocalDateTime.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).plusMinutes(10)
+                : "HIGH".equals(priority)
+                ? LocalDateTime.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).plusHours(2) : null);
+        db.insert("INSERT INTO agent_task (episode_id,task_type,status,priority,title,detail,assigned_role,assigned_id,due_time) "
+                + "VALUES (:episode,:type,:status,:priority,:title,:detail,:role,:assigned,:due)", values);
     }
 
     private void closeOpenTasks(long episodeId) {

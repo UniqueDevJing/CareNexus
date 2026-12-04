@@ -47,6 +47,7 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         addColumnIfMissing("registration", "payment_status", "VARCHAR(16) NOT NULL DEFAULT 'UNPAID'");
         addColumnIfMissing("user_account", "token_version", "INT NOT NULL DEFAULT 0");
         migrateRegistrationUniqueness();
+        migrateMedicalRecordUniqueness();
         migrateOwnershipIndexes();
         normalizeUnpaidRegistrations();
         resizeSensitiveColumns();
@@ -54,14 +55,18 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         normalizeRedFlagRules();
         createBillingTables();
         createClinicalOrderTables();
+        createMedicalRecordAddendumTable();
         encryptLegacySensitiveData();
     }
 
     /** 修正旧种子中把“持续加重/大汗”等非特异词当作硬急诊规则的问题，并补齐高危场景。 */
     private void normalizeRedFlagRules() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate("UPDATE red_flag_rule SET keywords='胸痛,压榨感,放射痛,濒死感' WHERE id=1");
-            statement.executeUpdate("UPDATE red_flag_rule SET keywords='剧烈腹痛,板状腹' WHERE id=5");
+            // 只修复旧版本已知的错误种子；管理员后来维护过的规则不得被启动迁移覆盖。
+            statement.executeUpdate("UPDATE red_flag_rule SET keywords='胸痛,压榨感,放射痛,濒死感' "
+                    + "WHERE id=1 AND keywords IN ('胸痛,压榨感,放射痛,濒死感,持续加重,大汗','胸痛,压榨感,放射痛,濒死感')");
+            statement.executeUpdate("UPDATE red_flag_rule SET keywords='剧烈腹痛,板状腹' "
+                    + "WHERE id=5 AND keywords IN ('剧烈腹痛,板状腹,持续加重','剧烈腹痛,板状腹')");
             String[] inserts = {
                     "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 11,'孕期出血腹痛','孕期出血,怀孕出血,孕妇出血,孕期腹痛',1,'立即联系急诊或妇产科急诊，避免自行用药' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=11)",
                     "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 12,'自伤或自杀风险','想自杀,自杀计划,不想活了,伤害自己,自残',1,'立即联系急诊与家属，确保患者处于安全环境' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=12)",
@@ -84,7 +89,22 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
     private void migrateRegistrationUniqueness() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             try { statement.execute("ALTER TABLE registration DROP INDEX uk_reg_patient"); } catch (SQLException ignored) { }
-            try { statement.execute("CREATE UNIQUE INDEX uk_reg_patient_active ON registration(patient_id, work_date, period, status)"); }
+            try { statement.execute("ALTER TABLE registration DROP INDEX uk_reg_patient_active"); } catch (SQLException ignored) { }
+            try { statement.execute("CREATE UNIQUE INDEX uk_reg_patient_active ON registration(patient_id, doctor_id, work_date, period, status)"); }
+            catch (SQLException ignored) { /* 已存在或旧数据库方言不支持时保持现有约束 */ }
+        }
+    }
+
+    /** 一个挂号只能对应一份正式病历；重复提交由服务层转为草稿更新。 */
+    private void migrateMedicalRecordUniqueness() throws SQLException {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            try (ResultSet duplicates = statement.executeQuery("SELECT registration_id,COUNT(*) c FROM medical_record "
+                    + "GROUP BY registration_id HAVING COUNT(*)>1")) {
+                if (duplicates.next()) {
+                    throw new SQLException("medical_record contains duplicate registration_id; repair before startup");
+                }
+            }
+            try { statement.execute("CREATE UNIQUE INDEX uk_record_registration ON medical_record(registration_id)"); }
             catch (SQLException ignored) { /* 已存在或旧数据库方言不支持时保持现有约束 */ }
         }
     }
@@ -236,6 +256,35 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
                     + "id BIGINT AUTO_INCREMENT PRIMARY KEY, prescription_id BIGINT NOT NULL, item_id BIGINT NOT NULL, pharmacist_id BIGINT, "
                     + "quantity DECIMAL(10,2) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'SUCCESS', dispense_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                     + "UNIQUE KEY uk_dispense_item (item_id), KEY idx_dispense_rx (prescription_id))");
+            statement.execute("CREATE TABLE IF NOT EXISTS drug_catalog ("
+                    + "id BIGINT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(64) NOT NULL UNIQUE, "
+                    + "name VARCHAR(128) NOT NULL, ingredient VARCHAR(256) NOT NULL, spec VARCHAR(128), "
+                    + "unit VARCHAR(32), price DECIMAL(10,2) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE', "
+                    + "create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                    + "KEY idx_drug_status (status))");
+            statement.execute("CREATE TABLE IF NOT EXISTS drug_allergen ("
+                    + "id BIGINT AUTO_INCREMENT PRIMARY KEY, ingredient VARCHAR(128) NOT NULL, "
+                    + "allergen VARCHAR(128) NOT NULL, severity VARCHAR(16) NOT NULL DEFAULT 'WARNING', "
+                    + "UNIQUE KEY uk_drug_allergen (ingredient, allergen))");
+            statement.execute("INSERT INTO drug_catalog(code,name,ingredient,spec,unit,price,status) "
+                    + "SELECT 'AMOXICILLIN_CAP','阿莫西林胶囊','青霉素类','0.25g*24','盒',18.00,'ACTIVE' "
+                    + "WHERE NOT EXISTS (SELECT 1 FROM drug_catalog WHERE code='AMOXICILLIN_CAP')");
+            statement.execute("INSERT INTO drug_catalog(code,name,ingredient,spec,unit,price,status) "
+                    + "SELECT 'PENICILLIN_SODIUM','青霉素钠注射液','青霉素类','80万U','支',3.00,'ACTIVE' "
+                    + "WHERE NOT EXISTS (SELECT 1 FROM drug_catalog WHERE code='PENICILLIN_SODIUM')");
+            statement.execute("INSERT INTO drug_catalog(code,name,ingredient,spec,unit,price,status) "
+                    + "SELECT 'CEFTRIAXONE','头孢曲松钠','头孢菌素类','1g','支',12.00,'ACTIVE' "
+                    + "WHERE NOT EXISTS (SELECT 1 FROM drug_catalog WHERE code='CEFTRIAXONE')");
+        }
+    }
+
+    private void createMedicalRecordAddendumTable() throws SQLException {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE IF NOT EXISTS medical_record_addendum ("
+                    + "id BIGINT AUTO_INCREMENT PRIMARY KEY, record_id BIGINT NOT NULL, registration_id BIGINT NOT NULL, "
+                    + "author VARCHAR(64) NOT NULL, reason VARCHAR(256) NOT NULL, content TEXT NOT NULL, "
+                    + "create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                    + "KEY idx_record_addendum_record (record_id), KEY idx_record_addendum_registration (registration_id))");
         }
     }
 }

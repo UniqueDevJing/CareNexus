@@ -263,11 +263,11 @@ test('real manual collaboration actions complete through the role workspaces', a
   await expect(page).toHaveURL(/\/triage\/inbox$/)
   await expect(page.locator('.queue-item').first()).toBeVisible()
   await page.locator('.queue-item').first().click()
-  await page.getByLabel('临床复核备注').fill('高风险症状已复核，转人工医生继续处理。')
-  await page.getByRole('button', { name: '转人工医生', exact: true }).click()
+  await page.getByLabel('临床复核备注').fill('高风险症状已复核，已升级急诊并完成临床交接。')
+  await page.getByRole('button', { name: '转急诊处置', exact: true }).click()
   await expect(page.getByText('当前没有匹配记录', { exact: true })).toBeVisible()
 
-  const normalComplaint = '我从昨天开始咳嗽，伴有咳痰，活动后更明显，没有发热和呼吸困难，我想预约呼吸内科门诊。'
+  const normalComplaint = '我从昨天开始咳嗽，伴有咳痰，活动后更明显，没有发热，呼吸正常，我想预约呼吸内科门诊。'
   await login(page, 'patient')
   await expect(page).toHaveURL(/\/patient\/case$/)
   const freshSession = await apiRequest(page, '/patient/session?forceNew=true', 'POST')
@@ -293,6 +293,9 @@ test('real manual collaboration actions complete through the role workspaces', a
   expect(registration.status).toBe(200)
   const payment = await apiRequest(page, '/patient/payment/pay', 'POST', { billId: registration.body.data?.bill_id, channel: 'BALANCE' })
   expect(payment.status).toBe(200)
+  await login(page, 'frontdesk')
+  const checkIn = await apiRequest(page, `/frontdesk/registration/check-in?registrationId=${registration.body.data?.registration_id}`, 'POST')
+  expect(checkIn.status).toBe(200)
 
   await login(page, 'doctor')
   await expect(page).toHaveURL(/\/doctor\/queue$/)

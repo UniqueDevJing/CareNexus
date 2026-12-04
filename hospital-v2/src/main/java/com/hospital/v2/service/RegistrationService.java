@@ -36,6 +36,7 @@ public class RegistrationService {
         List<Map<String, Object>> slots = db.query("SELECT id, work_date, period, remain_num FROM doctor_schedule "
                         + "WHERE doctor_id=:doc AND status=1 AND remain_num>0 AND work_date>=:today "
                         + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
+                        + "AND r.doctor_id=:doc "
                         + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
                         + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
                         + "ORDER BY work_date, period",
@@ -66,6 +67,7 @@ public class RegistrationService {
                 "SELECT id, work_date, period FROM doctor_schedule WHERE doctor_id=:doc AND status=1 "
                         + "AND remain_num>0 AND work_date>=:today "
                         + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
+                        + "AND r.doctor_id=:doc "
                         + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
                         + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
                         + "ORDER BY work_date, period",
@@ -80,9 +82,9 @@ public class RegistrationService {
         }
 
         Map<String, Object> existing = db.queryOne(
-                "SELECT id FROM registration WHERE patient_id=:patient AND work_date=:date AND period=:period "
+                "SELECT id FROM registration WHERE patient_id=:patient AND doctor_id=:doc AND work_date=:date AND period=:period "
                         + "AND status NOT IN ('CANCEL','CANCELLED','EXPIRED') LIMIT 1",
-                Map.of("patient", patientId, "date", sched.get("work_date"), "period", sched.get("period")));
+                Map.of("patient", patientId, "doc", doc, "date", sched.get("work_date"), "period", sched.get("period")));
         if (existing != null) {
             throw new BizException("您已预约该日期该时段，请到就医进展查看现有预约");
         }

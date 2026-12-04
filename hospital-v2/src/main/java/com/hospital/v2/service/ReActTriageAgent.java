@@ -32,8 +32,6 @@ import java.util.Set;
  */
 @Service
 public class ReActTriageAgent {
-    private static final java.util.regex.Pattern NEGATION = java.util.regex.Pattern.compile("(没有|无|否认|未见|未有|未出现|不伴)");
-    private static final java.util.regex.Pattern CONTRAST = java.util.regex.Pattern.compile("(但|但是|不过|而是|却)");
 
     /** 动态系统提示词：注入今天日期与步数预算，强约束收敛行为（真实模型防幻觉/防发散的关键）。 */
     private String systemPrompt(int maxSteps, long patientId) {
@@ -122,7 +120,12 @@ public class ReActTriageAgent {
                     if ("knowledge_retrieve".equals(req.name())) knowledgeRetrieved = true;
                     long stepId = newStep(runId, steps, ai.text(), req.name(), req.arguments());
                     long toolStarted = System.nanoTime();
-                    String result = tools.execute(req.name(), req.arguments(), runId, stepId, "agent");
+                    String result = "patient_profile_query".equals(req.name())
+                            ? tools.execute(req.name(), req.arguments(), runId, stepId, "agent", patientId)
+                            : tools.execute(req.name(), req.arguments(), runId, stepId, "agent");
+                    if (result == null || result.isBlank()) {
+                        result = "{\"error\":\"工具未返回结果，已拒绝继续分诊\"}";
+                    }
                     long toolCostMs = Math.max(1L, (System.nanoTime() - toolStarted) / 1_000_000L);
                     if (isToolFailure(result)) toolFailure = true;
                     collectCandidates(req.name(), result, candidateDepartments, candidateDoctors);
@@ -331,25 +334,13 @@ public class ReActTriageAgent {
 
     /** 规则命中必须忽略明确否定，避免“没有呼吸困难”被当成危急征象。 */
     private boolean containsPositiveKeyword(String text, String keyword) {
+        if (text == null || keyword == null || keyword.isBlank()) return false;
         int from = 0;
         while (from < text.length()) {
             int hit = text.indexOf(keyword, from);
             if (hit < 0) return false;
-            int boundary = Math.max(Math.max(text.lastIndexOf('，', hit - 1), text.lastIndexOf(',', hit - 1)),
-                    Math.max(Math.max(text.lastIndexOf('。', hit - 1), text.lastIndexOf('；', hit - 1)),
-                            Math.max(text.lastIndexOf(';', hit - 1), Math.max(text.lastIndexOf('！', hit - 1), text.lastIndexOf('？', hit - 1)))));
-            String prefix = text.substring(boundary + 1, hit);
-            java.util.regex.Matcher negation = NEGATION.matcher(prefix);
-            if (!negation.find() || hasContrastAfter(prefix, negation.start())) return true;
+            if (ClinicalTextMatcher.isPositive(text, hit)) return true;
             from = hit + keyword.length();
-        }
-        return false;
-    }
-
-    private boolean hasContrastAfter(String prefix, int negationStart) {
-        java.util.regex.Matcher contrast = CONTRAST.matcher(prefix);
-        while (contrast.find()) {
-            if (contrast.start() > negationStart) return true;
         }
         return false;
     }

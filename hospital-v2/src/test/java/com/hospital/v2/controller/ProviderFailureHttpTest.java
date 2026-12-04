@@ -46,7 +46,7 @@ class ProviderFailureHttpTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.createObjectNode().put("sessionId", sessionId)
-                                .put("complaint", "咳嗽一周，没有发热、呼吸困难和胸痛，想预约门诊").toString()))
+                                .put("complaint", "头痛一周，没有发热，想预约门诊").toString()))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value(503))
                 .andExpect(jsonPath("$.msg").value("模型服务暂不可用，请稍后重试或转人工服务"));

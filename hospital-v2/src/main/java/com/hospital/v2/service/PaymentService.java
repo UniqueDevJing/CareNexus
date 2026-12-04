@@ -55,6 +55,11 @@ public class PaymentService {
 
     @Transactional
     public void payBill(long billId, long patientId, String channel, String tradeNo) {
+        payBill(billId, patientId, channel, tradeNo, "patient:" + patientId);
+    }
+
+    @Transactional
+    public void payBill(long billId, long patientId, String channel, String tradeNo, String operator) {
         String method = text(channel).toUpperCase(Locale.ROOT);
         if (!CHANNELS.contains(method)) throw new BizException("不支持的支付渠道");
         if (!"BALANCE".equals(method)) throw new BizException("当前仅支持账户余额支付，第三方支付尚未接入验签回调");
@@ -101,12 +106,17 @@ public class PaymentService {
                     Map.of("id", bill.get("source_id"), "patient", patientId));
             if (registrationUpdated == 0) throw new BizException("该预约已取消或过期，不能支付");
         }
-        audit("payment-service", "PAYMENT_SUCCESS", "bill:" + billId,
+        audit(text(operator).isBlank() ? "patient:" + patientId : operator, "PAYMENT_SUCCESS", "bill:" + billId,
                 "patient=" + patientId + ", type=" + bill.get("bill_type") + ", amount=" + amount);
     }
 
     @Transactional
     public void refundBill(long billId, String reason) {
+        refundBill(billId, reason, "payment-service");
+    }
+
+    @Transactional
+    public void refundBill(long billId, String reason, String operator) {
         Map<String, Object> bill = db.queryOne(
                 "SELECT id,patient_id,bill_type,source_id,amount,status FROM bill WHERE id=:id FOR UPDATE",
                 Map.of("id", billId));
@@ -123,8 +133,43 @@ public class PaymentService {
                     "SELECT status FROM prescription WHERE id=:id FOR UPDATE",
                     Map.of("id", bill.get("source_id")));
             if (prescription == null) throw new BizException("关联处方不存在，无法退费");
-            if ("DISPENSED".equals(String.valueOf(prescription.get("status")))) {
+            if (List.of("DISPENSING", "DISPENSED").contains(String.valueOf(prescription.get("status")))) {
                 throw new BizException("处方已发药，不能直接退费，请由药房按退药流程处理");
+            }
+        }
+        if ("EXAMINATION".equals(String.valueOf(bill.get("bill_type")))) {
+            Map<String, Object> exam = db.queryOne(
+                    "SELECT e.status, r.status registration_status, ce.status episode_status "
+                            + "FROM exam_order e JOIN registration r ON r.id=e.registration_id "
+                            + "LEFT JOIN care_episode ce ON ce.id=(SELECT MAX(ce2.id) FROM care_episode ce2 "
+                            + "WHERE ce2.patient_id=r.patient_id AND ce2.status NOT IN ('COMPLETED','CANCELLED')) "
+                            + "WHERE e.id=:id FOR UPDATE", Map.of("id", bill.get("source_id")));
+            if (exam == null) throw new BizException("关联检查单不存在，无法退费");
+            if (List.of("SAMPLE_COLLECTED", "RESULT_READY").contains(String.valueOf(exam.get("status")))) {
+                throw new BizException("检查已出结果，不能直接退费，请由人工服务按退费流程处理");
+            }
+            if (List.of("DONE", "EXPIRED", "CANCELLED").contains(String.valueOf(exam.get("registration_status")))) {
+                throw new BizException("关联挂号已完成或已失效，不能退费");
+            }
+            if (List.of(CareEpisodeService.CHECKED_IN, CareEpisodeService.WAITING_DOCTOR,
+                    CareEpisodeService.IN_CONSULTATION, CareEpisodeService.ORDERS_PENDING,
+                    CareEpisodeService.WAITING_RESULTS, CareEpisodeService.FOLLOW_UP,
+                    CareEpisodeService.COMPLETED).contains(String.valueOf(exam.get("episode_status")))) {
+                throw new BizException("患者已到院或进入诊疗流程，不能直接退费");
+            }
+        }
+        if ("REGISTRATION".equals(String.valueOf(bill.get("bill_type")))) {
+            Map<String, Object> episode = db.queryOne("SELECT e.status FROM registration r "
+                    + "JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                    + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                    + "JOIN care_episode e ON e.id=ps.episode_id "
+                    + "WHERE r.id=:id AND r.patient_id=:patient FOR UPDATE",
+                    Map.of("id", bill.get("source_id"), "patient", bill.get("patient_id")));
+            if (episode != null && List.of(CareEpisodeService.CHECKED_IN, CareEpisodeService.WAITING_DOCTOR,
+                    CareEpisodeService.IN_CONSULTATION, CareEpisodeService.ORDERS_PENDING,
+                    CareEpisodeService.WAITING_RESULTS, CareEpisodeService.FOLLOW_UP,
+                    CareEpisodeService.COMPLETED).contains(String.valueOf(episode.get("status")))) {
+                throw new BizException("患者已到院或进入诊疗流程，不能直接退费");
             }
         }
         if ("BALANCE".equals(String.valueOf(payment.get("channel")))) {
@@ -164,7 +209,7 @@ public class PaymentService {
                         Map.of("schedule", registration.get("schedule_id")));
             }
         }
-        audit("payment-service", "REFUND_SUCCESS", "bill:" + billId,
+        audit(text(operator).isBlank() ? "payment-service" : operator, "REFUND_SUCCESS", "bill:" + billId,
                 "patient=" + bill.get("patient_id") + ", type=" + bill.get("bill_type") + ", amount=" + amount);
     }
 

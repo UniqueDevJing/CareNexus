@@ -107,6 +107,7 @@ public class PatientController {
     public Result<?> episodeTimeline(@RequestParam long episodeId,
                                      @AuthenticationPrincipal AuthPrincipal principal) {
         long patientId = currentUser.patientId(principal, null);
+        audit(principal, "PHI_READ", "episode:" + episodeId, "resource=episode_timeline");
         return Result.ok(episodes.currentForPatient(episodeId, patientId));
     }
 
@@ -115,6 +116,7 @@ public class PatientController {
     public Result<?> episodeFacts(@RequestParam long episodeId,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
         long patientId = currentUser.patientId(principal, null);
+        audit(principal, "PHI_READ", "episode:" + episodeId, "resource=episode_facts");
         return Result.ok(facts.list(episodeId, patientId));
     }
 
@@ -134,6 +136,7 @@ public class PatientController {
     public Result<?> sessionHistory(@RequestParam long sessionId,
                                     @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertPatientOwnsSession(principal, sessionId);
+        audit(principal, "PHI_READ", "session:" + sessionId, "resource=session_history");
         Map<String, Object> session = db.queryOne(
                 "SELECT id, patient_id, episode_id, status, locked, summary, memory_summary FROM pre_triage_session WHERE id=:id",
                 Map.of("id", sessionId));
@@ -268,6 +271,8 @@ public class PatientController {
             throw new BizException("信息尚不完整，请先补充：" + String.join("、", readiness.missing()));
         }
         TriageResult r = agent.triage(sessionId, ownPatientId, completeComplaint);
+        audit(principal, "TRIAGE_DECISION", "session:" + sessionId,
+                "patient=" + ownPatientId + ", complaint_length=" + completeComplaint.length());
         boolean needsReview = Boolean.TRUE.equals(r.suggestion().get("needs_confirmation"));
         boolean redFlag = Integer.valueOf(String.valueOf(r.suggestion().getOrDefault("red_flag", 0))) == 1;
         long newSuggestionId = ((Number) r.suggestion().get("suggestion_id")).longValue();
@@ -278,7 +283,10 @@ public class PatientController {
         r.suggestion().put("review_status", needsReview ? "PENDING" : "CONFIRMED");
         r.suggestion().put("queue_code", queueCode(newSuggestionId));
         r.suggestion().put("manual_review", needsReview);
-        r.suggestion().put("next_action", needsReview ? "WAIT_FOR_CLINICAL_REVIEW" : "PATIENT_CAN_BOOK");
+        // 危急征象优先级高于人工审核和预约：客户端必须进入急诊指引，不能把红旗结果
+        // 显示成普通“等待审核”，否则患者会误以为可以继续排号。
+        r.suggestion().put("next_action", redFlag ? "CONTACT_EMERGENCY"
+                : (needsReview ? "WAIT_FOR_CLINICAL_REVIEW" : "PATIENT_CAN_BOOK"));
         episodes.onTriage(sessionId, redFlag, needsReview, String.valueOf(r.suggestion().getOrDefault("reason", "")));
         if (!needsReview || redFlag) {
             preTriage.lock(sessionId, redFlag ? "命中风险规则，已转人工/急诊处理" :
@@ -304,6 +312,8 @@ public class PatientController {
         currentUser.assertPatientOwnsSuggestion(principal, suggestionId);
         long ownPatientId = currentUser.patientId(principal, patientId);
         Map<String, Object> result = registration.register(suggestionId, ownPatientId, scheduleId);
+        audit(principal, "REGISTRATION_CREATED", "suggestion:" + suggestionId,
+                "patient=" + ownPatientId + ", schedule=" + scheduleId);
         Object registrationId = result.get("registration_id");
         if (registrationId instanceof Number id) episodes.onBooked(suggestionId, ownPatientId, id.longValue());
         return Result.ok(result);
@@ -329,8 +339,8 @@ public class PatientController {
         if (!"PAID".equals(String.valueOf(row.get("status")))) {
             throw new BizException("当前预约状态不可签到：" + row.get("status"));
         }
-        if (!ScheduleAvailabilityPolicy.isBookable(row.get("work_date"), row.get("period"))) {
-            throw new BizException("当前号源已过签到时间，请联系服务台处理");
+        if (!ScheduleAvailabilityPolicy.isCheckInOpen(row.get("work_date"), row.get("period"))) {
+            throw new BizException("签到仅限预约当日且在该时段结束前办理，请联系服务台处理");
         }
         long episodeId = ((Number) row.get("episode_id")).longValue();
         String episodeStatus = String.valueOf(row.get("episode_status"));
@@ -341,6 +351,7 @@ public class PatientController {
         }
         episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "PATIENT_CHECKED_IN", "PATIENT",
                 patientId, "check-in:" + registrationId, "患者已到院签到", principal);
+        audit(principal, "CHECK_IN", "registration:" + registrationId, "episode=" + episodeId);
         return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
                 "status", CareEpisodeService.CHECKED_IN));
     }
@@ -348,25 +359,33 @@ public class PatientController {
     @GetMapping("/registrations")
     public Result<?> registrations(@RequestParam(required = false) Long patientId,
                                    @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(registration.myRegistrations(currentUser.patientId(principal, patientId)));
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=registrations");
+        return Result.ok(registration.myRegistrations(ownPatientId));
     }
 
     @GetMapping("/records")
     public Result<?> records(@RequestParam(required = false) Long patientId,
                              @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(records.myRecords(currentUser.patientId(principal, patientId)));
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=medical_records");
+        return Result.ok(records.myRecords(ownPatientId));
     }
 
     @GetMapping("/exam-orders")
     public Result<?> examOrders(@RequestParam(required = false) Long patientId,
                                 @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(orders.patientExams(currentUser.patientId(principal, patientId)));
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=exam_orders");
+        return Result.ok(orders.patientExams(ownPatientId));
     }
 
     @GetMapping("/prescriptions")
     public Result<?> prescriptions(@RequestParam(required = false) Long patientId,
                                    @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(orders.patientPrescriptions(currentUser.patientId(principal, patientId)));
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=prescriptions");
+        return Result.ok(orders.patientPrescriptions(ownPatientId));
     }
 
     @GetMapping("/record/detail")
@@ -381,6 +400,7 @@ public class PatientController {
     public Result<?> profile(@RequestParam(required = false) Long patientId,
                              @AuthenticationPrincipal AuthPrincipal principal) {
         long ownPatientId = currentUser.patientId(principal, patientId);
+        audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=profile");
         Map<String, Object> row = db.queryOne("SELECT * FROM patient_profile WHERE id=:id", Map.of("id", ownPatientId));
         if (row == null) throw new BizException("患者档案不存在");
         maskSensitiveFields(row);
@@ -452,5 +472,11 @@ public class PatientController {
     private String queueCode(Object id) {
         try { return "TRIAGE-" + String.format("%06d", Long.parseLong(String.valueOf(id))); }
         catch (Exception e) { return "TRIAGE-UNKNOWN"; }
+    }
+
+    private void audit(AuthPrincipal principal, String action, String target, String detail) {
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", principal == null ? "patient" : principal.username(),
+                        "action", action, "target", target, "detail", detail));
     }
 }

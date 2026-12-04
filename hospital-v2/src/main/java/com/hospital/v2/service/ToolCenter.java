@@ -75,6 +75,12 @@ public class ToolCenter {
 
     /** 执行工具：解析入参 → 分发 → 记日志 → 返回结果文本。 */
     public String execute(String toolCode, String argsJson, Long runId, Long stepId, String source) {
+        return execute(toolCode, argsJson, runId, stepId, source, null);
+    }
+
+    /** 带当前患者上下文的执行入口；模型传入的 patient_id 只能作为提示，不能决定读取对象。 */
+    public String execute(String toolCode, String argsJson, Long runId, Long stepId, String source,
+                          Long sessionPatientId) {
         long t0 = System.currentTimeMillis();
         Map<String, Object> args = JsonUtils.fromJson(argsJson == null ? "{}" : argsJson, new TypeReference<>() {});
         if (args == null) {
@@ -88,6 +94,9 @@ public class ToolCenter {
                     "SELECT enabled FROM mcp_tool WHERE tool_code=:code", Map.of("code", toolCode));
             if (enabledRow == null || !Boolean.TRUE.equals(asEnabled(enabledRow.get("enabled")))) {
                 throw new IllegalStateException("工具未启用: " + toolCode);
+            }
+            if ("patient_profile_query".equals(toolCode) && sessionPatientId != null) {
+                args.put("patient_id", sessionPatientId);
             }
             validateArgs(toolCode, args);
             String result = switch (toolCode) {
