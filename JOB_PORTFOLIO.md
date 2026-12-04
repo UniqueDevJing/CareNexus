@@ -119,4 +119,4 @@ Agent 有限步执行
 - [系统质检报告](QUALITY_GATE_REPORT.md)
 - [验证计划与报告](TEST_PLAN_AND_REPORT.md)
 - [部署与隔离验证指南](deploy/部署指南.md)
-- [生产等价浏览器配置](hospital-web-v2/production-validation.config.js)
+- [生产等价浏览器配置](hospital-web-v3/playwright.config.ts)

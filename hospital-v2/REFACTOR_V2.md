@@ -38,7 +38,7 @@
 - `boot`：`StartupVectorFill`（启动补齐 PENDING 向量）
 - 数据：`resources/db/schema.sql`（**23 张表**）+ `data.sql`（种子）
 
-前端：`hospital-web-v2`
+前端：`hospital-web-v3`
 - 管理端：工具注册表 / 知识库 / 运营看板(Agent 时间线+工具日志) / AI 观测 / 基础数据
 - 患者端：智能预问诊(SSE 真流式) / 分诊建议 / 挂号 / 电子病历
 
@@ -56,7 +56,7 @@ mvn -B package -DskipTests
 #   默认 H2 MySQL 兼容模式，schema+种子自动初始化；context-path=/v2
 
 # 2) 前端
-cd ../hospital-web-v2
+cd ../hospital-web-v3
 npm install
 npm run dev          # 开发：http://127.0.0.1:5192/CareNexus/ ，/v2/api 反向代理到 18092
 #   或 npm run build  → dist/ （base=/CareNexus/），由 nginx 以 /CareNexus/ 提供静态、/v2 代理后端
@@ -133,7 +133,7 @@ npm run dev          # 开发：http://127.0.0.1:5192/CareNexus/ ，/v2/api 反�
 
 ## 7. 交付物清单
 - `hospital-v2/`：后端工程（21 个 Java 类 + 23 表 DDL/种子 + 2 测试类），`target/hospital-v2.jar`（31MB）。
-- `hospital-web-v2/`：前端工程（7 管理/患者视图 + 路由 + API 层），`dist/` 构建产物。
+- `hospital-web-v3/`：生产前端工程（React 工作台、角色路由与 API 层），`dist/` 构建产物。
 - 本报告 `REFACTOR_V2.md`。
 
 ---

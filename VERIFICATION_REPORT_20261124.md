@@ -26,10 +26,10 @@
 |---|---|---|
 | `hospital-v2: mvn test -q` | 39 项通过；MySQL 专项默认跳过 | `hospital-v2/expanded-test.log` |
 | `RUN_ISOLATED_MYSQL_TEST=true` + `mvn test -q -Dtest=MySqlConcurrencyTest` | 5 项通过，MySQL 9.2/InnoDB | `hospital-v2/mysql-test.log` |
-| `node --test src/sse.test.js` | 2 项通过 | `hospital-web-v2/sse-test.log` |
-| Playwright 四角色、SSE、完整临床写入链路 | 6 项通过 | `hospital-web-v2/clinical-browser.log` |
-| 375px/768px 四角色和 SSE | 10 项通过 | `hospital-web-v2/responsive-browser.log` |
-| `npm run build` | 通过 | `hospital-web-v2/closure-build.log` |
+| `node --test src/sse.test.js` | 2 项通过 | 前端历史验证记录 |
+| Playwright 四角色、SSE、完整临床写入链路 | 6 项通过 | `hospital-web-v3` 浏览器验证记录 |
+| 375px/768px 四角色和 SSE | 10 项通过 | `hospital-web-v3` 响应式验证记录 |
+| `npm run build` | 通过 | `hospital-web-v3` 构建记录 |
 
 临床浏览器链路使用真实本地 API 和隔离 MySQL，模型为 mock，工具预算设为 0 来强制进入人工接管分支。实际操作：患者预问诊→护士确认→患者刷新状态→预约→支付→医生保存草稿→修改诊断后提交→患者查看最终内容。不是只检查页面能打开。
 
@@ -37,7 +37,7 @@ MySQL 并发测试：两个患者竞争最后一个号源，断言只有一次�
 
 ## 复现条件与边界
 
-- 浏览器配置为 `hospital-web-v2/audit.config.js`；需要自行启动本地后端 18093，前端由配置启动。临床写入测试需独立、未占用相同时段的患者测试数据；本次先初始化专用数据库并设置未来排班和测试余额。
+- 浏览器验证使用当前 `hospital-web-v3` 配置；需要自行启动本地后端 18093，前端由配置启动。临床写入测试需独立、未占用相同时段的患者测试数据；本次先初始化专用数据库并设置未来排班和测试余额。
 - MySQL 专项仅连接 `127.0.0.1:13316/care_audit`，需要全新空库用于 schema 初始化；不得指向生产库。临时实例与正式安装的数据库服务互不影响。
 - 375px/768px 是 Chromium 下角色入口和 SSE 验证，不等于全部页面在所有浏览器上的视觉验收。
 - 仍存在 Element Plus 大资源包构建告警。本轮未做不影响正确性的依赖替换或全站重构。

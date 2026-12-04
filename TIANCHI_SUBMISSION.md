@@ -151,7 +151,7 @@ git log origin/refactor/production-workspace-refresh -1 --oneline
 接着使用搜索定位业务事实，而不是从页面文案反推功能：
 
 ~~~powershell
-rg -n "patient|nurse|doctor|admin|PENDING|NEED_MORE_INFO|CONFIRMED" hospital-web-v2 hospital-v2
+rg -n "patient|nurse|doctor|admin|PENDING|NEED_MORE_INFO|CONFIRMED" hospital-web-v3 hospital-v2
 rg -n "source_organization|source_url|review_status" hospital-v2
 ~~~
 
@@ -174,7 +174,7 @@ rg -n "source_organization|source_url|review_status" hospital-v2
 Qoder 在本次工程中承担 Windows 开发环境、浏览器验收工具和 Sites 发布入口；产品边界、页面内容、代码修改、测试判断和风险说明由我逐项确认。发布命令为：
 
 ~~~powershell
-cd hospital-web-v2
+cd hospital-web-v3
 npm ci
 npm run build
 npm run build:contest

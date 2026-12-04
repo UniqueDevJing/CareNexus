@@ -78,7 +78,7 @@ flowchart LR
 
 ## 前端重构状态
 
-当前以 `hospital-web-v3` 作为 `/CareNexus/` 生产入口，`hospital-web-v2` 仅作为回退源码和兼容回归测试基线。v3 已完成 React + TypeScript + Vite 工作台、真实登录、六类角色权限、患者预问诊与事实确认、护士/医生协作、服务台、临床治理和平台运营工作流；页面通过真实后端接口读取数据，不用演示数据冒充已完成业务。
+当前以 `hospital-web-v3` 作为 `/CareNexus/` 唯一生产入口。前端已完成 React + TypeScript + Vite 工作台、真实登录、六类角色权限、患者预问诊与事实确认、护士/医生协作、服务台、临床治理和平台运营工作流；页面通过真实后端接口读取数据，不用演示数据冒充已完成业务。
 
 最近一次发布验收证据：GitHub Actions 的后端测试与打包、React v3 生产构建、浏览器回归、发布包校验、服务健康检查和 Nginx 配置检查均通过；线上真实浏览器已验证患者与平台运营角色登录，以及未登录访问受保护路由时的登录拦截。
 
@@ -135,7 +135,6 @@ CareNexus 当前采用“单一门诊导诊 Agent + 确定性医疗业务工作�
 
 ```text
 hospital-web-v3/     React 19 + TypeScript + Vite 生产工作台
-hospital-web-v2/     Vue 3 + Vite 旧工作台（回退源码 / 回归基线）
 hospital-v2/          Spring Boot 业务 API 与 Agent 编排
 deploy/               Docker Compose、Nginx 和部署配置
 docs/                 质检、验证和产品说明材料
@@ -144,7 +143,6 @@ docs/                 质检、验证和产品说明材料
 | 层次 | 技术 |
 | --- | --- |
 | 生产前端 | React 19、TypeScript 5.7、Vite 6、React Router 7、TanStack Query、Zustand、Zod、Lucide React |
-| 回退前端 | Vue 3、Vite、Vue Router、Element Plus、GSAP |
 | 后端 | Java 21、Spring Boot 3.5、Spring Security、Spring JDBC |
 | Agent | LangChain4j 1.15、OpenAI 兼容模型接口、RAG 知识库、受控工具调用、SSE 流式响应 |
 | 数据 | MySQL 8（生产配置）、H2（本地测试） |
@@ -172,7 +170,7 @@ docs/                 质检、验证和产品说明材料
 | --- | --- |
 | Java 后端 | Maven 测试与生产打包通过 |
 | React v3 前端 | TypeScript 检查、Vite 生产构建和 `/CareNexus/assets/` 路径断言通过 |
-| 浏览器回归 | 旧工作台角色、布局和业务回归测试通过 |
+| 浏览器回归 | 患者、服务台、护士、医生、治理和运营工作台回归测试通过 |
 | 生产发布 | 发布包校验和 SSH 分块传输通过，后端服务健康、Nginx 配置检查通过 |
 | 线上冒烟 | 登录页、患者工作台、平台运营工作台和未登录路由拦截通过 |
 | 安全边界 | 未登录 401、越权 403、非法方法 405、限流 429 均有测试覆盖 |
@@ -181,7 +179,6 @@ docs/                 质检、验证和产品说明材料
 
 - [系统质检报告](QUALITY_GATE_REPORT.md)
 - [测试计划与报告](TEST_PLAN_AND_REPORT.md)
-- [前端重构记录](hospital-web-v2/FRONTEND_REDESIGN_REPORT.md)
 - [求职项目包装材料](JOB_PORTFOLIO.md)
 - [部署指南](deploy/部署指南.md)
 

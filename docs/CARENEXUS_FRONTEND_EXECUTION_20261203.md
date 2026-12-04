@@ -96,9 +96,9 @@ $env:CI='1'; npm run test:e2e -- --reporter=line
 
 ## 7. 继续改造记录（本地基线）
 
-- `hospital-web-v3/index.html`：移除 CSS 字体导入，改为页面级预连接与字体声明，统一使用 Noto Sans SC、Archivo、IBM Plex Mono；主题色与 favicon 同步到行动青绿色。
+- `hospital-web-v3/index.html`：移除远程字体导入，统一使用本机系统字体栈；主题色与 favicon 同步到行动青绿色。
 - `hospital-web-v3/src/styles.css`：将工作台继续收敛到单一 token 家族；移除重复 `:root`、重复 reduced-motion 覆盖、旧砖红主色和组件外 raw hex；按钮、状态标签、面板、队列卡片、输入框和导航状态改为令牌驱动。
 - 患者当前事件页：压缩空对话态的无效留白，将消息区调整为 340px 最小高度、560px 最大高度，保留长对话滚动能力，让输入区更快进入首屏可操作区域。
 - 真实本地浏览器基线：登录 `patient` 后进入 `/CareNexus/patient/case`，确认页面标题“当前就医事件”、当前事件编号、对话输入框、事实台账、安全边界和下一步动作均来自真实 DOM，而非静态截图。
-- 字体运行时检查：`document.fonts.status` 为 `loaded`，Noto Sans SC、Archivo、IBM Plex Mono 均成功加载；页面 1280px 宽度无水平溢出。
+- 字体运行时检查：页面使用本机系统字体栈，页面 1280px 宽度无水平溢出。
 - 本轮仍未推送或部署；后续需以当前本地页面截图与测试结果为基线，再执行发布前验证。

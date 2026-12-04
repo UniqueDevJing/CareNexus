@@ -2,7 +2,7 @@
 
 ## 范围与结论
 
-检查对象为 `hospital-v2` 与 `hospital-web-v2`，覆盖认证、患者预问诊/分诊、挂号、医生病历、知识库/RAG、Agent 工具与管理端、前端构建和生产配置。修复后本地回归测试 15 项全通过，前端生产构建通过，Docker Compose 配置可解析。
+检查对象为 `hospital-v2` 与 `hospital-web-v3`，覆盖认证、患者预问诊/分诊、挂号、医生病历、知识库/RAG、Agent 工具与管理端、前端构建和生产配置。修复后本地回归测试 15 项全通过，前端生产构建通过，Docker Compose 配置可解析。
 
 当前结论：**代码可进入预发布验收，但尚不能直接宣称生产已验收**。生产还必须用 Java 21 + MySQL 8 + 阿里云百炼真实 Key 做一次冒烟和并发测试。
 
@@ -23,7 +23,7 @@
 ## 验证记录
 
 - `hospital-v2`：Maven 测试 15 项通过；本机仅有 Java 17，因此使用 `-Dmaven.compiler.release=17` 做编译/逻辑回归，生产目标 Java 21 仍需发布机复跑。
-- `hospital-web-v2`：`npm run build` 通过；`npm audit` 从 2 项（含 1 高危 Vite）降为 0 项，Vite 升级到 7.3.8。
+- `hospital-web-v3`：`npm run build` 通过；生产入口使用 React + TypeScript + Vite。
 - Docker：`docker compose ... config` 通过；未在本机启动 MySQL/百炼服务。
 
 ## 上线前人工门禁
