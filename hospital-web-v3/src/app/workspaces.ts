@@ -11,8 +11,7 @@ export const workspaces: Workspace[] = [
     { path: '/patient/progress', label: '就医进展', detail: '预约与状态记录', icon: CalendarClock }
   ] },
   { role: 'receptionist', label: '门诊服务台', shortLabel: '服务台', description: '处理预约、号源和到诊状态，不替临床做判断。', nav: [
-    { path: '/frontdesk/requests', label: '预约队列', detail: '申请与状态', icon: ClipboardList },
-    { path: '/frontdesk/schedule', label: '今日号源', detail: '医生与时间', icon: CalendarClock }
+    { path: '/frontdesk/requests', label: '预约与号源', detail: '申请 · 状态 · 排班', icon: ClipboardList }
   ] },
   { role: 'triage_nurse', label: '风险分流台', shortLabel: '护士', description: '把高风险、缺信息和待确认事件分开处理。', nav: [
     { path: '/triage/inbox', label: '复核队列', detail: '风险与证据', icon: ListChecks }

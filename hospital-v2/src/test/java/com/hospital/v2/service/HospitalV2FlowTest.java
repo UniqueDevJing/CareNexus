@@ -269,9 +269,9 @@ class HospitalV2FlowTest {
     void negated_red_flag_keywords_do_not_route_to_emergency() {
         long sid = preTriage.startSession(1L);
         TriageResult r = agent.triage(sid, 1L, "咳嗽三天，没有发热和呼吸困难，想预约门诊");
-        // 并列否定的范围无法从自然语言可靠确定，安全策略按危急征象处理并转人工确认。
-        assertEquals(1, ((Number) r.suggestion().get("red_flag")).intValue());
-        assertEquals("EMERGENCY", r.suggestion().get("availability_status"));
+        // 「没有发热和呼吸困难」中的并列项都在否定作用域内，不得误转急诊。
+        assertEquals(0, ((Number) r.suggestion().get("red_flag")).intValue());
+        assertNotEquals("EMERGENCY", r.suggestion().get("availability_status"));
     }
 
     @Test

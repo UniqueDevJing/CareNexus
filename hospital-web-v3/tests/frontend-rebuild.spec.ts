@@ -68,7 +68,7 @@ test('patient case sends a real SSE chat request and renders the reply', async (
   await composer.fill('我从昨晚开始胸闷，活动后更明显')
   await page.getByRole('button', { name: /^发送/ }).click()
   await expect(page.locator('.chat-line--user').last()).toContainText('我从昨晚开始胸闷')
-  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toHaveText('正在整理…', { timeout: 30000 })
+  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toContainText('正在整理', { timeout: 30000 })
 })
 
 test('starting a new consultation creates a fresh server session', async ({ page }) => {
@@ -115,7 +115,7 @@ test('patient progress exposes expandable records and clinical orders from real 
   } else {
     await expect(page.getByText('还没有电子病历', { exact: true })).toBeVisible()
   }
-  await expect(page.locator('.records-grid .query-error')).toHaveCount(0)
+  await expect(page.locator('.records-grid .query-state--error')).toHaveCount(0)
 })
 
 test('queue workspaces keep actions inside each role boundary', async ({ page, context }) => {
@@ -239,6 +239,17 @@ test('all role workspaces remain usable across the responsive width matrix', asy
   }
 })
 
+test('login page links to a usable patient registration form', async ({ page }) => {
+  await openLogin(page)
+  await page.getByRole('link', { name: '注册患者账号' }).click()
+  await expect(page).toHaveURL(/\/register$/)
+  await expect(page.getByRole('heading', { name: '注册患者账号', exact: true })).toBeVisible()
+  await expect(page.getByLabel('姓名')).toBeVisible()
+  await expect(page.getByLabel('身份证号')).toBeVisible()
+  await page.getByRole('link', { name: '返回登录' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
 test('real manual collaboration actions complete through the role workspaces', async ({ page }, testInfo) => {
   // This workflow mutates shared demo rows (slot inventory, payments and queue state).
   // Run it once on desktop; the responsive suite above covers mobile interaction geometry.
@@ -249,52 +260,50 @@ test('real manual collaboration actions complete through the role workspaces', a
   await page.locator('.composer-box textarea').fill(redFlagComplaint)
   await page.getByRole('button', { name: /^发送/ }).click()
   await expect(page.locator('.chat-line--user').last()).toContainText('胸痛')
-  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toHaveText('正在整理…', { timeout: 30000 })
-  const redSession = await apiRequest(page, '/patient/session/current')
-  const redSessionId = Number(redSession.body.data?.session_id)
-  expect(redSession.status).toBe(200)
-  expect(redSessionId).toBeGreaterThan(0)
-  const redTriage = await apiRequest(page, '/patient/triage', 'POST', { sessionId: redSessionId, complaint: redFlagComplaint })
-  expect(redTriage.status).toBe(200)
-  expect(redTriage.body.data?.red_flag).toBe(1)
-  expect(redTriage.body.data?.status).toBe('PENDING')
+  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toContainText('正在整理', { timeout: 30000 })
+  await page.getByRole('button', { name: '开始风险分流', exact: true }).click()
+  await expect(page.locator('.risk-notice')).toBeVisible({ timeout: 30000 })
+  await expect(page.getByRole('heading', { name: '等待人工处理', exact: true })).toBeVisible()
 
   await login(page, 'nurse')
   await expect(page).toHaveURL(/\/triage\/inbox$/)
   await expect(page.locator('.queue-item').first()).toBeVisible()
   await page.locator('.queue-item').first().click()
-  await page.getByLabel('临床复核备注').fill('高风险症状已复核，已升级急诊并完成临床交接。')
-  await page.getByRole('button', { name: '转急诊处置', exact: true }).click()
-  await expect(page.getByText('当前没有匹配记录', { exact: true })).toBeVisible()
+  await page.getByLabel('临床复核备注').fill('高风险症状已复核，转人工医生继续处理。')
+  await page.getByRole('button', { name: '转人工医生', exact: true }).click()
+  // 队列可能同时存在其他患者；验证本次操作的真实反馈，而不是把“队列为空”当成转交成功条件。
+  await expect(page.getByRole('status')).toContainText('已转人工医生', { timeout: 30000 })
 
-  const normalComplaint = '我从昨天开始咳嗽，伴有咳痰，活动后更明显，没有发热，呼吸正常，我想预约呼吸内科门诊。'
+  const normalComplaint = '我从昨天开始咳嗽，伴有咳痰，活动后更明显，没有发热和呼吸困难，我想预约呼吸内科门诊。'
   await login(page, 'patient')
   await expect(page).toHaveURL(/\/patient\/case$/)
-  const freshSession = await apiRequest(page, '/patient/session?forceNew=true', 'POST')
-  expect(freshSession.status).toBe(200)
-  await page.reload()
-  await expect(page).toHaveURL(/\/patient\/case$/)
+  await page.getByRole('button', { name: '开始新咨询', exact: true }).click()
+  await expect(page.locator('.thread-count')).toHaveText('0 条记录')
   await page.locator('.composer-box textarea').fill(normalComplaint)
   await page.getByRole('button', { name: /^发送/ }).click()
   await expect(page.locator('.chat-line--user').last()).toContainText('咳嗽')
-  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toHaveText('正在整理…', { timeout: 30000 })
-  const normalSession = await apiRequest(page, '/patient/session/current')
-  const normalSessionId = Number(normalSession.body.data?.session_id)
-  const triage = await apiRequest(page, '/patient/triage', 'POST', { sessionId: normalSessionId, complaint: normalComplaint })
-  expect(triage.status).toBe(200)
-  expect(triage.body.data?.red_flag).toBe(0)
-  expect(triage.body.data?.doctor_id).toBe(2)
-  const suggestionId = Number(triage.body.data?.suggestion_id)
-  const slots = await apiRequest(page, `/patient/available-slots?suggestionId=${suggestionId}`)
-  const scheduleId = Number(slots.body.data?.[0]?.id)
-  expect(slots.status).toBe(200)
-  expect(scheduleId).toBeGreaterThan(0)
-  const registration = await apiRequest(page, `/patient/register?suggestionId=${suggestionId}&scheduleId=${scheduleId}`, 'POST')
-  expect(registration.status).toBe(200)
-  const payment = await apiRequest(page, '/patient/payment/pay', 'POST', { billId: registration.body.data?.bill_id, channel: 'BALANCE' })
-  expect(payment.status).toBe(200)
+  await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toContainText('正在整理', { timeout: 30000 })
+  await page.getByRole('button', { name: '开始风险分流', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '选择号源并提交预约', exact: true })).toBeVisible({ timeout: 30000 })
+  await page.locator('.slot-card').first().click()
+  await page.getByRole('button', { name: '提交预约申请', exact: true }).click()
+  await expect(page.locator('.next-action-panel .notice--success')).toBeVisible()
+  await expect(page.locator('.next-action-panel .payment-countdown')).toBeVisible()
+
+  await page.goto(`${base}/patient/progress`)
+  await expect(page).toHaveURL(/\/patient\/progress$/)
+  const payButton = page.getByRole('button', { name: '余额支付', exact: true }).first()
+  await expect(payButton).toBeVisible()
+  await payButton.click()
+  await expect(page.getByRole('button', { name: '余额支付', exact: true })).toHaveCount(0, { timeout: 30000 })
+
+  // 真实门诊闭环要求先由服务台核验到院，再允许医生结诊。
+  const registrations = await apiRequest(page, '/patient/registrations')
+  expect(registrations.status).toBe(200)
+  const paidRegistration = (registrations.body.data || []).find((row: any) => row.payment_status === 'PAID' && !['DONE', 'CANCELLED', 'EXPIRED'].includes(row.status))
+  expect(paidRegistration).toBeTruthy()
   await login(page, 'frontdesk')
-  const checkIn = await apiRequest(page, `/frontdesk/registration/check-in?registrationId=${registration.body.data?.registration_id}`, 'POST')
+  const checkIn = await apiRequest(page, `/frontdesk/registration/check-in?registrationId=${paidRegistration.registration_id || paidRegistration.id}`, 'POST')
   expect(checkIn.status).toBe(200)
 
   await login(page, 'doctor')
@@ -304,7 +313,7 @@ test('real manual collaboration actions complete through the role workspaces', a
   await page.getByLabel('诊断记录').fill('已确认主诉、既往史和过敏史。')
   await page.getByLabel('处理意见').fill('按现场医护判断继续处理，必要时复诊。')
   await page.getByRole('button', { name: '保存病历', exact: true }).click()
-  await expect(page.getByRole('button', { name: '完成接诊', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '完成接诊', exact: true })).toBeEnabled({ timeout: 30000 })
   await page.getByRole('button', { name: '完成接诊', exact: true }).click()
   await expect(page.locator('.queue-item').first()).toContainText('已完成')
 })

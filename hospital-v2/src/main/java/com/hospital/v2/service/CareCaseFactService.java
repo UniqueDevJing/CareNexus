@@ -1,13 +1,14 @@
 package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.NegationAwareMatcher;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -16,6 +17,8 @@ import java.util.regex.Pattern;
  */
 @Service
 public class CareCaseFactService {
+    private static final Pattern SYMPTOMS = Pattern.compile("胸闷|胸痛|咳嗽|腹痛|头痛|眩晕|头晕|头昏|发热|呼吸困难|气短|气促|恶心|呕吐|腹泻|肚子疼|胃痛|拉肚子|便血|出血|皮疹|尿频|抽搐|烫伤");
+    private static final Pattern RED_FLAG_TERMS = Pattern.compile("发热|呼吸困难|胸痛|意识异常|大出血|突发无力");
     private static final Pattern ONSET = Pattern.compile("(?:从|于|在)?(昨晚|昨夜|昨天晚上|今天早上|今早|今天|昨天|前天|刚刚|刚才)开始");
     private static final Pattern DURATION = Pattern.compile("((?:\\d+|[一二两三四五六七八九十百千万几数]+)\\s*(?:个\\s*)?(小时|天|周|月|年)|持续|反复|多年|长期|很久|最近|一阵子|数月|数周|数天)");
     private static final Pattern SEVERITY = Pattern.compile("(轻微|轻度|中等|明显|严重|剧烈|难受|越来越重|加重)");
@@ -46,7 +49,6 @@ public class CareCaseFactService {
                 + "ORDER BY id", Map.of("episode", episodeId, "patient", patientId));
     }
 
-    @Transactional
     public Map<String, Object> confirm(long episodeId, long patientId, long factId, boolean accepted, String actor) {
         assertOwns(episodeId, patientId);
         Map<String, Object> fact = db.queryOne("SELECT id FROM care_case_fact WHERE id=:id AND episode_id=:episode "
@@ -71,20 +73,22 @@ public class CareCaseFactService {
 
     Map<String, String> extract(String text) {
         Map<String, String> facts = new LinkedHashMap<>();
-        String symptom = ClinicalTextMatcher.firstPositive(text, ClinicalTextMatcher.primarySymptoms());
+        // 只采集患者肯定陈述的症状：「没有发热」不能写成主诉，否则会被要求确认一条自己否认的事实。
+        String symptom = NegationAwareMatcher.firstPositive(text, SYMPTOMS);
         if (symptom != null) facts.put("primary_symptom", symptom);
-        var onset = ONSET.matcher(text);
+        Matcher onset = ONSET.matcher(text);
         if (onset.find()) facts.put("onset_time", onset.group(1));
-        var duration = DURATION.matcher(text);
+        Matcher duration = DURATION.matcher(text);
         if (duration.find()) facts.put("duration", duration.group());
-        var severity = SEVERITY.matcher(text);
+        Matcher severity = SEVERITY.matcher(text);
         if (severity.find()) facts.put("severity", severity.group());
-        var aggravating = AGGRAVATING.matcher(text);
+        Matcher aggravating = AGGRAVATING.matcher(text);
         if (aggravating.find()) facts.put("aggravating_factor", aggravating.group(1).trim());
-        if (!ClinicalTextMatcher.hasPositive(text, List.of("发热", "呼吸困难", "喘不上气", "胸痛", "意识异常"))) {
-            facts.put("red_flag_context", "已表达无明显危急伴随表现");
-        } else if (ClinicalTextMatcher.hasPositive(text, List.of("发热", "呼吸困难", "喘不上气", "胸痛", "意识异常", "大出血", "突发无力"))) {
+        // 肯定陈述优先：只要有一项危急表现没被否定，就不能因为别处出现「没有」而记成无危急表现。
+        if (NegationAwareMatcher.firstPositive(text, RED_FLAG_TERMS) != null) {
             facts.put("red_flag_context", "存在需要优先核验的危急伴随表现");
+        } else if (RED_FLAG_TERMS.matcher(text).find()) {
+            facts.put("red_flag_context", "已表达无明显危急伴随表现");
         }
         return facts;
     }

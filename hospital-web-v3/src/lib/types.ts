@@ -21,16 +21,36 @@ export const asNumber = (value: unknown, fallback = 0) => {
 
 export const asObject = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {}
 
-export const humanStatus = (value: unknown) => ({
-  PENDING: '待处理', NEED_MORE_INFO: '等待补充', CONFIRMED: '已确认', ESCALATED: '已升级急诊', REGISTERED: '已预约',
-  DONE: '已完成', CANCEL: '已取消', CANCELLED: '已取消', UNPAID: '待支付', PAID: '已支付', EXPIRED: '已过期',
-  AWAITING_PAYMENT: '待支付', DRAFT: '草稿', SUBMITTED: '已提交', ISSUED: '已开立', ORDERED: '待执行',
-  SAMPLE_COLLECTED: '已采样', RESULT_READY: '结果已出', REFUNDED: '已退款', REJECTED: '已拒绝', SUPERSEDED: '已替代',
-  DISPENSING: '配药中', DISPENSED: '已发药', CHECKED_IN: '已签到', WAITING_DOCTOR: '等待接诊',
-  IN_CONSULTATION: '接诊中', ORDERS_PENDING: '待执行医嘱', WAITING_RESULTS: '等待结果', FOLLOW_UP: '待复诊',
-  EMERGENCY_GUIDANCE: '急诊指引', TRIAGED: '已分流', SLOT_PROPOSED: '已匹配号源', WAITING_CONFIRMATION: '待确认',
-  NEEDS_REVIEW: '待临床复核', EXTRACTED: '待确认', CONFIRMED_BY_PATIENT: '已确认', CLINICIAN_APPROVED: '已审核'
-} as Record<string, string>)[String(value)] || asText(value)
+export const asBoolean = (value: unknown) => value === true || value === 1 || value === '1' || value === 'true'
+
+/**
+ * 覆盖后端会返回的全部业务枚举：挂号、账单、分诊建议、就医事件、病历、检查、处方与 Agent 任务。
+ * 未登记的值原样透出，避免把未知状态静默翻译成一个看起来正常的词。
+ */
+const statusLabels: Record<string, string> = {
+  // 挂号与账单
+  AWAITING_PAYMENT: '待支付', UNPAID: '待支付', PAID: '已支付', REFUNDED: '已退费',
+  DONE: '已完成', CANCEL: '已取消', CANCELLED: '已取消', EXPIRED: '已过期',
+  // 分诊建议
+  PENDING: '待复核', NEED_MORE_INFO: '等待补充', CONFIRMED: '已确认', REGISTERED: '已预约',
+  REJECTED: '已转人工', SUPERSEDED: '已作废',
+  // 事实确认
+  EXTRACTED: '待确认', CONFIRMED_BY_PATIENT: '患者已确认', CLINICIAN_APPROVED: '临床已审核',
+  // 病历
+  DRAFT: '草稿', SUBMITTED: '已提交',
+  // 检查与处方
+  ORDERED: '已开立', SAMPLE_COLLECTED: '已采样', RESULT_READY: '结果已出',
+  ISSUED: '已开立', DISPENSING: '调配中', DISPENSED: '已发药',
+  // 就医事件
+  INTAKE: '收集症状', TRIAGED: '已分诊', SLOT_PROPOSED: '已匹配号源', WAITING_CONFIRMATION: '等待号源',
+  BOOKED: '已预约', CHECKED_IN: '已签到', WAITING_DOCTOR: '候诊中', IN_CONSULTATION: '接诊中',
+  ORDERS_PENDING: '医嘱待执行', WAITING_RESULTS: '等待结果', NEEDS_REVIEW: '待临床复核',
+  COMPLETED: '已结诊', FOLLOW_UP: '待随访', EMERGENCY_GUIDANCE: '急诊指引',
+  // Agent 任务
+  OPEN: '待处理', IN_PROGRESS: '处理中', WAITING_PATIENT: '等待患者'
+}
+
+export const humanStatus = (value: unknown) => statusLabels[String(value)] || asText(value)
 
 export const dateText = (value: unknown) => asText(value).replace('T', ' ')
 export const periodText = (value: unknown) => value === 'AM' ? '上午' : value === 'PM' ? '下午' : asText(value)
@@ -40,4 +60,22 @@ export function registrationStatus(row: Row) {
   const status = String(row.status ?? '')
   if (['DONE', 'CANCEL', 'CANCELLED', 'EXPIRED'].includes(status)) return status === 'CANCELLED' ? 'CANCEL' : status
   return status
+}
+
+/** 服务端时间戳统一按医院时区解释；带偏移量的值按其自带偏移解析。 */
+export function parseServerTime(value: unknown): number {
+  const raw = value === undefined || value === null ? '' : String(value).trim()
+  if (!raw) return Number.NaN
+  const normalized = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw.replace(' ', 'T') : `${raw.replace(' ', 'T')}+08:00`
+  return Date.parse(normalized)
+}
+
+/** 剩余时间文案；已过期返回 null，由调用方决定是否展示作废提示。 */
+export function remainingText(deadline: unknown, now: number) {
+  const target = parseServerTime(deadline)
+  if (Number.isNaN(target)) return null
+  const seconds = Math.floor((target - now) / 1000)
+  if (seconds <= 0) return null
+  const minutes = Math.floor(seconds / 60)
+  return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }

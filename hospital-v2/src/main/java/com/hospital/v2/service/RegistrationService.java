@@ -19,11 +19,13 @@ public class RegistrationService {
     private final Db db;
     private final PaymentService payments;
     private final BookingPreferenceService preferences;
+    private final PaymentWindow window;
 
-    public RegistrationService(Db db, PaymentService payments, BookingPreferenceService preferences) {
+    public RegistrationService(Db db, PaymentService payments, BookingPreferenceService preferences, PaymentWindow window) {
         this.db = db;
         this.payments = payments;
         this.preferences = preferences;
+        this.window = window;
     }
 
     @Transactional
@@ -127,6 +129,9 @@ public class RegistrationService {
         out.put("period", sched.get("period"));
         out.put("bill_id", billId);
         out.put("payment_status", "UNPAID");
+        out.put("payment_window_minutes", window.minutes());
+        out.put("payment_deadline", window.deadlineFrom(db.queryOne(
+                "SELECT create_time FROM registration WHERE id=:id", Map.of("id", regId)).get("create_time")));
         return out;
     }
 
@@ -145,11 +150,18 @@ public class RegistrationService {
     }
 
     public List<Map<String, Object>> myRegistrations(Long patientId) {
-        return db.query("SELECT r.*, dep.name department_name, d.name doctor_name "
+        List<Map<String, Object>> rows = db.query("SELECT r.*, dep.name department_name, d.name doctor_name "
                         + "FROM registration r "
                         + "LEFT JOIN department dep ON dep.id=r.department_id "
                         + "LEFT JOIN doctor d ON d.id=r.doctor_id "
                         + "WHERE r.patient_id=:p ORDER BY r.work_date DESC, r.id DESC",
                 Map.of("p", patientId));
+        for (Map<String, Object> row : rows) {
+            boolean awaiting = "AWAITING_PAYMENT".equals(String.valueOf(row.get("status")))
+                    && "UNPAID".equals(String.valueOf(row.get("payment_status")));
+            row.put("payment_window_minutes", window.minutes());
+            row.put("payment_deadline", awaiting ? window.deadlineFrom(row.get("create_time")) : null);
+        }
+        return rows;
     }
 }

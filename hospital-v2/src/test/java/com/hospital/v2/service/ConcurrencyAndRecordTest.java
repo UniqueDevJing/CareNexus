@@ -82,11 +82,11 @@ class ConcurrencyAndRecordTest {
         assertEquals(2, sessions.history(session).size());
     }
     @Test void unavailable_slots_do_not_reduce_clinical_confidence() {
-        var before=agent.triage(sessions.startSession(1L),1L,"普通不适").suggestion();
+        var before=agent.triage(sessions.startSession(1L),1L,"咳嗽三天").suggestion();
         var schedules=db.query("SELECT id,status FROM doctor_schedule",Map.of());
         try {
             db.update("UPDATE doctor_schedule SET status=0",Map.of());
-            var after=agent.triage(sessions.startSession(1L),1L,"普通不适").suggestion();
+            var after=agent.triage(sessions.startSession(1L),1L,"咳嗽三天").suggestion();
             assertEquals(before.get("confidence"),after.get("confidence"));
             assertEquals(before.get("needs_confirmation"),after.get("needs_confirmation"));
             assertEquals(false,after.get("can_register"));
@@ -94,5 +94,13 @@ class ConcurrencyAndRecordTest {
         } finally {
             for(var schedule:schedules) db.update("UPDATE doctor_schedule SET status=:status WHERE id=:id",schedule);
         }
+    }
+    @Test void complaint_without_a_stated_symptom_requires_manual_review() {
+        // 没有任何被患者肯定陈述的症状时，不能凭空补一个科室，必须停在人工复核。
+        var suggestion=agent.triage(sessions.startSession(1L),1L,"普通不适").suggestion();
+        assertEquals(true,suggestion.get("needs_confirmation"));
+        assertEquals(false,suggestion.get("can_register"));
+        assertNull(suggestion.get("department_id"));
+        assertNull(suggestion.get("doctor_id"));
     }
 }

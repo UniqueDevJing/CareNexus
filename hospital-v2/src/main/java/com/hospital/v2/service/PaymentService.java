@@ -22,8 +22,12 @@ import java.util.Map;
 public class PaymentService {
     private static final List<String> CHANNELS = List.of("CASH", "WECHAT", "ALIPAY", "CARD", "BALANCE");
     private final Db db;
+    private final PaymentWindow window;
 
-    public PaymentService(Db db) { this.db = db; }
+    public PaymentService(Db db, PaymentWindow window) {
+        this.db = db;
+        this.window = window;
+    }
 
     @Transactional
     public long createRegistrationBill(long registrationId, long patientId, BigDecimal amount) {
@@ -216,7 +220,8 @@ public class PaymentService {
     public List<Map<String, Object>> listBillsByPatient(long patientId, String status) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("patient", patientId);
-        String sql = "SELECT b.*, r.work_date, r.period, dep.name department_name, doc.name doctor_name "
+        String sql = "SELECT b.*, r.work_date, r.period, r.create_time registration_create_time, "
+                + "dep.name department_name, doc.name doctor_name "
                 + "FROM bill b LEFT JOIN registration r ON r.id=b.source_id AND b.bill_type='REGISTRATION' "
                 + "LEFT JOIN department dep ON dep.id=r.department_id LEFT JOIN doctor doc ON doc.id=r.doctor_id "
                 + "WHERE b.patient_id=:patient";
@@ -224,17 +229,32 @@ public class PaymentService {
             if (!List.of("UNPAID", "PAID", "REFUNDED", "CANCELLED").contains(status)) throw new BizException("账单状态无效");
             sql += " AND b.status=:status"; p.put("status", status);
         }
-        return db.query(sql + " ORDER BY b.id DESC", p);
+        List<Map<String, Object>> rows = db.query(sql + " ORDER BY b.id DESC", p);
+        rows.forEach(this::attachPaymentDeadline);
+        return rows;
     }
 
     public Map<String, Object> getBillDetail(long billId, long patientId) {
-        Map<String, Object> bill = db.queryOne("SELECT * FROM bill WHERE id=:id AND patient_id=:patient",
+        Map<String, Object> bill = db.queryOne("SELECT b.*, r.create_time registration_create_time FROM bill b "
+                + "LEFT JOIN registration r ON r.id=b.source_id AND b.bill_type='REGISTRATION' "
+                + "WHERE b.id=:id AND b.patient_id=:patient",
                 Map.of("id", billId, "patient", patientId));
         if (bill == null) throw new BizException("账单不存在或不属于当前患者");
         Map<String, Object> out = new LinkedHashMap<>(bill);
+        attachPaymentDeadline(out);
         out.put("payments", db.query("SELECT id,transaction_type,amount,channel,trade_no,status,refund_reason,created_at "
                 + "FROM payment_record WHERE bill_id=:bill ORDER BY id DESC", Map.of("bill", billId)));
         return out;
+    }
+
+    /** 只有未支付的挂号账单存在截止时刻；已支付、已退费、已作废的账单不再倒计时。 */
+    private void attachPaymentDeadline(Map<String, Object> bill) {
+        Object registrationCreatedAt = bill.remove("registration_create_time");
+        boolean registration = "REGISTRATION".equals(String.valueOf(bill.get("bill_type")));
+        boolean unpaid = "UNPAID".equals(String.valueOf(bill.get("status")));
+        bill.put("payment_window_minutes", window.minutes());
+        bill.put("payment_deadline", registration && unpaid
+                ? window.deadlineFrom(registrationCreatedAt) : null);
     }
 
     public Map<String, Object> getBalance(long patientId) {

@@ -1,9 +1,9 @@
 package com.hospital.v2.config;
 
+import com.hospital.v2.common.NegationAwareMatcher;
 import com.hospital.v2.common.ProviderUnavailableException;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.service.ScheduleAvailabilityPolicy;
-import com.hospital.v2.service.ClinicalTextMatcher;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.AiMessage;
@@ -207,18 +207,16 @@ public class LlmGateway {
         SYMPTOM_TO.put("哮喘", new long[]{1, 2}); SYMPTOM_TO.put("喘息", new long[]{1, 2});
         SYMPTOM_TO.put("胸闷", new long[]{2, 3}); SYMPTOM_TO.put("胸痛", new long[]{2, 3});
         SYMPTOM_TO.put("心悸", new long[]{2, 3}); SYMPTOM_TO.put("高血压", new long[]{2, 4});
-        SYMPTOM_TO.put("腹痛", new long[]{3, 5}); SYMPTOM_TO.put("肚子疼", new long[]{3, 5});
-        SYMPTOM_TO.put("胃痛", new long[]{3, 5}); SYMPTOM_TO.put("腹泻", new long[]{3, 5});
-        SYMPTOM_TO.put("拉肚子", new long[]{3, 5}); SYMPTOM_TO.put("便血", new long[]{3, 5});
+        SYMPTOM_TO.put("腹痛", new long[]{3, 5}); SYMPTOM_TO.put("腹泻", new long[]{3, 5});
         SYMPTOM_TO.put("反酸", new long[]{3, 5});
-        SYMPTOM_TO.put("头痛", new long[]{4, 6}); SYMPTOM_TO.put("头晕", new long[]{4, 6});
-        SYMPTOM_TO.put("眩晕", new long[]{4, 6});
+        SYMPTOM_TO.put("头痛", new long[]{4, 6}); SYMPTOM_TO.put("眩晕", new long[]{4, 6});
         SYMPTOM_TO.put("麻木", new long[]{4, 6});
         SYMPTOM_TO.put("骨折", new long[]{6, 8}); SYMPTOM_TO.put("关节", new long[]{6, 8});
         SYMPTOM_TO.put("发热", new long[]{1, 1}); SYMPTOM_TO.put("小儿", new long[]{7, 9});
     }
 
     private class MockChatModel implements ChatModel {
+        private final java.util.regex.Pattern KW = java.util.regex.Pattern.compile("(小儿|咳嗽|咳痰|哮喘|喘息|胸闷|胸痛|心悸|高血压|腹痛|腹泻|反酸|头痛|眩晕|麻木|骨折|关节|发热)");
 
         @Override
         public ChatResponse chat(ChatRequest request) {
@@ -234,6 +232,14 @@ public class LlmGateway {
                 }
             }
             String kw = extractKeyword(complaint);
+            if (kw == null) {
+                // 主诉里没有任何被患者肯定陈述的症状：不能凭空补一个科室，必须交回人工分诊。
+                return ChatResponse.builder()
+                        .aiMessage(AiMessage.from("{\"department_id\":0,\"doctor_id\":0,\"confidence\":0.0,"
+                                + "\"needs_confirmation\":true,"
+                                + "\"reason\":\"未能从主诉中识别出患者肯定陈述的症状，需要人工分诊。\"}"))
+                        .tokenUsage(new TokenUsage(0, 0)).finishReason(FinishReason.STOP).build();
+            }
             long[] pair = SYMPTOM_TO.getOrDefault(kw, new long[]{1, 1});
             long dept = pair[0], doc = pair[1];
 
@@ -253,8 +259,8 @@ public class LlmGateway {
         }
 
         private String extractKeyword(String text) {
-            String keyword = ClinicalTextMatcher.firstPositive(text, ClinicalTextMatcher.primarySymptoms());
-            return keyword == null ? "咳嗽" : keyword;
+            // 患者否认的症状（「没有胸痛」）不能当成主诉，否则会把分诊带向错误科室。
+            return NegationAwareMatcher.firstPositive(text, KW);
         }
 
         private AiMessage toolCall(String name, String args) {

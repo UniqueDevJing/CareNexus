@@ -17,13 +17,14 @@ public class UsageService {
 
     public List<Map<String, Object>> byCase() {
         return db.query("SELECT use_case, COUNT(*) total, "
-                + "SUM(success) success, ROUND(AVG(cost_ms),1) avg_ms, SUM(total_tokens) tokens "
+                + "SUM(success) success, COUNT(*) - SUM(success) failure, "
+                + "ROUND(AVG(cost_ms),1) avg_ms, SUM(total_tokens) tokens "
                 + "FROM ai_usage_log GROUP BY use_case ORDER BY total DESC", Map.of());
     }
 
     public Map<String, Object> summary() {
         Map<String, Object> row = db.queryOne(
-                "SELECT COUNT(*) total, SUM(success) success, SUM(CASE WHEN success=0 THEN 1 ELSE 0 END) failures, "
+                "SELECT COUNT(*) total, SUM(success) success, COUNT(*) - SUM(success) failure, "
                         + "ROUND(AVG(cost_ms),1) avg_ms, SUM(total_tokens) tokens "
                         + "FROM ai_usage_log", Map.of());
         return row == null ? Map.of() : row;

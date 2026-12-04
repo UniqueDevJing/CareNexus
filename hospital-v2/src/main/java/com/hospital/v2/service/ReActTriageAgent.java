@@ -2,6 +2,7 @@ package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.common.JsonUtils;
+import com.hospital.v2.common.NegationAwareMatcher;
 import com.hospital.v2.config.HospitalProps;
 import com.hospital.v2.config.LlmGateway;
 import com.hospital.v2.dao.Db;
@@ -120,12 +121,7 @@ public class ReActTriageAgent {
                     if ("knowledge_retrieve".equals(req.name())) knowledgeRetrieved = true;
                     long stepId = newStep(runId, steps, ai.text(), req.name(), req.arguments());
                     long toolStarted = System.nanoTime();
-                    String result = "patient_profile_query".equals(req.name())
-                            ? tools.execute(req.name(), req.arguments(), runId, stepId, "agent", patientId)
-                            : tools.execute(req.name(), req.arguments(), runId, stepId, "agent");
-                    if (result == null || result.isBlank()) {
-                        result = "{\"error\":\"工具未返回结果，已拒绝继续分诊\"}";
-                    }
+                    String result = tools.execute(req.name(), req.arguments(), runId, stepId, "agent");
                     long toolCostMs = Math.max(1L, (System.nanoTime() - toolStarted) / 1_000_000L);
                     if (isToolFailure(result)) toolFailure = true;
                     collectCandidates(req.name(), result, candidateDepartments, candidateDoctors);
@@ -314,7 +310,7 @@ public class ReActTriageAgent {
             String kws = String.valueOf(r.get("keywords"));
             for (String kw : kws.split(",")) {
                 String keyword = kw.trim();
-                if (!keyword.isBlank() && containsPositiveKeyword(complaint, keyword)) {
+                if (!keyword.isBlank() && NegationAwareMatcher.isPositive(complaint, keyword)) {
                     // 命中 → 从运营配置中解析急诊科，避免把种子数据主键写死。
                     return emergencyMatch(((Number) r.getOrDefault("level", 1)).intValue(),
                             String.valueOf(r.getOrDefault("advice", "请立即联系急诊或人工医生")),
@@ -330,19 +326,6 @@ public class ReActTriageAgent {
                 "SELECT id FROM department WHERE code='emerg' OR name='急诊科' ORDER BY id LIMIT 1", Map.of());
         return new RedFlagMatch(emergency == null ? 0L : ((Number) emergency.get("id")).longValue(),
                 level, advice, ruleName);
-    }
-
-    /** 规则命中必须忽略明确否定，避免“没有呼吸困难”被当成危急征象。 */
-    private boolean containsPositiveKeyword(String text, String keyword) {
-        if (text == null || keyword == null || keyword.isBlank()) return false;
-        int from = 0;
-        while (from < text.length()) {
-            int hit = text.indexOf(keyword, from);
-            if (hit < 0) return false;
-            if (ClinicalTextMatcher.isPositive(text, hit)) return true;
-            from = hit + keyword.length();
-        }
-        return false;
     }
 
     private String nearestAvailableDate(long doctorId, long patientId) {
@@ -411,11 +394,14 @@ public class ReActTriageAgent {
         try {
             Map<String, Object> parsed = JsonUtils.fromJson(text.substring(s, e + 1),
                     new com.fasterxml.jackson.core.type.TypeReference<>() {});
-            if (parsed == null || !positiveInteger(parsed.get("department_id"))
-                    || !positiveInteger(parsed.get("doctor_id"))) return null;
+            if (parsed == null) return null;
             Object confidence = parsed.get("confidence");
             if (!(confidence instanceof Number number)
                     || number.doubleValue() < 0 || number.doubleValue() > 1) return null;
+            // 模型明确要求人工复核时不再要求科室/医生，交给 buildVerified 走人工复核分支。
+            boolean explicitReview = Boolean.TRUE.equals(parsed.get("needs_confirmation"));
+            if (!explicitReview && (!positiveInteger(parsed.get("department_id"))
+                    || !positiveInteger(parsed.get("doctor_id")))) return null;
             return parsed;
         } catch (RuntimeException invalidModelOutput) {
             return null;

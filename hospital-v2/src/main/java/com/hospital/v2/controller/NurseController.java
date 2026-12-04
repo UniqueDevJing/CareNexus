@@ -60,4 +60,8 @@ public class NurseController {
         return Result.ok(orders.recordExamResult(examId, String.valueOf(body.getOrDefault("result", "")),
                 principal.userId(), principal.role()));
     }
+
+    /** 待回填检查结果队列：只包含已支付且仍可录入结果的检查单。 */
+    @GetMapping("/exam-orders/queue")
+    public Result<?> examQueue() { return Result.ok(orders.pendingExamResults()); }
 }

@@ -1,12 +1,12 @@
 package com.hospital.v2.config;
 
 import com.hospital.v2.dao.Db;
+import com.hospital.v2.service.PaymentWindow;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -16,17 +16,18 @@ import java.util.Map;
  */
 @Component
 public class RegistrationExpiryScheduler {
-    private static final ZoneId HOSPITAL_ZONE = ZoneId.of("Asia/Shanghai");
     private final Db db;
+    private final PaymentWindow window;
 
-    public RegistrationExpiryScheduler(Db db) {
+    public RegistrationExpiryScheduler(Db db, PaymentWindow window) {
         this.db = db;
+        this.window = window;
     }
 
     @Scheduled(fixedDelayString = "${hospital.schedule.expiry-delay-ms:60000}")
     @Transactional
     public void expireUnpaidRegistrations() {
-        LocalDateTime cutoff = LocalDateTime.now(HOSPITAL_ZONE).minusMinutes(15);
+        LocalDateTime cutoff = window.now().minusMinutes(window.minutes());
         List<Map<String, Object>> rows = db.query("SELECT id FROM registration "
                 + "WHERE status='AWAITING_PAYMENT' AND payment_status='UNPAID' AND create_time<:cutoff",
                 Map.of("cutoff", cutoff));

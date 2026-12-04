@@ -229,7 +229,7 @@ public class MedicalRecordService {
         return db.query("SELECT r.id registration_id, r.patient_id, r.work_date, r.period, r.status, r.payment_status, "
                 + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                 + "(SELECT m.content FROM pre_triage_message m WHERE m.session_id=s.session_id AND m.role='user' "
-                + "ORDER BY m.id DESC LIMIT 1) chief_complaint, NULL present_illness, s.reason, s.red_flag, "
+                + "ORDER BY m.id DESC LIMIT 1) chief_complaint, s.reason, s.red_flag, "
                 + "dep.name department, mr.id record_id, mr.status record_status, mr.present_illness, mr.assistant_exam, "
                 + "mr.diagnosis, mr.treatment "
                 + "FROM registration r LEFT JOIN patient_profile p ON p.id=r.patient_id "

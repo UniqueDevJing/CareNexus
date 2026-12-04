@@ -9,7 +9,9 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 医嘱业务：医生开检查/处方，检查结果与发药由工作人员回填。
@@ -99,10 +101,19 @@ public class ClinicalOrderService {
         return prescriptionDetail(prescriptionId, patientId, billId);
     }
 
+    /**
+     * 保留三参数入口供旧调用方使用；新的控制器必须传入角色，避免把护士接口
+     * 当成“知道 ID 就能写入”的无权限入口。
+     */
+    public Map<String, Object> recordExamResult(long examId, String result, long staffId) {
+        return recordExamResult(examId, result, staffId, "nurse");
+    }
+
     @Transactional
-    public Map<String, Object> recordExamResult(long examId, String result, long staffId, String staffRole) {
-        if (!"nurse".equalsIgnoreCase(staffRole) && !"triage_nurse".equalsIgnoreCase(staffRole)) {
-            throw new BizException("只有授权护理人员可以回填检查结果");
+    public Map<String, Object> recordExamResult(long examId, String result, long staffId, String role) {
+        String normalizedRole = text(role).toLowerCase(Locale.ROOT);
+        if (!Set.of("nurse", "triage_nurse", "admin").contains(normalizedRole)) {
+            throw new BizException("仅护士或管理员可回填检查结果");
         }
         if (text(result).isBlank() || result.length() > 4000) throw new BizException("检查结果不能为空且不能超过 4000 个字符");
         Map<String, Object> bill = db.queryOne(
@@ -128,15 +139,27 @@ public class ClinicalOrderService {
                 + "result_time=CURRENT_TIMESTAMP WHERE id=:id AND status IN ('ORDERED','SAMPLE_COLLECTED')",
                 Map.of("id", examId, "result", result.trim(), "staff", staffId));
         if (updated == 0) throw new BizException("检查单不存在或当前状态不可回填");
-        episodes.onExamResultRecorded(((Number) bill.get("registration_id")).longValue(), staffRole, staffId);
+        episodes.onExamResultRecorded(((Number) bill.get("registration_id")).longValue(), normalizedRole, staffId);
         db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
-                Map.of("operator", staffRole + ":" + staffId, "action", "EXAM_RESULT_RECORDED",
+                Map.of("operator", normalizedRole + ":" + staffId, "action", "EXAM_RESULT_RECORDED",
                         "target", "exam:" + examId, "detail", "registration=" + bill.get("registration_id")));
         return db.queryOne("SELECT * FROM exam_order WHERE id=:id", Map.of("id", examId));
     }
 
-    public List<Map<String, Object>> patientExams(long patientId) {
-        return db.query("SELECT e.*, d.name doctor_name, b.id bill_id, b.status bill_status "
+    /** 待回填检查结果：费用已支付且仍处于可回填状态，护士端据此录入结果。 */
+    public List<Map<String, Object>> pendingExamResults() {
+        return db.query("SELECT e.id exam_id, e.registration_id, e.item_name, e.fee, e.status, e.create_time, "
+                + "pp.name patient_name, d.name doctor_name, dep.name department_name "
+                + "FROM exam_order e "
+                + "JOIN bill b ON b.bill_type='EXAMINATION' AND b.source_id=e.id AND b.status='PAID' "
+                + "LEFT JOIN patient_profile pp ON pp.id=e.patient_id "
+                + "LEFT JOIN doctor d ON d.id=e.doctor_id "
+                + "LEFT JOIN registration r ON r.id=e.registration_id "
+                + "LEFT JOIN department dep ON dep.id=r.department_id "
+                + "WHERE e.status IN ('ORDERED','SAMPLE_COLLECTED') ORDER BY e.id", Map.of());
+    }
+
+    public List<Map<String, Object>> patientExams(long patientId) {        return db.query("SELECT e.*, d.name doctor_name, b.id bill_id, b.status bill_status "
                 + "FROM exam_order e LEFT JOIN doctor d ON d.id=e.doctor_id "
                 + "LEFT JOIN bill b ON b.bill_type='EXAMINATION' AND b.source_id=e.id "
                 + "WHERE e.patient_id=:patient ORDER BY e.id DESC", Map.of("patient", patientId));
@@ -280,14 +303,17 @@ public class ClinicalOrderService {
         String a = allergy.toLowerCase(java.util.Locale.ROOT);
         String d = drugName.toLowerCase(java.util.Locale.ROOT);
         if (a.contains(d)) return true;
-        String[] allergyTokens = a.split("[、，,;；/\\s]+" );
-        for (String token : allergyTokens) {
-            String normalized = token.replaceAll("(过敏史|过敏|阳性|史)$", "").trim();
-            if (!normalized.isBlank() && d.contains(normalized)) return true;
+        // 过敏史是自由文本（「青霉素过敏」），药品名往往更长（「青霉素钠注射液」），
+        // 必须按过敏原词元反向匹配，只看「过敏史是否包含完整药品名」会漏掉整类药物。
+        for (String token : a.split("[、，,;；/\\s]+")) {
+            String allergen = token.replace("过敏", "").replace("阳性", "").replace("史", "").trim();
+            if (allergen.length() >= 2 && d.contains(allergen)) return true;
         }
-        return (a.contains("青霉素") && (d.contains("阿莫西林") || d.contains("氨苄西林")
-                || d.contains("哌拉西林") || d.contains("penicillin") || d.contains("amoxicillin")))
-                || (a.contains("头孢") && (d.contains("头孢") || d.contains("cephalosporin")))
-                || (a.contains("磺胺") && (d.contains("磺胺") || d.contains("sulfa")));
+        if (a.contains("青霉素")) {
+            for (String penicillin : new String[]{"阿莫西林", "氨苄西林", "哌拉西林", "苯唑西林", "amoxicillin", "ampicillin", "piperacillin"}) {
+                if (d.contains(penicillin)) return true;
+            }
+        }
+        return a.contains("头孢") && d.contains("头孢");
     }
 }
