@@ -107,7 +107,8 @@ public class CareEpisodeService {
 
     public Map<String, Object> latestForPatient(long patientId) {
         Map<String, Object> episode = db.queryOne("SELECT * FROM care_episode WHERE patient_id=:patient "
-                        + "AND status NOT IN ('COMPLETED','CANCELLED') ORDER BY update_time DESC, id DESC LIMIT 1",
+                        + "AND status <> 'CANCELLED' ORDER BY CASE WHEN status='COMPLETED' THEN 1 ELSE 0 END, "
+                        + "update_time DESC, id DESC LIMIT 1",
                 Map.of("patient", patientId));
         if (episode == null) return null;
         return currentForPatient(((Number) episode.get("id")).longValue(), patientId);
@@ -271,7 +272,7 @@ public class CareEpisodeService {
         boolean changed = transition(episodeId, patientId, targetStatus, eventType, actorRole, actorId,
                 idempotencyKey, detail);
         // 所有取消入口都必须关闭待处理任务，避免事件已终止但任务仍可被继续执行。
-        if (changed && CANCELLED.equals(targetStatus)) closeOpenTasks(episodeId);
+        if (changed && (CANCELLED.equals(targetStatus) || COMPLETED.equals(targetStatus))) closeOpenTasks(episodeId);
         return currentForPatient(episodeId, patientId);
     }
 
@@ -303,8 +304,8 @@ public class CareEpisodeService {
             case TRIAGED -> SLOT_PROPOSED.equals(to) || WAITING_CONFIRMATION.equals(to) || BOOKED.equals(to);
             case SLOT_PROPOSED, WAITING_CONFIRMATION -> BOOKED.equals(to) || NEEDS_REVIEW.equals(to)
                     || SLOT_PROPOSED.equals(to) || WAITING_CONFIRMATION.equals(to);
-            case BOOKED -> CHECKED_IN.equals(to) || WAITING_DOCTOR.equals(to) || COMPLETED.equals(to);
-            case CHECKED_IN, WAITING_DOCTOR -> IN_CONSULTATION.equals(to) || COMPLETED.equals(to);
+            case BOOKED -> CHECKED_IN.equals(to) || WAITING_DOCTOR.equals(to);
+            case CHECKED_IN, WAITING_DOCTOR -> IN_CONSULTATION.equals(to);
             case IN_CONSULTATION -> ORDERS_PENDING.equals(to) || COMPLETED.equals(to);
             case ORDERS_PENDING -> WAITING_RESULTS.equals(to) || COMPLETED.equals(to);
             case WAITING_RESULTS -> NEEDS_REVIEW.equals(to) || COMPLETED.equals(to);

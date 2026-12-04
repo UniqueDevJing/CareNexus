@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Activity, Bot, Clock3, FileClock, LockKeyhole, Wrench } from 'lucide-react'
 import { api } from '../lib/api'
 import { asNumber, asObject, asRows, asText, dateText, type Row } from '../lib/types'
@@ -23,10 +24,10 @@ function preview(value: unknown, fallback = '未提供结果') {
   return text.length > 180 ? `${text.slice(0, 180)}…` : text
 }
 
-export function OperationsWorkspace({ mode }: { mode: OpsMode }) {
+export function OperationsWorkspace({ mode, isAdmin = false }: { mode: OpsMode; isAdmin?: boolean }) {
   const query = useQuery({ queryKey: ['ops', mode], queryFn: () => api.get<unknown>(`/ops/${mode}`) })
   const pageCopy = copy[mode]
-  return <div className="page-stack"><PageHeader eyebrow={pageCopy.eyebrow} title={pageCopy.title} description={pageCopy.description} /><QueryState query={query} onRetry={() => query.refetch()}>{mode === 'overview' ? <Overview data={asObject(query.data)} /> : mode === 'runs' ? <Runs data={query.data} /> : mode === 'audit' ? <Audit data={query.data} /> : <Access data={query.data} />}</QueryState></div>
+  return <div className="page-stack"><PageHeader eyebrow={pageCopy.eyebrow} title={pageCopy.title} description={pageCopy.description} /><QueryState query={query} onRetry={() => query.refetch()}>{mode === 'overview' ? <Overview data={asObject(query.data)} /> : mode === 'runs' ? <Runs data={query.data} /> : mode === 'audit' ? <Audit data={query.data} /> : <Access data={query.data} isAdmin={isAdmin} />}</QueryState></div>
 }
 
 function Overview({ data }: { data: Row }) {
@@ -57,7 +58,13 @@ function Audit({ data }: { data: unknown }) {
   return <div className="ops-page ops-page--audit"><Panel><SectionHeading eyebrow="AUDIT TRAIL" title="操作审计" meta="不折叠操作者、时间、对象、动作和结果字段。" />{rows.length ? <div className="ops-audit-list">{rows.map((row, index) => <div className="ops-audit-row" key={String(row.id || index)}><div className="ops-audit-field"><span>操作者</span><strong>{asText(row.operator, '未提供')}</strong></div><div className="ops-audit-field"><span>时间</span><strong>{dateText(row.create_time)}</strong></div><div className="ops-audit-field"><span>动作</span><strong>{asText(row.action, '未提供')}</strong></div><div className="ops-audit-field"><span>对象</span><strong>{asText(row.target, '未提供')}</strong></div><div className="ops-audit-result"><span>结果 / 详情</span><p>{asText(row.detail, '未提供详情')}</p></div></div>)}</div> : <EmptyState icon={<FileClock size={18} />} title="当前没有记录" description="操作审计接口当前没有返回审计记录。" />}</Panel></div>
 }
 
-function Access({ data }: { data: unknown }) {
+function Access({ data, isAdmin }: { data: unknown; isAdmin: boolean }) {
   const rows = asRows(data)
-  return <div className="ops-page ops-page--access"><Panel><SectionHeading eyebrow="ACCOUNT BOUNDARY" title="账号与访问边界" meta="页面展示账号归属；实际权限仍由服务端角色校验。" />{rows.length ? <div className="ops-account-list">{rows.map((row, index) => <div className="ops-account-row" key={String(row.id || row.username || index)}><div className="ops-icon"><LockKeyhole size={17} /></div><div className="ops-copy"><strong>{asText(row.real_name, asText(row.username, '未命名账号'))}</strong><span>{asText(row.username, '未提供账号')} · 账号编号 {asText(row.id, '未提供')}</span></div><div className="ops-account-role"><StatusPill value={roleLabel(row.role)} tone="neutral" /><small>登记于 {dateText(row.create_time)}</small></div></div>)}</div> : <EmptyState icon={<LockKeyhole size={18} />} title="当前没有记录" description="账号接口当前没有返回访问记录。" />}</Panel></div>
+  const doctors = useQuery({ queryKey: ['admin-doctors'], enabled: isAdmin, queryFn: () => api.get<Row[]>('/admin/doctors') })
+  const [doctorId, setDoctorId] = useState('')
+  const [userId, setUserId] = useState('')
+  const bind = useMutation({ mutationFn: () => api.post<Row>('/admin/doctors/bind', { doctorId: Number(doctorId), userId: Number(userId) }), onSuccess: () => { void doctors.refetch(); setDoctorId(''); setUserId('') } })
+  const doctorRows = asRows(doctors.data)
+  const doctorAccounts = rows.filter(row => String(row.role).toLowerCase() === 'doctor')
+  return <div className="ops-page ops-page--access"><Panel><SectionHeading eyebrow="ACCOUNT BOUNDARY" title="账号与访问边界" meta="页面展示账号归属；实际权限仍由服务端角色校验。" />{rows.length ? <div className="ops-account-list">{rows.map((row, index) => <div className="ops-account-row" key={String(row.id || row.username || index)}><div className="ops-icon"><LockKeyhole size={17} /></div><div className="ops-copy"><strong>{asText(row.real_name, asText(row.username, '未命名账号'))}</strong><span>{asText(row.username, '未提供账号')} · 账号编号 {asText(row.id, '未提供')}</span></div><div className="ops-account-role"><StatusPill value={roleLabel(row.role)} tone="neutral" /><small>登记于 {dateText(row.create_time)}</small></div></div>)}</div> : <EmptyState icon={<LockKeyhole size={18} />} title="当前没有记录" description="账号接口当前没有返回访问记录。" />}</Panel>{isAdmin && <Panel className="access-binding-panel"><SectionHeading eyebrow="DOCTOR BINDING" title="绑定医生账号" meta="仅系统管理员可变更一对一归属。" /><div className="access-binding-form"><label className="input-field"><span>医生档案</span><select value={doctorId} onChange={event => setDoctorId(event.target.value)} disabled={doctors.isLoading || bind.isPending}><option value="">请选择医生档案</option>{doctorRows.map(row => <option key={String(row.id)} value={String(row.id)}>{asText(row.name)} · {asText(row.title, '未提供职称')} · {row.user_id ? `已绑定账号 #${asText(row.user_id)}` : '未绑定账号'}</option>)}</select></label><label className="input-field"><span>医生账号</span><select value={userId} onChange={event => setUserId(event.target.value)} disabled={bind.isPending}><option value="">请选择医生账号</option>{doctorAccounts.map(row => <option key={String(row.id)} value={String(row.id)}>{asText(row.username)} · {asText(row.real_name)}</option>)}</select></label><button type="button" className="button button--primary" disabled={!doctorId || !userId || bind.isPending} onClick={() => bind.mutate()}>{bind.isPending ? '绑定中' : '确认绑定'}</button></div>{bind.isError && <div className="action-error" role="alert">{bind.error instanceof Error ? bind.error.message : '绑定未完成，请检查归属后重试。'}</div>}{bind.isSuccess && <div className="notice notice--success" role="status">医生账号绑定已保存，重新登录后即可进入接诊队列。</div>}</Panel>}</div>
 }

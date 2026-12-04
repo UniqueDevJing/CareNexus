@@ -101,6 +101,8 @@ public class PaymentService {
                     Map.of("id", bill.get("source_id"), "patient", patientId));
             if (registrationUpdated == 0) throw new BizException("该预约已取消或过期，不能支付");
         }
+        audit("payment-service", "PAYMENT_SUCCESS", "bill:" + billId,
+                "patient=" + patientId + ", type=" + bill.get("bill_type") + ", amount=" + amount);
     }
 
     @Transactional
@@ -116,6 +118,15 @@ public class PaymentService {
         if (payment == null) throw new BizException("支付流水不存在，无法退费");
 
         BigDecimal amount = decimal(bill.get("amount"));
+        if ("PRESCRIPTION".equals(String.valueOf(bill.get("bill_type")))) {
+            Map<String, Object> prescription = db.queryOne(
+                    "SELECT status FROM prescription WHERE id=:id FOR UPDATE",
+                    Map.of("id", bill.get("source_id")));
+            if (prescription == null) throw new BizException("关联处方不存在，无法退费");
+            if ("DISPENSED".equals(String.valueOf(prescription.get("status")))) {
+                throw new BizException("处方已发药，不能直接退费，请由药房按退药流程处理");
+            }
+        }
         if ("BALANCE".equals(String.valueOf(payment.get("channel")))) {
             Map<String, Object> wallet = db.queryOne(
                     "SELECT balance FROM patient_profile WHERE id=:patient FOR UPDATE", Map.of("patient", bill.get("patient_id")));
@@ -153,6 +164,8 @@ public class PaymentService {
                         Map.of("schedule", registration.get("schedule_id")));
             }
         }
+        audit("payment-service", "REFUND_SUCCESS", "bill:" + billId,
+                "patient=" + bill.get("patient_id") + ", type=" + bill.get("bill_type") + ", amount=" + amount);
     }
 
     public List<Map<String, Object>> listBillsByPatient(long patientId, String status) {
@@ -183,6 +196,29 @@ public class PaymentService {
         Map<String, Object> row = db.queryOne("SELECT balance FROM patient_profile WHERE id=:patient", Map.of("patient", patientId));
         if (row == null) throw new BizException("患者账户不存在");
         return Map.of("balance", decimal(row.get("balance")));
+    }
+
+    @Transactional
+    public Map<String, Object> recharge(long patientId, BigDecimal amount, String operator) {
+        requireAmount(amount);
+        if (amount.compareTo(new BigDecimal("10000.00")) > 0) throw new BizException("单次充值不能超过 10000 元");
+        Map<String, Object> wallet = db.queryOne("SELECT balance FROM patient_profile WHERE id=:patient FOR UPDATE",
+                Map.of("patient", patientId));
+        if (wallet == null) throw new BizException("患者账户不存在");
+        BigDecimal after = decimal(wallet.get("balance")).add(amount);
+        db.update("UPDATE patient_profile SET balance=:balance WHERE id=:patient",
+                Map.of("balance", after, "patient", patientId));
+        db.insert("INSERT INTO balance_ledger (patient_id,change_type,amount,balance_after,remark) VALUES "
+                + "(:patient,'RECHARGE',:amount,:after,:remark)", Map.of("patient", patientId, "amount", amount,
+                "after", after, "remark", text(operator).isBlank() ? "患者余额充值" : text(operator)));
+        audit(text(operator).isBlank() ? "patient" : text(operator), "BALANCE_RECHARGE", "patient:" + patientId,
+                "amount=" + amount + ", balance_after=" + after);
+        return Map.of("balance", after);
+    }
+
+    private void audit(String operator, String action, String target, String detail) {
+        db.insert("INSERT INTO operation_audit (operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", operator, "action", action, "target", target, "detail", detail));
     }
 
     public Map<String, Object> getRevenueStats(String period, String start, String end) {

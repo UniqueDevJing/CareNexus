@@ -36,13 +36,13 @@ public class ManualReviewService {
         List<Map<String, Object>> rows = new ArrayList<>(db.query(
                 "SELECT s.id suggestion_id, s.session_id, s.patient_id, s.department_id, s.doctor_id, "
                         + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
-                        + "dep.name department_name, doc.name doctor_name, s.confidence, s.red_flag, s.reason, "
+                        + "dep.name department_name, doc.name doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, "
                         + "s.status, s.manual_question, s.review_note, s.reviewer, s.review_time, s.create_time "
                         + "FROM triage_suggestion s LEFT JOIN patient_profile p ON p.id=s.patient_id "
                         + "LEFT JOIN department dep ON dep.id=s.department_id LEFT JOIN doctor doc ON doc.id=s.doctor_id "
                         + "WHERE s.status IN ('PENDING','NEED_MORE_INFO') AND s.registered=0 "
                         + "ORDER BY CASE WHEN s.red_flag=1 THEN 0 WHEN s.status='PENDING' THEN 1 ELSE 2 END, "
-                        + "s.id DESC LIMIT 50", Map.of()));
+                        + "s.id ASC LIMIT 200", Map.of()));
         for (Map<String, Object> row : rows) {
             Map<String, Object> message = db.queryOne(
                     "SELECT content FROM pre_triage_message WHERE session_id=:s AND role='user' "

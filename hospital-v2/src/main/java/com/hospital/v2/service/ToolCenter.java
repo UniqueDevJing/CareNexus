@@ -56,6 +56,9 @@ public class ToolCenter {
                 .name("knowledge_retrieve").description("检索与分诊相关的循证知识片段")
                 .parameters(JsonObjectSchema.builder().addStringProperty("query", "检索问题")
                         .addIntegerProperty("top_k", "返回数量，可选").build()).build());
+        registry.put("patient_profile_query", ToolSpecification.builder()
+                .name("patient_profile_query").description("读取患者年龄、既往史和过敏史，用于安全分流")
+                .parameters(JsonObjectSchema.builder().addIntegerProperty("patient_id", "患者ID").build()).build());
 
         try {
             List<Map<String, Object>> enabledRows = db.query(
@@ -86,12 +89,14 @@ public class ToolCenter {
             if (enabledRow == null || !Boolean.TRUE.equals(asEnabled(enabledRow.get("enabled")))) {
                 throw new IllegalStateException("工具未启用: " + toolCode);
             }
+            validateArgs(toolCode, args);
             String result = switch (toolCode) {
                 case "department_query" -> departmentQuery(str(args, "keyword"));
                 case "doctor_query" -> doctorQuery(num(args, "department_id"), str(args, "title"));
                 case "schedule_query" -> scheduleQuery(num(args, "doctor_id"), str(args, "work_date"), str(args, "period"));
                 case "symptom_tag_search" -> symptomSearch(str(args, "keyword"));
                 case "knowledge_retrieve" -> knowledgeRetrieve(str(args, "query"), num(args, "top_k"));
+                case "patient_profile_query" -> patientProfileQuery(num(args, "patient_id"));
                 default -> throw new IllegalArgumentException("未知工具: " + toolCode);
             };
             writeLog(toolCode, argsJson, result, "SUCCESS", (int) (System.currentTimeMillis() - t0), runId, stepId, source);
@@ -148,20 +153,34 @@ public class ToolCenter {
         String sql = "SELECT id, doctor_id, department_id, work_date, period, total_num, remain_num, status "
                 + "FROM doctor_schedule WHERE doctor_id=:doc AND work_date=:date AND status=1 AND remain_num>0";
         if (normPeriod != null && !normPeriod.isBlank()) sql += " AND period=:period";
-        List<Map<String, Object>> rows = ScheduleAvailabilityPolicy.filter(db.query(sql, p));
+        List<Map<String, Object>> rows = serializeSchedules(ScheduleAvailabilityPolicy.filter(db.query(sql, p)));
         if (!rows.isEmpty()) {
             return JsonUtils.toJson(Map.of("count", rows.size(), "schedules", rows));
         }
         // 容错：指定日期查不到时，自动放宽到未来 7 天该医生的所有排班
-        List<Map<String, Object>> wide = ScheduleAvailabilityPolicy.filter(db.query(
+        List<Map<String, Object>> wide = serializeSchedules(ScheduleAvailabilityPolicy.filter(db.query(
                 "SELECT id, doctor_id, department_id, work_date, period, total_num, remain_num, status "
                         + "FROM doctor_schedule WHERE doctor_id=:doc AND status=1 AND remain_num>0 "
                         + "AND work_date>=:today AND work_date<:until ORDER BY work_date, period LIMIT 10",
-                Map.of("doc", doctorId, "today", p.get("today"), "until", p.get("until"))));
+                Map.of("doc", doctorId, "today", p.get("today"), "until", p.get("until")))));
         return JsonUtils.toJson(Map.of(
                 "count", wide.size(), "schedules", wide,
                 "note", "指定日期 " + date + (normPeriod == null || normPeriod.isBlank() ? "" : " " + normPeriod)
                         + " 无排班，已自动返回该医生未来 7 天可用号源"));
+    }
+
+    /** JDBC 对 DATE 的默认序列化可能是 epoch 毫秒；工具契约统一返回可读的 ISO 日期。 */
+    private List<Map<String, Object>> serializeSchedules(List<Map<String, Object>> rows) {
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> copy = new LinkedHashMap<>(row);
+            Object date = copy.get("work_date");
+            if (date instanceof java.sql.Date sqlDate) copy.put("work_date", sqlDate.toLocalDate().toString());
+            else if (date instanceof java.time.LocalDate localDate) copy.put("work_date", localDate.toString());
+            else if (date != null) copy.put("work_date", String.valueOf(date));
+            out.add(copy);
+        }
+        return out;
     }
 
     /** morning/AM/上午 → AM；afternoon/PM/下午 → PM；其余原样返回（null 安全）。 */
@@ -205,6 +224,53 @@ public class ToolCenter {
             slim.add(m);
         }
         return JsonUtils.toJson(Map.of("count", slim.size(), "segments", slim));
+    }
+
+    private String patientProfileQuery(Long patientId) {
+        Map<String, Object> row = db.queryOne("SELECT id, gender, age, past_history, allergic_history "
+                + "FROM patient_profile WHERE id=:id", Map.of("id", patientId));
+        if (row == null) throw new IllegalArgumentException("患者档案不存在");
+        return JsonUtils.toJson(Map.of("profile", row));
+    }
+
+    private void validateArgs(String toolCode, Map<String, Object> args) {
+        switch (toolCode) {
+            case "department_query", "symptom_tag_search", "knowledge_retrieve" -> {
+                String value = "department_query".equals(toolCode) || "symptom_tag_search".equals(toolCode)
+                        ? str(args, "keyword") : str(args, "query");
+                if (value == null || value.isBlank() || value.trim().length() > 128) {
+                    throw new IllegalArgumentException("缺少有效检索关键词");
+                }
+                if ("knowledge_retrieve".equals(toolCode) && num(args, "top_k") != null
+                        && (num(args, "top_k") < 1 || num(args, "top_k") > 10)) {
+                    throw new IllegalArgumentException("top_k 必须在 1 到 10 之间");
+                }
+            }
+            case "doctor_query" -> {
+                Long department = num(args, "department_id");
+                String title = str(args, "title");
+                if ((department == null || department <= 0) && (title == null || title.isBlank())) {
+                    throw new IllegalArgumentException("department_id 或 title 至少提供一项");
+                }
+            }
+            case "schedule_query" -> {
+                Long doctor = num(args, "doctor_id");
+                String date = str(args, "work_date");
+                if (doctor == null || doctor <= 0 || date == null || date.isBlank()) {
+                    throw new IllegalArgumentException("doctor_id 和 work_date 必填");
+                }
+                try { LocalDate.parse(date); } catch (RuntimeException e) { throw new IllegalArgumentException("work_date 必须为 yyyy-MM-dd"); }
+                String period = str(args, "period");
+                if (period != null && !period.isBlank() && !Set.of("AM", "PM", "上午", "下午", "MORNING", "AFTERNOON").contains(period.trim().toUpperCase())) {
+                    throw new IllegalArgumentException("period 只能为 AM 或 PM");
+                }
+            }
+            case "patient_profile_query" -> {
+                Long patient = num(args, "patient_id");
+                if (patient == null || patient <= 0) throw new IllegalArgumentException("patient_id 必须为正数");
+            }
+            default -> { }
+        }
     }
 
     private void writeLog(String code, String input, String output, String status, int ms, Long runId, Long stepId, String source) {

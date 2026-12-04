@@ -263,6 +263,7 @@ test('real manual collaboration actions complete through the role workspaces', a
   await expect(page).toHaveURL(/\/triage\/inbox$/)
   await expect(page.locator('.queue-item').first()).toBeVisible()
   await page.locator('.queue-item').first().click()
+  await page.getByLabel('临床复核备注').fill('高风险症状已复核，转人工医生继续处理。')
   await page.getByRole('button', { name: '转人工医生', exact: true }).click()
   await expect(page.getByText('当前没有匹配记录', { exact: true })).toBeVisible()
 
@@ -300,7 +301,7 @@ test('real manual collaboration actions complete through the role workspaces', a
   await page.getByLabel('诊断记录').fill('已确认主诉、既往史和过敏史。')
   await page.getByLabel('处理意见').fill('按现场医护判断继续处理，必要时复诊。')
   await page.getByRole('button', { name: '保存病历', exact: true }).click()
-  await expect(page.getByRole('button', { name: '提交病历并完成接诊', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '提交病历并完成接诊', exact: true }).click()
+  await expect(page.getByRole('button', { name: '完成接诊', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '完成接诊', exact: true }).click()
   await expect(page.locator('.queue-item').first()).toContainText('已完成')
 })

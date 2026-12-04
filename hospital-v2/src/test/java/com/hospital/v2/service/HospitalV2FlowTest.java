@@ -213,6 +213,10 @@ class HospitalV2FlowTest {
         episodes.advance(episodeId, CareEpisodeService.TRIAGED, "TEST_TRIAGED", "SYSTEM", null, "flow-triaged-" + episodeId, "", null);
         episodes.advance(episodeId, CareEpisodeService.SLOT_PROPOSED, "TEST_SLOTS", "SYSTEM", null, "flow-slots-" + episodeId, "", null);
         episodes.advance(episodeId, CareEpisodeService.BOOKED, "TEST_BOOKED", "PATIENT", 1L, "flow-booked-" + episodeId, "", null);
+        assertThrows(BizException.class, () -> episodes.advance(episodeId, CareEpisodeService.COMPLETED,
+                "TEST_INVALID_COMPLETED", "DOCTOR", null, "flow-invalid-completed-" + episodeId, "", null));
+        episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "TEST_CHECKED_IN", "PATIENT", 1L, "flow-checkin-" + episodeId, "", null);
+        episodes.advance(episodeId, CareEpisodeService.IN_CONSULTATION, "TEST_CONSULTATION", "DOCTOR", null, "flow-consultation-" + episodeId, "", null);
         episodes.advance(episodeId, CareEpisodeService.COMPLETED, "TEST_COMPLETED", "DOCTOR", null, "flow-completed-" + episodeId, "", null);
         assertEquals(CareEpisodeService.COMPLETED, db.queryOne("SELECT status FROM care_episode WHERE id=:id",
                 Map.of("id", episodeId)).get("status"));

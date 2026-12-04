@@ -5,6 +5,7 @@ import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.security.AuthPrincipal;
 import com.hospital.v2.service.ScheduleAvailabilityPolicy;
+import com.hospital.v2.service.PaymentService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -20,10 +21,12 @@ import java.util.Map;
 public class FrontdeskController {
     private final Db db;
     private final com.hospital.v2.service.CareEpisodeService episodes;
+    private final PaymentService payments;
 
-    public FrontdeskController(Db db, com.hospital.v2.service.CareEpisodeService episodes) {
+    public FrontdeskController(Db db, com.hospital.v2.service.CareEpisodeService episodes, PaymentService payments) {
         this.db = db;
         this.episodes = episodes;
+        this.payments = payments;
     }
 
     @GetMapping("/requests")
@@ -62,13 +65,17 @@ public class FrontdeskController {
         if ("CANCEL".equals(status) || "CANCELLED".equals(status) || "EXPIRED".equals(status)) {
             return Result.ok(Map.of("registrationId", registrationId, "status", status));
         }
-        int affected = db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id "
-                + "AND status NOT IN ('DONE','CANCEL','CANCELLED','EXPIRED')", Map.of("id", registrationId));
-        if (affected == 0) throw new BizException("预约状态已变化，请刷新后重试");
-        db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) WHERE id=:id", Map.of("id", row.get("schedule_id")));
-        // 取消预约与账单状态必须保持一致：未支付账单直接作废，已支付账单保留为 PAID，
-        // 由退款流程完成原路退费，避免服务台取消时悄悄吞掉患者余额。
+        // 已支付挂号必须走统一退款事务，不能仅取消预约而留下已扣余额的 PAID 账单。
         String billStatus = bill == null ? "NONE" : String.valueOf(bill.get("status"));
+        if ("PAID".equals(billStatus)) {
+            payments.refundBill(((Number) bill.get("id")).longValue(), "服务台取消预约");
+            billStatus = "REFUNDED";
+        } else {
+            int affected = db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id "
+                    + "AND status NOT IN ('DONE','CANCEL','CANCELLED','EXPIRED')", Map.of("id", registrationId));
+            if (affected == 0) throw new BizException("预约状态已变化，请刷新后重试");
+            db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) WHERE id=:id", Map.of("id", row.get("schedule_id")));
+        }
         if ("UNPAID".equals(billStatus)) {
             db.update("UPDATE bill SET status='CANCELLED' WHERE id=:id AND status='UNPAID'", Map.of("id", bill.get("id")));
             billStatus = "CANCELLED";

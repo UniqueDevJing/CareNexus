@@ -27,7 +27,7 @@ public class CurrentUserService {
         if ("admin".equals(p.role()) && requested != null) return requested;
         requireRole(p, "doctor");
         Map<String, Object> row = db.queryOne("SELECT id FROM doctor WHERE user_id=:u", Map.of("u", p.userId()));
-        if (row == null) throw new BizException("当前账号未绑定医生档案");
+        if (row == null) throw new BizException("当前账号未绑定医生档案，请联系管理员完成医生账号绑定");
         long own = ((Number) row.get("id")).longValue();
         if (requested != null && requested != own) throw new BizException("禁止访问其他医生数据");
         return own;

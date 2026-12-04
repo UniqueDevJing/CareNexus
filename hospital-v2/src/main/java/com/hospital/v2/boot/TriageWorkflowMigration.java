@@ -38,6 +38,8 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         addColumnIfMissing("triage_suggestion", "review_note", "VARCHAR(512)");
         addColumnIfMissing("triage_suggestion", "reviewer", "VARCHAR(64)");
         addColumnIfMissing("triage_suggestion", "review_time", "DATETIME");
+        addColumnIfMissing("triage_suggestion", "red_flag_level", "TINYINT");
+        addColumnIfMissing("triage_suggestion", "red_flag_advice", "VARCHAR(512)");
         addColumnIfMissing("doctor", "registration_fee", "DECIMAL(10,2) NOT NULL DEFAULT 30.00");
         addColumnIfMissing("patient_profile", "phone", "VARCHAR(20)");
         addColumnIfMissing("patient_profile", "balance", "DECIMAL(10,2) NOT NULL DEFAULT 0.00");
@@ -49,9 +51,25 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         normalizeUnpaidRegistrations();
         resizeSensitiveColumns();
         validateScheduleData();
+        normalizeRedFlagRules();
         createBillingTables();
         createClinicalOrderTables();
         encryptLegacySensitiveData();
+    }
+
+    /** 修正旧种子中把“持续加重/大汗”等非特异词当作硬急诊规则的问题，并补齐高危场景。 */
+    private void normalizeRedFlagRules() throws SQLException {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE red_flag_rule SET keywords='胸痛,压榨感,放射痛,濒死感' WHERE id=1");
+            statement.executeUpdate("UPDATE red_flag_rule SET keywords='剧烈腹痛,板状腹' WHERE id=5");
+            String[] inserts = {
+                    "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 11,'孕期出血腹痛','孕期出血,怀孕出血,孕妇出血,孕期腹痛',1,'立即联系急诊或妇产科急诊，避免自行用药' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=11)",
+                    "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 12,'自伤或自杀风险','想自杀,自杀计划,不想活了,伤害自己,自残',1,'立即联系急诊与家属，确保患者处于安全环境' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=12)",
+                    "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 13,'重大外伤','车祸,交通事故,高处坠落,摔倒后昏迷,开放性伤口',1,'立即转急诊，避免搬动并评估颈椎和内出血' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=13)",
+                    "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 14,'严重中毒','误服农药,药物过量,一氧化碳中毒,中毒昏迷',1,'立即联系急诊或中毒救治中心，保留可疑物品' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=14)"
+            };
+            for (String sql : inserts) statement.executeUpdate(sql);
+        }
     }
 
     /** 旧版本把未付款挂号默认写成 PAID，启动时纠正为可支付状态。 */

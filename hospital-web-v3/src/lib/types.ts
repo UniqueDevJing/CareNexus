@@ -7,6 +7,7 @@ export type User = {
   name: string
   role: Role
   capabilities: string[]
+  isAdmin?: boolean
 }
 
 export const asRows = (value: unknown): Row[] => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') as Row[] : []
@@ -29,17 +30,9 @@ export const humanStatus = (value: unknown) => ({
 export const dateText = (value: unknown) => asText(value).replace('T', ' ')
 export const periodText = (value: unknown) => value === 'AM' ? '上午' : value === 'PM' ? '下午' : asText(value)
 
-export function isPastRegistration(row: Row, now = new Date()) {
-  const rawDate = asText(row.work_date, '')
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate)
-  if (!match) return false
-  const scheduled = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  return scheduled < today
-}
-
-export function registrationStatus(row: Row, now = new Date()) {
+/** 状态只接受服务端计算结果，浏览器本地日期不能覆盖医院时区与过号规则。 */
+export function registrationStatus(row: Row) {
   const status = String(row.status ?? '')
   if (['DONE', 'CANCEL', 'CANCELLED', 'EXPIRED'].includes(status)) return status === 'CANCELLED' ? 'CANCEL' : status
-  return isPastRegistration(row, now) ? 'EXPIRED' : status
+  return status
 }

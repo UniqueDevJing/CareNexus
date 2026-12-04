@@ -46,6 +46,9 @@ public class ClinicalOrderService {
         long registrationId = requiredId(body, "registrationId");
         long patientId = requiredId(body, "patientId");
         assertDoctorRegistration(registrationId, patientId, doctorId);
+        Map<String, Object> profile = db.queryOne("SELECT allergic_history FROM patient_profile WHERE id=:patient",
+                Map.of("patient", patientId));
+        String allergy = text(profile == null ? null : profile.get("allergic_history"));
         Object rawItems = body.get("items");
         if (!(rawItems instanceof List<?> items) || items.isEmpty() || items.size() > 20) {
             throw new BizException("处方至少需要一项药品，最多 20 项");
@@ -55,6 +58,9 @@ public class ClinicalOrderService {
         for (Object raw : items) {
             if (!(raw instanceof Map<?, ?> item)) throw new BizException("处方药品格式错误");
             String drugName = requiredText(item.get("drugName"), 128);
+            if (allergyConflict(allergy, drugName)) {
+                throw new BizException("患者过敏史与药品“" + drugName + "”存在冲突，请改用其他方案并由医生确认");
+            }
             String dosage = requiredText(item.get("dosage"), 64);
             String frequency = requiredText(item.get("frequency"), 64);
             int days = positiveInt(item.get("days"), "用药天数");
@@ -83,6 +89,12 @@ public class ClinicalOrderService {
     @Transactional
     public Map<String, Object> recordExamResult(long examId, String result, long staffId) {
         if (text(result).isBlank() || result.length() > 4000) throw new BizException("检查结果不能为空且不能超过 4000 个字符");
+        Map<String, Object> bill = db.queryOne(
+                "SELECT b.status FROM exam_order e JOIN bill b ON b.bill_type='EXAMINATION' AND b.source_id=e.id "
+                        + "WHERE e.id=:id FOR UPDATE", Map.of("id", examId));
+        if (bill == null || !"PAID".equals(String.valueOf(bill.get("status")))) {
+            throw new BizException("检查费用尚未支付，不能回填检查结果");
+        }
         int updated = db.update("UPDATE exam_order SET status='RESULT_READY', result_text=:result, performed_by=:staff, "
                 + "result_time=CURRENT_TIMESTAMP WHERE id=:id AND status IN ('ORDERED','SAMPLE_COLLECTED')",
                 Map.of("id", examId, "result", result.trim(), "staff", staffId));
@@ -229,4 +241,12 @@ public class ClinicalOrderService {
     }
 
     private String text(Object value) { return value == null ? "" : String.valueOf(value).trim(); }
+
+    private boolean allergyConflict(String allergy, String drugName) {
+        if (allergy.isBlank() || drugName.isBlank()) return false;
+        String a = allergy.toLowerCase(java.util.Locale.ROOT);
+        String d = drugName.toLowerCase(java.util.Locale.ROOT);
+        return a.contains(d) || (a.contains("青霉素") && (d.contains("阿莫西林") || d.contains("amoxicillin")))
+                || (a.contains("头孢") && d.contains("头孢"));
+    }
 }

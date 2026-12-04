@@ -14,6 +14,7 @@ import com.hospital.v2.security.SensitiveDataCrypto;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.net.InetAddress;
@@ -213,6 +214,51 @@ public class AdminController {
         }
         db.update("UPDATE doctor SET name=:name, department_id=:dept, title=:title, specialty=:specialty, good_at=:good_at WHERE id=:id", body);
         return Result.ok();
+    }
+
+    /**
+     * Bind an existing doctor profile to an existing doctor account without
+     * silently stealing either side of an existing one-to-one ownership link.
+     */
+    @PostMapping("/doctors/bind")
+    @Transactional
+    public Result<?> doctorBind(@RequestBody Map<String, Object> body,
+                                @AuthenticationPrincipal AuthPrincipal principal) {
+        long doctorId = parseRequiredId(body.get("doctorId"), "医生档案编号无效");
+        long userId = parseRequiredId(body.get("userId"), "账号编号无效");
+        Map<String, Object> account = db.queryOne(
+                "SELECT id, username, real_name, role FROM user_account WHERE id=:id",
+                Map.of("id", userId));
+        if (account == null || !"doctor".equalsIgnoreCase(String.valueOf(account.get("role")))) {
+            throw new BizException("只能绑定角色为医生的账号");
+        }
+        Map<String, Object> doctor = db.queryOne("SELECT id, user_id FROM doctor WHERE id=:id", Map.of("id", doctorId));
+        if (doctor == null) throw new BizException("医生档案不存在");
+        Map<String, Object> otherDoctor = db.queryOne(
+                "SELECT id FROM doctor WHERE user_id=:user AND id<>:doctor",
+                Map.of("user", userId, "doctor", doctorId));
+        if (otherDoctor != null) throw new BizException("该账号已绑定其他医生档案，请先解除原绑定");
+        Object currentOwner = doctor.get("user_id");
+        if (currentOwner != null && !String.valueOf(currentOwner).equals(String.valueOf(userId))) {
+            throw new BizException("该医生档案已绑定其他账号，请先解除原绑定");
+        }
+        db.update("UPDATE doctor SET user_id=:user WHERE id=:doctor", Map.of("user", userId, "doctor", doctorId));
+        String operator = principal == null ? "admin" : principal.username();
+        db.insert("INSERT INTO operation_audit (operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", operator, "action", "BIND_DOCTOR_ACCOUNT",
+                        "target", "doctor:" + doctorId,
+                        "detail", "账号 " + account.get("username") + " 已绑定医生档案"));
+        return Result.ok(Map.of("doctorId", doctorId, "userId", userId, "status", "BOUND"));
+    }
+
+    private long parseRequiredId(Object value, String message) {
+        try {
+            long id = Long.parseLong(String.valueOf(value));
+            if (id <= 0) throw new NumberFormatException();
+            return id;
+        } catch (Exception e) {
+            throw new BizException(message);
+        }
     }
 
     private String temporaryPassword() {

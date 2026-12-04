@@ -211,11 +211,11 @@ public class LlmGateway {
         SYMPTOM_TO.put("头痛", new long[]{4, 6}); SYMPTOM_TO.put("眩晕", new long[]{4, 6});
         SYMPTOM_TO.put("麻木", new long[]{4, 6});
         SYMPTOM_TO.put("骨折", new long[]{6, 8}); SYMPTOM_TO.put("关节", new long[]{6, 8});
-        SYMPTOM_TO.put("发热", new long[]{7, 9}); SYMPTOM_TO.put("小儿", new long[]{7, 9});
+        SYMPTOM_TO.put("发热", new long[]{1, 1}); SYMPTOM_TO.put("小儿", new long[]{7, 9});
     }
 
     private class MockChatModel implements ChatModel {
-        private final java.util.regex.Pattern KW = java.util.regex.Pattern.compile("(咳嗽|咳痰|哮喘|喘息|胸闷|胸痛|心悸|高血压|腹痛|腹泻|反酸|头痛|眩晕|麻木|骨折|关节|发热|小儿)");
+        private final java.util.regex.Pattern KW = java.util.regex.Pattern.compile("(小儿|咳嗽|咳痰|哮喘|喘息|胸闷|胸痛|心悸|高血压|腹痛|腹泻|反酸|头痛|眩晕|麻木|骨折|关节|发热)");
 
         @Override
         public ChatResponse chat(ChatRequest request) {
@@ -239,10 +239,11 @@ public class LlmGateway {
                 case 0 -> out = toolCall("symptom_tag_search", "{\"keyword\":\"" + kw + "\"}");
                 case 1 -> out = toolCall("department_query", "{\"keyword\":\"" + kw + "\"}");
                 case 2 -> out = toolCall("doctor_query", "{\"department_id\":" + dept + "}");
-                case 3 -> out = toolCall("schedule_query", "{\"doctor_id\":" + doc + ",\"work_date\":\""
+                case 3 -> out = toolCall("knowledge_retrieve", "{\"query\":\"" + kw + "相关分诊依据\",\"top_k\":3}");
+                case 4 -> out = toolCall("schedule_query", "{\"doctor_id\":" + doc + ",\"work_date\":\""
                         + java.time.LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).plusDays(1) + "\",\"period\":\"AM\"}");
                 default -> out = AiMessage.from("{\"department_id\":" + dept + ",\"doctor_id\":" + doc
-                        + ",\"confidence\":0.92,\"reason\":\"根据症状[" + kw + "]结合知识库与工具核查，推荐对应科室与医生。\"}");
+                        + ",\"confidence\":0.92,\"reason\":\"根据已核验的工具结果，推荐症状[" + kw + "]对应的科室与医生。\"}");
             }
             return ChatResponse.builder().aiMessage(out)
                     .tokenUsage(new TokenUsage(0, 0)).finishReason(FinishReason.STOP).build();

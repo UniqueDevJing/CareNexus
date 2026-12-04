@@ -9,6 +9,7 @@ import com.hospital.v2.service.ReActTriageAgent;
 import com.hospital.v2.service.RegistrationService;
 import com.hospital.v2.service.ScheduleAvailabilityPolicy;
 import com.hospital.v2.service.ClinicalOrderService;
+import com.hospital.v2.service.CareEpisodeService;
 import com.hospital.v2.security.AuthPrincipal;
 import com.hospital.v2.security.CurrentUserService;
 import com.hospital.v2.security.SensitiveDataCrypto;
@@ -23,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.concurrent.CompletableFuture;
 
 /** 患者端：智能预问诊（SSE 流式）、发起分诊、预约挂号、病历查看。 */
@@ -40,6 +42,7 @@ public class PatientController {
     private final ClinicalOrderService orders;
     private final com.hospital.v2.service.CareEpisodeService episodes;
     private final com.hospital.v2.service.CareCaseFactService facts;
+    private final com.hospital.v2.service.PaymentService payments;
 
     public PatientController(PreTriageService preTriage, ReActTriageAgent agent,
                              RegistrationService registration, MedicalRecordService records,
@@ -47,7 +50,8 @@ public class PatientController {
                              com.hospital.v2.service.ManualReviewService manualReviews,
                              SensitiveDataCrypto crypto, ClinicalOrderService orders,
                              com.hospital.v2.service.CareEpisodeService episodes,
-                             com.hospital.v2.service.CareCaseFactService facts) {
+                             com.hospital.v2.service.CareCaseFactService facts,
+                             com.hospital.v2.service.PaymentService payments) {
         this.preTriage = preTriage;
         this.agent = agent;
         this.registration = registration;
@@ -59,6 +63,7 @@ public class PatientController {
         this.orders = orders;
         this.episodes = episodes;
         this.facts = facts;
+        this.payments = payments;
     }
 
     @PostMapping("/session")
@@ -149,7 +154,7 @@ public class PatientController {
         // 将最近一次分诊建议和预约结果一并恢复，刷新后仍可继续完成预约。
         Map<String, Object> suggestion = db.queryOne(
                 "SELECT s.id AS suggestion_id, s.department_id, dep.name AS department_name, "
-                        + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.reason, s.status, "
+                        + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, s.status, "
                         + "s.registered, s.manual_question, s.review_note, s.reviewer, s.review_time "
                 + "FROM triage_suggestion s "
                 + "LEFT JOIN department dep ON dep.id=s.department_id "
@@ -259,7 +264,7 @@ public class PatientController {
         if (preTriage.isLocked(sessionId)) throw new BizException("本次会话已完成，请开始新的预问诊");
         String completeComplaint = preTriage.triageComplaint(sessionId, complaint);
         PreTriageService.Readiness readiness = preTriage.assessReadiness(sessionId, completeComplaint);
-        if (!readiness.ready()) {
+        if (!readiness.ready() && !preTriage.hasPrioritySafetySignal(completeComplaint)) {
             throw new BizException("信息尚不完整，请先补充：" + String.join("、", readiness.missing()));
         }
         TriageResult r = agent.triage(sessionId, ownPatientId, completeComplaint);
@@ -302,6 +307,42 @@ public class PatientController {
         Object registrationId = result.get("registration_id");
         if (registrationId instanceof Number id) episodes.onBooked(suggestionId, ownPatientId, id.longValue());
         return Result.ok(result);
+    }
+
+    /** 到院签到：预约只能先进入 CHECKED_IN，不能由患者或医生直接跳到完成。 */
+    @PostMapping("/registration/check-in")
+    @Transactional
+    public Result<?> checkIn(@RequestParam long registrationId,
+                             @AuthenticationPrincipal AuthPrincipal principal) {
+        long patientId = currentUser.patientId(principal, null);
+        Map<String, Object> row = db.queryOne(
+                "SELECT r.id, r.status, r.payment_status, r.work_date, r.period, e.id episode_id, e.status episode_status "
+                        + "FROM registration r JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                        + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                        + "JOIN care_episode e ON e.id=ps.episode_id "
+                        + "WHERE r.id=:registration AND r.patient_id=:patient FOR UPDATE",
+                Map.of("registration", registrationId, "patient", patientId));
+        if (row == null) throw new BizException("预约不存在或不属于当前患者");
+        if (!"PAID".equals(String.valueOf(row.get("payment_status")))) {
+            throw new BizException("请先完成挂号缴费后再签到");
+        }
+        if (!"PAID".equals(String.valueOf(row.get("status")))) {
+            throw new BizException("当前预约状态不可签到：" + row.get("status"));
+        }
+        if (!ScheduleAvailabilityPolicy.isBookable(row.get("work_date"), row.get("period"))) {
+            throw new BizException("当前号源已过签到时间，请联系服务台处理");
+        }
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        String episodeStatus = String.valueOf(row.get("episode_status"));
+        if (CareEpisodeService.CHECKED_IN.equals(episodeStatus)
+                || CareEpisodeService.WAITING_DOCTOR.equals(episodeStatus)) {
+            return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
+                    "status", episodeStatus, "idempotent", true));
+        }
+        episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "PATIENT_CHECKED_IN", "PATIENT",
+                patientId, "check-in:" + registrationId, "患者已到院签到", principal);
+        return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
+                "status", CareEpisodeService.CHECKED_IN));
     }
 
     @GetMapping("/registrations")
@@ -368,6 +409,17 @@ public class PatientController {
         if (idCard != null) sql += ", id_card=:id_card, id_card_hash=:id_card_hash";
         db.update(sql + " WHERE id=:id", safe);
         return Result.ok();
+    }
+
+    @PostMapping("/payment/recharge")
+    @Transactional
+    public Result<?> recharge(@RequestBody Map<String, Object> body,
+                              @AuthenticationPrincipal AuthPrincipal principal) {
+        long patientId = currentUser.patientId(principal, null);
+        BigDecimal amount;
+        try { amount = new BigDecimal(String.valueOf(body.get("amount"))); }
+        catch (RuntimeException e) { throw new BizException("充值金额格式无效"); }
+        return Result.ok(payments.recharge(patientId, amount, principal == null ? "patient" : principal.username()));
     }
 
     private void maskSensitiveFields(Map<String, Object> row) {

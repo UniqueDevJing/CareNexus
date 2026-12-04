@@ -28,6 +28,7 @@ public class PreTriageService {
     private static final Pattern SAFETY_CONTEXT = Pattern.compile("(没有|无|否|伴随|发热|咳痰|胸痛|呼吸|喘|头晕|意识|出血|呕吐|腹泻|过敏|加重|严重)");
     private static final Pattern PRIMARY_SYMPTOM = Pattern.compile("(咳嗽|咳痰|胸闷|胸痛|腹痛|腹泻|恶心|呕吐|头痛|眩晕|心悸|乏力|失眠|睡不着|睡眠|关节|腰痛|皮疹|鼻塞|咽痛|耳鸣|麻木|疼痛|不适|症状|出血|气促|喘|发热|发烧)");
     private static final Pattern VISIT_GOAL = Pattern.compile("(预约|挂号|就诊|看病|门诊|医生|建议|咨询|检查)");
+    private static final Pattern PRIORITY_SAFETY = Pattern.compile("(自杀|不想活|自残|伤害自己|孕期出血|怀孕出血|车祸|交通事故|昏迷|中毒|呼吸困难|胸痛|偏瘫|意识丧失)");
     private static final String COMPLETION_MARKER = "信息已齐全，正在为您匹配就诊安排…";
     private static final String PRE_SYS = "你是医院预问诊助手，用简短口语化中文追问患者症状，每次只问一个重点，不要罗列。"
             + "当症状、持续时间和重要伴随症状已经明确，或患者已经回答三轮时，不再重复追问，"
@@ -163,6 +164,11 @@ public class PreTriageService {
         if (!SAFETY_CONTEXT.matcher(all).find()) missing.add("是否伴随发热、呼吸困难、胸痛或其他加重表现");
         if (!VISIT_GOAL.matcher(all).find()) missing.add("本次想解决的就诊目标");
         return new Readiness(missing.isEmpty(), List.copyOf(missing));
+    }
+
+    /** 安全优先：自伤、重大外伤、孕期出血等高危表达不能被普通信息门槛拦住。 */
+    public boolean hasPrioritySafetySignal(String text) {
+        return text != null && PRIORITY_SAFETY.matcher(text).find();
     }
 
     /** 只把患者明确陈述的症状计入主诉，不能把“没有发热”误当成主诉。 */

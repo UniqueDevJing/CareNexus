@@ -251,6 +251,8 @@ CREATE TABLE triage_suggestion (
     doctor_id       BIGINT,
     confidence      DECIMAL(5,4) NOT NULL DEFAULT 0,
     red_flag        TINYINT      NOT NULL DEFAULT 0,
+    red_flag_level  TINYINT,
+    red_flag_advice VARCHAR(512),
     reason          VARCHAR(512),
     status          VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|NEED_MORE_INFO|CONFIRMED|REJECTED|SUPERSEDED|REGISTERED',
     registered      TINYINT     NOT NULL DEFAULT 0 COMMENT '是否被拿去挂号（命中率统计用）',

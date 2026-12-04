@@ -48,10 +48,13 @@ public class MedicalRecordService {
         if (id == null) {
             Map<String, Object> existing = db.queryOne("SELECT id FROM medical_record WHERE registration_id=:id", Map.of("id", registrationId));
             if (existing != null) throw new BizException("该挂号已有病历，请刷新后编辑现有草稿");
-            return db.insert("INSERT INTO medical_record (registration_id, patient_id, doctor_id, chief_complaint, "
+            long recordId = db.insert("INSERT INTO medical_record (registration_id, patient_id, doctor_id, chief_complaint, "
                     + "present_illness, past_history, allergy_history, assistant_exam, diagnosis, treatment, status) "
                     + "VALUES (:registration_id,:patient_id,:doctor_id,:chief_complaint,:present_illness,:past_history,"
                     + ":allergy_history,:assistant_exam,:diagnosis,:treatment,'DRAFT')", m);
+            audit("doctor-service", "MEDICAL_RECORD_CREATED", "record:" + recordId,
+                    "registration=" + registrationId + ", patient=" + patientId);
+            return recordId;
         }
         Map<String, Object> row = db.queryOne("SELECT status, registration_id, patient_id, doctor_id FROM medical_record WHERE id=:id", Map.of("id", id));
         if (row == null) throw new BizException("病历不存在");
@@ -64,6 +67,8 @@ public class MedicalRecordService {
         db.update("UPDATE medical_record SET chief_complaint=:chief_complaint, present_illness=:present_illness, "
                 + "past_history=:past_history, allergy_history=:allergy_history, assistant_exam=:assistant_exam, "
                 + "diagnosis=:diagnosis, treatment=:treatment WHERE id=:id AND status='DRAFT'", m);
+        audit("doctor-service", "MEDICAL_RECORD_DRAFT_SAVED", "record:" + id,
+                "registration=" + registrationId + ", patient=" + patientId);
         return id;
     }
 
@@ -81,6 +86,8 @@ public class MedicalRecordService {
                 + "AND status='PAID' AND payment_status='PAID'", Map.of("registration", registrationId));
         if (registrationUpdated == 0) throw new BizException("挂号状态已变化，病历提交未完成");
         completeEpisode(registrationId);
+        audit("doctor-service", "MEDICAL_RECORD_SUBMITTED", "record:" + recordId,
+                "registration=" + registrationId);
     }
 
     private long requiredId(Map<String, Object> body, String key) {
@@ -113,6 +120,8 @@ public class MedicalRecordService {
                 Map.of("id", registrationId));
         if (registrationUpdated == 0) throw new BizException("挂号状态已变化，请刷新后重试");
         completeEpisode(registrationId);
+        audit("doctor-service", "MEDICAL_RECORD_FINISHED", "registration:" + registrationId,
+                "record=" + record.get("id"));
     }
 
     private void completeEpisode(long registrationId) {
@@ -124,9 +133,25 @@ public class MedicalRecordService {
         if (episode == null) return;
         String status = String.valueOf(episode.get("status"));
         if (CareEpisodeService.COMPLETED.equals(status) || CareEpisodeService.FOLLOW_UP.equals(status)) return;
+        long episodeId = ((Number) episode.get("episode_id")).longValue();
+        // 医生提交病历时允许补齐真实接诊链路，但仍禁止 BOOKED 直接跳到 COMPLETED。
+        if (CareEpisodeService.BOOKED.equals(status)) {
+            episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "CHECKIN_RECORDED", "DOCTOR", null,
+                    "record-complete-checkin:" + registrationId, "接诊时补记到院签到", null);
+            status = CareEpisodeService.CHECKED_IN;
+        }
+        if (CareEpisodeService.CHECKED_IN.equals(status) || CareEpisodeService.WAITING_DOCTOR.equals(status)) {
+            episodes.advance(episodeId, CareEpisodeService.IN_CONSULTATION, "CONSULTATION_STARTED", "DOCTOR", null,
+                    "consultation-start:" + registrationId, "医生开始接诊", null);
+        }
         episodes.advance(((Number) episode.get("episode_id")).longValue(), CareEpisodeService.COMPLETED,
                 "VISIT_COMPLETED", "DOCTOR", null, "registration-complete:" + registrationId,
                 "医生已提交病历，门诊事件完成", null);
+    }
+
+    private void audit(String operator, String action, String target, String detail) {
+        db.insert("INSERT INTO operation_audit (operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", operator, "action", action, "target", target, "detail", detail));
     }
 
     public Map<String, Object> detail(long recordId) {
@@ -154,8 +179,9 @@ public class MedicalRecordService {
         return db.query("SELECT r.id registration_id, r.patient_id, r.work_date, r.period, r.status, r.payment_status, "
                 + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                 + "(SELECT m.content FROM pre_triage_message m WHERE m.session_id=s.session_id AND m.role='user' "
-                + "ORDER BY m.id DESC LIMIT 1) chief_complaint, s.reason present_illness, s.reason, s.red_flag, "
-                + "dep.name department, mr.id record_id, mr.status record_status "
+                + "ORDER BY m.id DESC LIMIT 1) chief_complaint, NULL present_illness, s.reason, s.red_flag, "
+                + "dep.name department, mr.id record_id, mr.status record_status, mr.present_illness, mr.assistant_exam, "
+                + "mr.diagnosis, mr.treatment "
                 + "FROM registration r LEFT JOIN patient_profile p ON p.id=r.patient_id "
                 + "LEFT JOIN department dep ON dep.id=r.department_id "
                 + "LEFT JOIN medical_record mr ON mr.registration_id=r.id "
