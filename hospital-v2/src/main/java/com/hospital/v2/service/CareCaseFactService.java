@@ -20,7 +20,8 @@ public class CareCaseFactService {
     private static final Pattern SYMPTOMS = Pattern.compile("胸闷|胸痛|咳嗽|腹痛|头痛|眩晕|头晕|头昏|发热|呼吸困难|气短|气促|恶心|呕吐|腹泻|肚子疼|胃痛|拉肚子|便血|出血|皮疹|尿频|抽搐|烫伤");
     private static final Pattern RED_FLAG_TERMS = Pattern.compile("发热|呼吸困难|胸痛|意识异常|大出血|突发无力");
     private static final Pattern ONSET = Pattern.compile("(?:从|于|在)?(昨晚|昨夜|昨天晚上|今天早上|今早|今天|昨天|前天|刚刚|刚才)开始");
-    private static final Pattern DURATION = Pattern.compile("((?:\\d+|[一二两三四五六七八九十百千万几数]+)\\s*(?:个\\s*)?(小时|天|周|月|年)|持续|反复|多年|长期|很久|最近|一阵子|数月|数周|数天)");
+    private static final Pattern CONCRETE_DURATION = Pattern.compile("((?:\\d+|[一二两三四五六七八九十百千万几数]+)\\s*(?:个\\s*)?(小时|天|周|月|年))");
+    private static final Pattern VAGUE_DURATION = Pattern.compile("(持续|反复|多年|长期|很久|最近|一阵子|数月|数周|数天)");
     private static final Pattern SEVERITY = Pattern.compile("(轻微|轻度|中等|明显|严重|剧烈|难受|越来越重|加重)");
     private static final Pattern AGGRAVATING = Pattern.compile("([^，。；;]{0,12}(?:活动后|运动后|进食后|夜间|躺下后|受凉后)(?:[^，。；;]{0,12})?)");
 
@@ -78,8 +79,14 @@ public class CareCaseFactService {
         if (symptom != null) facts.put("primary_symptom", symptom);
         Matcher onset = ONSET.matcher(text);
         if (onset.find()) facts.put("onset_time", onset.group(1));
-        Matcher duration = DURATION.matcher(text);
-        if (duration.find()) facts.put("duration", duration.group());
+        // 先提取“一个月/3天”等具体时长，避免“持续一个月”被前面的“持续”截断。
+        Matcher concreteDuration = CONCRETE_DURATION.matcher(text);
+        if (concreteDuration.find()) {
+            facts.put("duration", concreteDuration.group(1));
+        } else {
+            Matcher vagueDuration = VAGUE_DURATION.matcher(text);
+            if (vagueDuration.find()) facts.put("duration", vagueDuration.group(1));
+        }
         Matcher severity = SEVERITY.matcher(text);
         if (severity.find()) facts.put("severity", severity.group());
         Matcher aggravating = AGGRAVATING.matcher(text);

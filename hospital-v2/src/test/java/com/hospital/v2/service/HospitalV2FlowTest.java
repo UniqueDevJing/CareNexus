@@ -158,6 +158,17 @@ class HospitalV2FlowTest {
     }
 
     @Test
+    void concrete_duration_wins_over_vague_duration_marker() {
+        long episodeId = ((Number) episodes.openFresh(1L).get("id")).longValue();
+        long sid = preTriage.startSession(1L, episodeId);
+        preTriage.appendUser(sid, "晚上睡不着，持续一个月");
+
+        assertTrue(facts.list(episodeId, 1L).stream().anyMatch(row ->
+                "duration".equals(row.get("fact_key")) && "一个月".equals(row.get("fact_value"))),
+                "具体时长必须优先于“持续”写入事实台账");
+    }
+
+    @Test
     void normal_triage_returns_valid_department() {
         long sid = preTriage.startSession(1L);
         TriageResult r = agent.triage(sid, 1L, "咳嗽一周，夜间加重");
