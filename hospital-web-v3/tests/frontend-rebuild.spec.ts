@@ -95,9 +95,27 @@ test('patient workspace remains usable on a narrow viewport', async ({ page }) =
   await expect(page).toHaveURL(/\/patient\/case$/)
   await expect(page.getByRole('heading', { name: '当前就医事件' })).toBeVisible()
   const sideHeadings = await page.locator('.patient-side-stack > .panel h2').allTextContents()
-  expect(sideHeadings).toEqual(['待确认事实', '这不是诊断结论', '开始风险分流'])
+  expect(sideHeadings).toEqual(['待确认信息', '这不是诊断结论', '开始风险分流'])
   const metrics = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, width: document.documentElement.scrollWidth }))
   expect(metrics.overflow, `narrow viewport overflow: ${metrics.width}px`).toBe(false)
+})
+
+test('patient fact ledger labels symptom and time facts separately', async ({ page }) => {
+  await page.route('**/v2/api/patient/episode/facts*', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ code: 200, data: [
+      { id: 901, fact_key: 'primary_symptom', fact_value: '失眠', status: 'EXTRACTED' },
+      { id: 902, fact_key: 'duration', fact_value: '持续', status: 'EXTRACTED' }
+    ] })
+  }))
+  await login(page)
+  await expect(page.getByRole('heading', { name: '待确认信息', exact: true })).toBeVisible()
+  await expect(page.getByText('症状', { exact: true })).toBeVisible()
+  await expect(page.getByText('持续时长', { exact: true })).toBeVisible()
+  await expect(page.getByText('仍在发生（具体时长未说明）', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '确认症状', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '确认持续时长', exact: true })).toBeVisible()
 })
 
 test('patient progress exposes expandable records and clinical orders from real APIs', async ({ page }) => {
