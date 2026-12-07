@@ -2,7 +2,6 @@ package com.hospital.v2.config;
 
 import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.dao.Db;
-import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import org.springframework.stereotype.Component;
@@ -11,34 +10,58 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 统一 Embedding 出口。
- * - 配置 LLM_API_KEY 且 mode=real：调用 text-embedding-v3（1024 维）。
+ * 统一 Embedding 出口（支持运行时从 ai_model_config 动态刷新配置）。
+ * - 配置 LLM_API_KEY 且 mode=real：调用 OpenAI 兼容向量模型（如 text-embedding-v3）。
  * - 否则：本地哈希词向量降级（维度一致，仅用于本地零依赖验证余弦检索）。
- * 每次调用写 ai_usage_log（use_case=embedding）。
  */
 @Component
 public class EmbeddingGateway {
     private final HospitalProps props;
     private final Db db;
-    private EmbeddingModel remote;
+    private volatile EmbeddingModel remote;
+    private volatile String modelSignature = "";
+    private volatile String activeModelName;
 
     public EmbeddingGateway(HospitalProps props, Db db) {
         this.props = props;
         this.db = db;
-        if (shouldUseReal()) {
-            this.remote = OpenAiEmbeddingModel.builder()
-                    .baseUrl(props.getLlm().getBaseUrl())
-                    .apiKey(props.getLlm().getApiKey())
-                    .modelName(props.getLlm().getEmbeddingModel())
-                    .build();
-        }
+        this.activeModelName = props.getLlm().getEmbeddingModel();
+        refreshModelFromDatabase();
     }
 
-    /** 仅看配置（构造期用，此时 remote 尚未初始化）。 */
     private boolean shouldUseReal() {
         String mode = props.getLlm().getMode();
         return "real".equalsIgnoreCase(mode)
                 || ("auto".equalsIgnoreCase(mode) && props.getLlm().getApiKey() != null && !props.getLlm().getApiKey().isBlank());
+    }
+
+    public synchronized void refreshModelFromDatabase() {
+        if (!shouldUseReal()) {
+            remote = null;
+            modelSignature = "local";
+            activeModelName = "local-hash-" + props.getLlm().getEmbeddingDim();
+            return;
+        }
+        Map<String, Object> row = null;
+        try {
+            row = db.queryOne("SELECT base_url, model FROM ai_model_config "
+                    + "WHERE purpose='EMBEDDING' AND enabled=1 ORDER BY sort, id LIMIT 1", Map.of());
+        } catch (RuntimeException ignored) {
+            // 启动极早期若表尚未就绪则回退到默认配置
+        }
+        String baseUrl = row == null || row.get("base_url") == null || String.valueOf(row.get("base_url")).isBlank()
+                ? props.getLlm().getBaseUrl() : String.valueOf(row.get("base_url"));
+        String modelName = row == null || row.get("model") == null || String.valueOf(row.get("model")).isBlank()
+                ? props.getLlm().getEmbeddingModel() : String.valueOf(row.get("model"));
+        String sig = baseUrl + "|" + modelName;
+        if (sig.equals(modelSignature) && remote != null) return;
+        remote = OpenAiEmbeddingModel.builder()
+                .baseUrl(baseUrl)
+                .apiKey(props.getLlm().getApiKey())
+                .modelName(modelName)
+                .build();
+        activeModelName = modelName;
+        modelSignature = sig;
     }
 
     private boolean useReal() {
@@ -46,6 +69,7 @@ public class EmbeddingGateway {
     }
 
     public float[] embed(String text) {
+        refreshModelFromDatabase();
         long t0 = System.currentTimeMillis();
         try {
             if (useReal()) {
@@ -53,23 +77,24 @@ public class EmbeddingGateway {
                 float[] v = resp.content().vector();
                 dev.langchain4j.model.output.TokenUsage tu = resp.tokenUsage();
                 int tokens = tu == null || tu.totalTokenCount() == null ? 0 : tu.totalTokenCount();
-                logUsage("embedding", props.getLlm().getEmbeddingModel(), tokens, 0,
+                logUsage("embedding", activeModelName, tokens, 0,
                         (int) (System.currentTimeMillis() - t0), true, null);
                 return v;
             }
             float[] v = localEmbed(text);
-            logUsage("embedding", "local-hash-" + props.getLlm().getEmbeddingDim(), 0, 0, (int) (System.currentTimeMillis() - t0), true, null);
+            logUsage("embedding", "local-hash-" + props.getLlm().getEmbeddingDim(), 0, 0,
+                    (int) (System.currentTimeMillis() - t0), true, null);
             return v;
         } catch (Exception e) {
-            logUsage("embedding", props.getLlm().getEmbeddingModel(), 0, 0, (int) (System.currentTimeMillis() - t0), false, e.getMessage());
+            logUsage("embedding", activeModelName, 0, 0, (int) (System.currentTimeMillis() - t0), false, e.getMessage());
             return localEmbed(text);
         }
     }
 
-    /** 本地确定性哈希向量：按字符 Unigram 哈希（中文无空格，整串做 token 会失配）→ 桶累加 → L2 归一化。 */
     private float[] localEmbed(String text) {
         int dim = props.getLlm().getEmbeddingDim();
         float[] v = new float[dim];
+        if (text == null) return v;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (!Character.isLetterOrDigit(c)) continue;
@@ -85,9 +110,8 @@ public class EmbeddingGateway {
     }
 
     private int hash(String s, int i) {
-        return (s.hashCode() * 31 + i * 2654435761L) > Integer.MAX_VALUE
-                ? (int) ((s.hashCode() * 31L + i * 2654435761L) % Integer.MAX_VALUE)
-                : (int) (s.hashCode() * 31L + i * 2654435761L);
+        long h = s.hashCode() * 31L + i * 2654435761L;
+        return h > Integer.MAX_VALUE ? (int) (h % Integer.MAX_VALUE) : (int) h;
     }
 
     private void logUsage(String useCase, String model, int pt, int ct, int ms, boolean ok, String err) {
@@ -104,7 +128,6 @@ public class EmbeddingGateway {
                 + "VALUES (:use_case,:model,:prompt_tokens,:completion_tokens,:total_tokens,:cost_ms,:success,:error_msg)", m);
     }
 
-    /** 余弦相似度。 */
     public static double cosine(float[] a, float[] b) {
         double dot = 0, na = 0, nb = 0;
         int n = Math.min(a.length, b.length);

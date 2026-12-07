@@ -20,14 +20,17 @@ public class DoctorController {
     private final ClinicalOrderService orders;
     private final com.hospital.v2.service.CareEpisodeService episodes;
     private final ManualReviewService manualReviews;
+    private final com.hospital.v2.dao.Db db;
 
     public DoctorController(MedicalRecordService records, CurrentUserService currentUser, ClinicalOrderService orders,
-                            com.hospital.v2.service.CareEpisodeService episodes, ManualReviewService manualReviews) {
+                            com.hospital.v2.service.CareEpisodeService episodes, ManualReviewService manualReviews,
+                            com.hospital.v2.dao.Db db) {
         this.records = records;
         this.currentUser = currentUser;
         this.orders = orders;
         this.episodes = episodes;
         this.manualReviews = manualReviews;
+        this.db = db;
     }
 
     /** Agent 临床接管队列：医生处理高风险、低置信度和信息冲突任务。 */
@@ -117,6 +120,16 @@ public class DoctorController {
                                 @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertDoctorOwnsRegistration(principal, registrationId);
         return Result.ok(orders.doctorExams(registrationId, currentUser.doctorId(principal, null)));
+    }
+
+    @GetMapping("/drugs")
+    public Result<?> searchDrugs(@RequestParam(required = false, defaultValue = "") String q) {
+        String kw = "%" + q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return Result.ok(db.query(
+                "SELECT code, name, ingredient, spec, unit, price FROM drug_catalog "
+                        + "WHERE status='ACTIVE' AND (name LIKE :kw ESCAPE '\\' OR ingredient LIKE :kw ESCAPE '\\' OR code LIKE :kw ESCAPE '\\') "
+                        + "ORDER BY id LIMIT 30",
+                Map.of("kw", kw)));
     }
 
     @GetMapping("/prescriptions")

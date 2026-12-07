@@ -139,7 +139,12 @@ public class ClinicalOrderService {
                 + "result_time=CURRENT_TIMESTAMP WHERE id=:id AND status IN ('ORDERED','SAMPLE_COLLECTED')",
                 Map.of("id", examId, "result", result.trim(), "staff", staffId));
         if (updated == 0) throw new BizException("检查单不存在或当前状态不可回填");
-        episodes.onExamResultRecorded(((Number) bill.get("registration_id")).longValue(), normalizedRole, staffId);
+        long registrationId = ((Number) bill.get("registration_id")).longValue();
+        Map<String, Object> remaining = db.queryOne(
+                "SELECT COUNT(*) cnt FROM exam_order WHERE registration_id=:reg AND status IN ('ORDERED','SAMPLE_COLLECTED')",
+                Map.of("reg", registrationId));
+        boolean allReady = remaining != null && ((Number) remaining.get("cnt")).longValue() == 0L;
+        episodes.onExamResultRecorded(registrationId, normalizedRole, staffId, allReady);
         db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
                 Map.of("operator", normalizedRole + ":" + staffId, "action", "EXAM_RESULT_RECORDED",
                         "target", "exam:" + examId, "detail", "registration=" + bill.get("registration_id")));
@@ -303,6 +308,16 @@ public class ClinicalOrderService {
         String a = allergy.toLowerCase(java.util.Locale.ROOT);
         String d = drugName.toLowerCase(java.util.Locale.ROOT);
         if (a.contains(d)) return true;
+        // 优先查询成分级过敏原关系表（drug_allergen），阻断同成分或交叉过敏药物。
+        List<Map<String, Object>> allergenRows = db.query(
+                "SELECT ingredient, allergen FROM drug_allergen", Map.of());
+        for (Map<String, Object> row : allergenRows) {
+            String ing = text(row.get("ingredient")).toLowerCase(java.util.Locale.ROOT);
+            String alg = text(row.get("allergen")).toLowerCase(java.util.Locale.ROOT);
+            if (!ing.isBlank() && !alg.isBlank() && a.contains(alg) && d.contains(ing)) {
+                return true;
+            }
+        }
         // 过敏史是自由文本（「青霉素过敏」），药品名往往更长（「青霉素钠注射液」），
         // 必须按过敏原词元反向匹配，只看「过敏史是否包含完整药品名」会漏掉整类药物。
         for (String token : a.split("[、，,;；/\\s]+")) {

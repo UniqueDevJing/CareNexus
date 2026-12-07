@@ -26,11 +26,14 @@ import java.util.Map;
 import java.time.LocalDate;
 import java.math.BigDecimal;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** 患者端：智能预问诊（SSE 流式）、发起分诊、预约挂号、病历查看。 */
 @RestController
 @RequestMapping("/api/patient")
 public class PatientController {
+    private static final ExecutorService SSE_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
     private final PreTriageService preTriage;
     private final ReActTriageAgent agent;
     private final RegistrationService registration;
@@ -91,44 +94,75 @@ public class PatientController {
 
     /** 服务端会话索引：即使浏览器缓存被清理，也能找回正在推进的预约会话。 */
     @GetMapping("/session/current")
-    public Result<?> currentSession(@AuthenticationPrincipal AuthPrincipal principal) {
-        Map<String, Object> current = preTriage.resumableSession(currentUser.patientId(principal, null));
+    public Result<?> currentSession(@RequestParam(required = false) Long patientId,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        Map<String, Object> current = preTriage.resumableSession(currentUser.patientId(principal, patientId));
         return Result.ok(current == null ? Map.of("status", "EMPTY") : current);
     }
 
     /** 当前患者最近一条未完成的门诊任务，供刷新和跨页面恢复使用。 */
     @GetMapping("/episode/current")
-    public Result<?> currentEpisode(@AuthenticationPrincipal AuthPrincipal principal) {
-        Map<String, Object> episode = episodes.latestForPatient(currentUser.patientId(principal, null));
+    public Result<?> currentEpisode(@RequestParam(required = false) Long patientId,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        Map<String, Object> episode = episodes.latestForPatient(currentUser.patientId(principal, patientId));
         return Result.ok(episode == null ? Map.of("status", "EMPTY") : episode);
     }
 
     @GetMapping("/episode/timeline")
     public Result<?> episodeTimeline(@RequestParam long episodeId,
+                                     @RequestParam(required = false) Long patientId,
                                      @AuthenticationPrincipal AuthPrincipal principal) {
-        long patientId = currentUser.patientId(principal, null);
+        long ownPatientId = currentUser.patientId(principal, patientId);
         audit(principal, "PHI_READ", "episode:" + episodeId, "resource=episode_timeline");
-        return Result.ok(episodes.currentForPatient(episodeId, patientId));
+        return Result.ok(episodes.currentForPatient(episodeId, ownPatientId));
     }
 
     /** 患者确认 Agent 从原话提取出的事实；原始聊天不会被覆盖。 */
     @GetMapping("/episode/facts")
     public Result<?> episodeFacts(@RequestParam long episodeId,
+                                  @RequestParam(required = false) Long patientId,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
-        long patientId = currentUser.patientId(principal, null);
+        long ownPatientId = currentUser.patientId(principal, patientId);
         audit(principal, "PHI_READ", "episode:" + episodeId, "resource=episode_facts");
-        return Result.ok(facts.list(episodeId, patientId));
+        return Result.ok(facts.list(episodeId, ownPatientId));
     }
 
     @PostMapping("/episode/facts/confirm")
     public Result<?> confirmFact(@RequestBody Map<String, Object> body,
                                  @AuthenticationPrincipal AuthPrincipal principal) {
-        long patientId = currentUser.patientId(principal, null);
+        Long requested = body.get("patientId") == null ? null : Long.valueOf(String.valueOf(body.get("patientId")));
+        long patientId = currentUser.patientId(principal, requested);
         long episodeId = Long.parseLong(String.valueOf(body.get("episodeId")));
         long factId = Long.parseLong(String.valueOf(body.get("factId")));
         boolean accepted = Boolean.parseBoolean(String.valueOf(body.getOrDefault("accepted", true)));
         return Result.ok(facts.confirm(episodeId, patientId, factId, accepted,
                 principal == null ? "patient" : principal.username()));
+    }
+
+    /** 患者提交诊后随访反馈（RECOVERED / IMPROVING / WORSENED）。 */
+    @PostMapping("/episode/follow-up")
+    public Result<?> submitFollowUp(@RequestBody Map<String, Object> body,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        Long requested = body.get("patientId") == null ? null : Long.valueOf(String.valueOf(body.get("patientId")));
+        long patientId = currentUser.patientId(principal, requested);
+        long episodeId = Long.parseLong(String.valueOf(body.get("episodeId")));
+        String outcome = String.valueOf(body.getOrDefault("outcome", "IMPROVING"));
+        String note = body.get("note") == null ? "" : String.valueOf(body.get("note"));
+        audit(principal, "FOLLOW_UP_SUBMITTED", "episode:" + episodeId, "outcome=" + outcome);
+        return Result.ok(episodes.submitFollowUp(episodeId, patientId, outcome, note));
+    }
+
+    /** 患者上传化验单/药盒图片或附注，解析后写入待确认事实账本。 */
+    @PostMapping("/attachment/analyze")
+    public Result<?> analyzeAttachment(@RequestBody Map<String, Object> body,
+                                       @AuthenticationPrincipal AuthPrincipal principal) {
+        Long requested = body.get("patientId") == null ? null : Long.valueOf(String.valueOf(body.get("patientId")));
+        long patientId = currentUser.patientId(principal, requested);
+        long episodeId = Long.parseLong(String.valueOf(body.get("episodeId")));
+        String fileName = body.get("fileName") == null ? "" : String.valueOf(body.get("fileName"));
+        String note = body.get("note") == null ? "" : String.valueOf(body.get("note"));
+        audit(principal, "ATTACHMENT_ANALYZED", "episode:" + episodeId, "file=" + fileName);
+        return Result.ok(facts.analyzeAttachment(episodeId, patientId, fileName, note));
     }
 
     /** 恢复患者刷新页面前的会话，避免前端看似“失忆”。 */
@@ -156,11 +190,13 @@ public class PatientController {
 
         // 将最近一次分诊建议和预约结果一并恢复，刷新后仍可继续完成预约。
         Map<String, Object> suggestion = db.queryOne(
-                "SELECT s.id AS suggestion_id, s.department_id, dep.name AS department_name, "
-                        + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, s.status, "
-                        + "s.registered, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time "
+                "SELECT s.id AS suggestion_id, s.department_id, dep.name AS department_name, dep.location_guide, "
+                        + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, "
+                        + "s.urgency_level, s.alt_department_id, alt.name AS alt_department_name, s.alt_condition, s.pre_visit_advice, "
+                        + "s.reason, s.status, s.registered, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time "
                 + "FROM triage_suggestion s "
                 + "LEFT JOIN department dep ON dep.id=s.department_id "
+                + "LEFT JOIN department alt ON alt.id=s.alt_department_id "
                 + "LEFT JOIN doctor doc ON doc.id=s.doctor_id "
                         + "WHERE s.session_id=:session AND s.patient_id=:patient "
                         + "ORDER BY s.id DESC LIMIT 1",
@@ -240,7 +276,7 @@ public class PatientController {
             } catch (Exception e) {
                 em.completeWithError(e);
             }
-        });
+        }, SSE_EXECUTOR);
         return em;
     }
 
@@ -297,11 +333,16 @@ public class PatientController {
     }
 
     @GetMapping("/available-slots")
-    public Result<?> availableSlots(@RequestParam long suggestionId, @AuthenticationPrincipal AuthPrincipal principal) {
+    public Result<?> availableSlots(@RequestParam long suggestionId,
+                                    @RequestParam(required = false) Long patientId,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertPatientOwnsSuggestion(principal, suggestionId);
-        long patientId = currentUser.patientId(principal, null);
-        List<Map<String, Object>> slots = registration.availableSlots(suggestionId, patientId);
-        episodes.onSlotsLoaded(suggestionId, patientId, !slots.isEmpty());
+        Map<String, Object> sug = db.queryOne("SELECT patient_id FROM triage_suggestion WHERE id=:id",
+                Map.of("id", suggestionId));
+        Long sugPatient = sug != null && sug.get("patient_id") instanceof Number n ? n.longValue() : patientId;
+        long ownPatientId = currentUser.patientId(principal, sugPatient);
+        List<Map<String, Object>> slots = registration.availableSlots(suggestionId, ownPatientId);
+        episodes.onSlotsLoaded(suggestionId, ownPatientId, !slots.isEmpty());
         return Result.ok(slots);
     }
 
@@ -311,7 +352,10 @@ public class PatientController {
                               @RequestParam(required = false) Long patientId,
                               @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertPatientOwnsSuggestion(principal, suggestionId);
-        long ownPatientId = currentUser.patientId(principal, patientId);
+        Map<String, Object> sug = db.queryOne("SELECT patient_id FROM triage_suggestion WHERE id=:id",
+                Map.of("id", suggestionId));
+        Long sugPatient = sug != null && sug.get("patient_id") instanceof Number n ? n.longValue() : patientId;
+        long ownPatientId = currentUser.patientId(principal, sugPatient);
         Map<String, Object> result = registration.register(suggestionId, ownPatientId, scheduleId);
         audit(principal, "REGISTRATION_CREATED", "suggestion:" + suggestionId,
                 "patient=" + ownPatientId + ", schedule=" + scheduleId);
@@ -396,6 +440,83 @@ public class PatientController {
         return Result.ok(records.detail(recordId));
     }
 
+    /** 家庭就诊人列表（支持本人、父母、子女等多成员切换）。 */
+    @GetMapping("/profiles")
+    public Result<?> profiles(@AuthenticationPrincipal AuthPrincipal principal) {
+        if ("admin".equals(principal.role())) {
+            List<Map<String, Object>> rows = db.query("SELECT * FROM patient_profile ORDER BY is_default DESC, id ASC LIMIT 50", Map.of());
+            rows.forEach(this::maskSensitiveFields);
+            return Result.ok(rows);
+        }
+        List<Map<String, Object>> rows = db.query(
+                "SELECT * FROM patient_profile WHERE user_id=:u ORDER BY is_default DESC, id ASC",
+                Map.of("u", principal.userId()));
+        rows.forEach(this::maskSensitiveFields);
+        return Result.ok(rows);
+    }
+
+    /** 新增家庭就诊人档案（最多绑定 10 名成员）。 */
+    @PostMapping("/profiles")
+    @Transactional
+    public Result<?> createFamilyProfile(@RequestBody Map<String, Object> body,
+                                         @AuthenticationPrincipal AuthPrincipal principal) {
+        if (principal == null || !"patient".equals(principal.role())) {
+            throw new BizException("仅患者账号可添加家庭就诊人");
+        }
+        Map<String, Object> countRow = db.queryOne("SELECT COUNT(*) cnt FROM patient_profile WHERE user_id=:u",
+                Map.of("u", principal.userId()));
+        if (countRow != null && ((Number) countRow.get("cnt")).longValue() >= 10) {
+            throw new BizException("单个账号最多绑定 10 位家庭就诊人");
+        }
+        String name = textOrNull(body.get("name"));
+        if (name == null || name.length() > 32) throw new BizException("请填写就诊人姓名（不超过 32 个字符）");
+        String relation = textOrNull(body.get("relation"));
+        if (relation == null) relation = "OTHER";
+        String gender = textOrNull(body.get("gender"));
+        Integer age = body.get("age") == null || String.valueOf(body.get("age")).isBlank()
+                ? null : Integer.parseInt(String.valueOf(body.get("age")));
+        if (age != null && (age < 0 || age > 130)) throw new BizException("年龄范围必须在 0-130 之间");
+        int isPregnant = Boolean.TRUE.equals(body.get("is_pregnant")) || "1".equals(String.valueOf(body.get("is_pregnant"))) ? 1 : 0;
+        Integer gestationalWeeks = body.get("gestational_weeks") == null || String.valueOf(body.get("gestational_weeks")).isBlank()
+                ? null : Integer.parseInt(String.valueOf(body.get("gestational_weeks")));
+
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("user_id", principal.userId());
+        p.put("name", name);
+        p.put("gender", gender == null ? "" : gender);
+        p.put("age", age);
+        p.put("relation", relation.toUpperCase(java.util.Locale.ROOT));
+        p.put("allergic_history", textOrNull(body.get("allergic_history")) == null ? "" : textOrNull(body.get("allergic_history")));
+        p.put("past_history", textOrNull(body.get("past_history")) == null ? "" : textOrNull(body.get("past_history")));
+        p.put("is_pregnant", isPregnant);
+        p.put("gestational_weeks", gestationalWeeks);
+        String phone = plainSensitive(body.get("phone"));
+        String idCard = plainSensitive(body.get("id_card"));
+        p.put("phone", phone == null ? null : crypto.encrypt(phone));
+        p.put("id_card", idCard == null ? null : crypto.encrypt(idCard));
+        p.put("id_card_hash", idCard == null ? null : crypto.sha256(idCard));
+        long id = db.insert("INSERT INTO patient_profile (user_id, name, gender, age, relation, is_default, "
+                + "allergic_history, past_history, is_pregnant, gestational_weeks, phone, id_card, id_card_hash) "
+                + "VALUES (:user_id,:name,:gender,:age,:relation,0,:allergic_history,:past_history,:is_pregnant,:gestational_weeks,:phone,:id_card,:id_card_hash)", p);
+        audit(principal, "FAMILY_PROFILE_CREATED", "patient:" + id, "relation=" + p.get("relation"));
+        Map<String, Object> created = db.queryOne("SELECT * FROM patient_profile WHERE id=:id", Map.of("id", id));
+        if (created != null) maskSensitiveFields(created);
+        return Result.ok(created);
+    }
+
+    /** 切换当前默认就诊人。 */
+    @PostMapping("/profiles/default")
+    @Transactional
+    public Result<?> setDefaultProfile(@RequestBody Map<String, Object> body,
+                                       @AuthenticationPrincipal AuthPrincipal principal) {
+        long requested = Long.parseLong(String.valueOf(body.get("patientId")));
+        long ownPatientId = currentUser.patientId(principal, requested);
+        db.update("UPDATE patient_profile SET is_default=0 WHERE user_id=:u", Map.of("u", principal.userId()));
+        db.update("UPDATE patient_profile SET is_default=1 WHERE id=:id AND user_id=:u",
+                Map.of("id", ownPatientId, "u", principal.userId()));
+        return Result.ok(Map.of("defaultPatientId", ownPatientId));
+    }
+
     // ---- 个人档案（查看/维护性别、年龄、慢病史、过敏史） ----
     @GetMapping("/profile")
     public Result<?> profile(@RequestParam(required = false) Long patientId,
@@ -426,6 +547,15 @@ public class PatientController {
         }
         String sql = "UPDATE patient_profile SET name=:name, gender=:gender, age=:age, "
                 + "allergic_history=:allergic_history, past_history=:past_history";
+        if (body.containsKey("is_pregnant")) {
+            safe.put("is_pregnant", Boolean.TRUE.equals(body.get("is_pregnant")) || "1".equals(String.valueOf(body.get("is_pregnant"))) ? 1 : 0);
+            sql += ", is_pregnant=:is_pregnant";
+        }
+        if (body.containsKey("gestational_weeks")) {
+            safe.put("gestational_weeks", body.get("gestational_weeks") == null || String.valueOf(body.get("gestational_weeks")).isBlank()
+                    ? null : Integer.parseInt(String.valueOf(body.get("gestational_weeks"))));
+            sql += ", gestational_weeks=:gestational_weeks";
+        }
         if (phone != null) sql += ", phone=:phone";
         if (idCard != null) sql += ", id_card=:id_card, id_card_hash=:id_card_hash";
         db.update(sql + " WHERE id=:id", safe);
@@ -436,7 +566,8 @@ public class PatientController {
     @Transactional
     public Result<?> recharge(@RequestBody Map<String, Object> body,
                               @AuthenticationPrincipal AuthPrincipal principal) {
-        long patientId = currentUser.patientId(principal, null);
+        Long requested = body.get("patientId") == null ? null : Long.valueOf(String.valueOf(body.get("patientId")));
+        long patientId = currentUser.patientId(principal, requested);
         BigDecimal amount;
         try { amount = new BigDecimal(String.valueOf(body.get("amount"))); }
         catch (RuntimeException e) { throw new BizException("充值金额格式无效"); }

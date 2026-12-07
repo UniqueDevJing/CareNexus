@@ -24,6 +24,28 @@ import java.time.LocalDate;
  */
 @Service
 public class ToolCenter {
+    private static final Map<String, List<String>> COLLOQUIAL_SYNONYMS = Map.ofEntries(
+            Map.entry("嗓子", List.of("咽喉痛", "咽痛")),
+            Map.entry("喉咙", List.of("咽喉痛", "咽痛")),
+            Map.entry("吞咽痛", List.of("咽喉痛")),
+            Map.entry("拉稀", List.of("腹泻")),
+            Map.entry("拉肚子", List.of("腹泻")),
+            Map.entry("肚子疼", List.of("腹痛")),
+            Map.entry("胃疼", List.of("腹痛", "反酸")),
+            Map.entry("胃痛", List.of("腹痛", "反酸")),
+            Map.entry("胃胀", List.of("腹痛", "反酸")),
+            Map.entry("心慌", List.of("心悸")),
+            Map.entry("心跳快", List.of("心悸")),
+            Map.entry("气短", List.of("气促", "呼吸困难")),
+            Map.entry("喘不上气", List.of("呼吸困难", "喘息")),
+            Map.entry("起疹子", List.of("皮疹", "荨麻疹")),
+            Map.entry("皮肤痒", List.of("皮疹", "湿疹")),
+            Map.entry("红眼", List.of("眼痛")),
+            Map.entry("看不清", List.of("视力模糊")),
+            Map.entry("发烧", List.of("发热")),
+            Map.entry("头疼", List.of("头痛"))
+    );
+
     private final Db db;
     private final KnowledgeService knowledge;
     private final HospitalProps props;
@@ -119,23 +141,40 @@ public class ToolCenter {
     }
 
     private String departmentQuery(String kw) {
-        Map<String, Object> p = new LinkedHashMap<>();
-        p.put("kw", likePattern(kw));
-        List<Map<String, Object>> rows = db.query(
-                "SELECT id, name, code, description FROM department WHERE (name LIKE :kw ESCAPE '\\' OR code LIKE :kw ESCAPE '\\')", p);
-        if (!rows.isEmpty()) {
-            return JsonUtils.toJson(Map.of("count", rows.size(), "matched_by", "department_name", "departments", rows));
-        }
-        // 容错：按科室名查不到时，联动「症状→科室」映射表（模型常用症状词当关键词）
-        List<Map<String, Object>> mapped = db.query(
-                "SELECT d.id, d.name, d.code, d.description, m.symptom_keyword, m.weight "
-                        + "FROM symptom_department_map m JOIN department d ON d.id=m.department_id "
-                        + "WHERE m.symptom_keyword LIKE :kw ESCAPE '\\' ORDER BY m.weight DESC", p);
-        if (!mapped.isEmpty()) {
-            return JsonUtils.toJson(Map.of("count", mapped.size(), "matched_by", "symptom_map", "departments", mapped));
+        for (String term : expandSynonyms(kw)) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("kw", likePattern(term));
+            List<Map<String, Object>> rows = db.query(
+                    "SELECT id, name, code, description, location_guide FROM department WHERE (name LIKE :kw ESCAPE '\\' OR code LIKE :kw ESCAPE '\\')", p);
+            if (!rows.isEmpty()) {
+                return JsonUtils.toJson(Map.of("count", rows.size(), "matched_by", "department_name", "departments", rows));
+            }
+            List<Map<String, Object>> mapped = db.query(
+                    "SELECT d.id, d.name, d.code, d.description, d.location_guide, m.symptom_keyword, m.weight "
+                            + "FROM symptom_department_map m JOIN department d ON d.id=m.department_id "
+                            + "WHERE m.symptom_keyword LIKE :kw ESCAPE '\\' ORDER BY m.weight DESC", p);
+            if (!mapped.isEmpty()) {
+                return JsonUtils.toJson(Map.of("count", mapped.size(), "matched_by", "symptom_map", "departments", mapped));
+            }
         }
         return JsonUtils.toJson(Map.of("count", 0, "matched_by", "none", "departments", List.of(),
                 "hint", "未匹配到科室，请换关键词或先调 symptom_tag_search"));
+    }
+
+    private List<String> expandSynonyms(String kw) {
+        List<String> terms = new ArrayList<>();
+        if (kw != null && !kw.isBlank()) {
+            String trimmed = kw.trim();
+            terms.add(trimmed);
+            for (Map.Entry<String, List<String>> entry : COLLOQUIAL_SYNONYMS.entrySet()) {
+                if (trimmed.contains(entry.getKey())) {
+                    for (String syn : entry.getValue()) {
+                        if (!terms.contains(syn)) terms.add(syn);
+                    }
+                }
+            }
+        }
+        return terms;
     }
 
     private String doctorQuery(Long deptId, String title) {
@@ -202,13 +241,20 @@ public class ToolCenter {
     }
 
     private String symptomSearch(String kw) {
-        Map<String, Object> p = new LinkedHashMap<>();
-        p.put("kw", likePattern(kw));
-        List<Map<String, Object>> tags = db.query(
-                "SELECT id, name, department_id, description FROM symptom_tag WHERE (name LIKE :kw ESCAPE '\\' OR description LIKE :kw ESCAPE '\\')", p);
-        List<Map<String, Object>> maps = db.query(
-                "SELECT symptom_keyword, department_id, weight FROM symptom_department_map WHERE symptom_keyword LIKE :kw", p);
-        return JsonUtils.toJson(Map.of("tags", tags, "deptHints", maps));
+        List<Map<String, Object>> allTags = new ArrayList<>();
+        List<Map<String, Object>> allMaps = new ArrayList<>();
+        Set<Object> seenTagIds = new LinkedHashSet<>();
+        for (String term : expandSynonyms(kw)) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("kw", likePattern(term));
+            for (Map<String, Object> t : db.query(
+                    "SELECT id, name, department_id, description FROM symptom_tag WHERE (name LIKE :kw ESCAPE '\\' OR description LIKE :kw ESCAPE '\\')", p)) {
+                if (seenTagIds.add(t.get("id"))) allTags.add(t);
+            }
+            allMaps.addAll(db.query(
+                    "SELECT symptom_keyword, department_id, weight FROM symptom_department_map WHERE symptom_keyword LIKE :kw ESCAPE '\\'", p));
+        }
+        return JsonUtils.toJson(Map.of("tags", allTags, "deptHints", allMaps));
     }
 
     private String knowledgeRetrieve(String query, Long topK) {

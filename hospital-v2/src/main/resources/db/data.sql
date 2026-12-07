@@ -15,18 +15,21 @@ INSERT INTO user_account (id, username, password, real_name, role, phone) VALUES
     (7, 'clinical', '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '临床负责人', 'clinical_lead', '13900000006'),
     (8, 'ops',      '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '平台运营',   'ops_admin', '13900000007');
 
--- 2. 科室（10 个）
-INSERT INTO department (id, name, code, description, icon) VALUES
-    (1,  '呼吸内科',   'resp',   '咳嗽、哮喘、慢阻肺、肺部感染',   'lungs'),
-    (2,  '心血管内科', 'card',   '高血压、冠心病、心律失常、胸闷胸痛', 'heart'),
-    (3,  '消化内科',   'gastro', '腹痛腹泻、反酸烧心、肝胆胃肠疾病', 'stomach'),
-    (4,  '神经内科',   'neuro',  '头痛眩晕、脑血管病、肢体麻木',   'brain'),
-    (5,  '急诊科',     'emerg',  '危急重症绿色通道、胸痛中心',     'cross'),
-    (6,  '骨科',       'ortho',  '骨折、关节痛、运动损伤',         'bone'),
-    (7,  '儿科',       'pedia',  '儿童发热咳嗽、呼吸道感染、发育评估', 'child'),
-    (8,  '内分泌科',   'endo',   '糖尿病、甲状腺疾病、代谢异常',   'gland'),
-    (9,  '普外科',     'surg',   '阑尾炎、疝气、胆石症、体表肿物', 'knife'),
-    (10, '耳鼻喉科',   'ent',    '耳鸣听力下降、鼻炎鼻窦炎、咽喉肿痛', 'ear');
+-- 2. 科室（13 个，含人群/性别约束与院内楼层导航）
+INSERT INTO department (id, name, code, description, icon, min_age, max_age, allowed_gender, location_guide) VALUES
+    (1,  '呼吸内科',   'resp',   '咳嗽、哮喘、慢阻肺、肺部感染',   'lungs',   14, 150, 'ALL', '门诊楼 2 层 A 区'),
+    (2,  '心血管内科', 'card',   '高血压、冠心病、心律失常、胸闷胸痛', 'heart',  14, 150, 'ALL', '门诊楼 2 层 B 区'),
+    (3,  '消化内科',   'gastro', '腹痛腹泻、反酸烧心、肝胆胃肠疾病', 'stomach', 14, 150, 'ALL', '门诊楼 3 层 A 区'),
+    (4,  '神经内科',   'neuro',  '头痛眩晕、脑血管病、肢体麻木',   'brain',   14, 150, 'ALL', '门诊楼 3 层 B 区'),
+    (5,  '急诊科',     'emerg',  '危急重症绿色通道、胸痛中心',     'cross',   0,  150, 'ALL', '急诊楼 1 层绿色通道'),
+    (6,  '骨科',       'ortho',  '骨折、关节痛、运动损伤',         'bone',    0,  150, 'ALL', '门诊楼 1 层 C 区'),
+    (7,  '儿科',       'pedia',  '儿童发热咳嗽、呼吸道感染、发育评估', 'child',   0,  14,  'ALL', '儿科楼 1 层大厅'),
+    (8,  '内分泌科',   'endo',   '糖尿病、甲状腺疾病、代谢异常',   'gland',   14, 150, 'ALL', '门诊楼 4 层 A 区'),
+    (9,  '普外科',     'surg',   '阑尾炎、疝气、胆石症、体表肿物', 'knife',   0,  150, 'ALL', '门诊楼 4 层 B 区'),
+    (10, '耳鼻喉科',   'ent',    '耳鸣听力下降、鼻炎鼻窦炎、咽喉肿痛', 'ear',     0,  150, 'ALL', '门诊楼 5 层 A 区'),
+    (11, '妇产科',     'obgyn',  '孕期产检、妇科炎症、异常子宫出血、下腹痛', 'heart', 12, 80, 'F', '妇幼楼 2 层 A 区'),
+    (12, '皮肤科',     'derm',   '皮疹、湿疹、荨麻疹、过敏性皮炎', 'sun',     0,  150, 'ALL', '门诊楼 5 层 B 区'),
+    (13, '眼科',       'oph',    '眼红眼痛、视力模糊、结膜炎',     'eye',     0,  150, 'ALL', '门诊楼 5 层 C 区');
 
 -- 3. 医生（16 个）
 INSERT INTO doctor (id, name, department_id, title, specialty, good_at) VALUES
@@ -45,7 +48,10 @@ INSERT INTO doctor (id, name, department_id, title, specialty, good_at) VALUES
     (13, '何秀兰', 9,  '主治医师',   '普外常见病',     '阑尾炎、体表肿物切除'),
     (14, '褚天明', 10, '副主任医师', '耳鼻咽喉',       '眩晕耳石症、鼻窦炎内镜手术'),
     (15, '沈书瑶', 3,  '主治医师',   '消化内镜',       '胃肠镜检查、息肉切除'),
-    (16, '韩雪',   4,  '主治医师',   '神经免疫',       '重症肌无力、周围神经病');
+    (16, '韩雪',   4,  '主治医师',   '神经免疫',       '重症肌无力、周围神经病'),
+    (17, '林婉仪', 11, '副主任医师', '围产保健与妇科', '孕期出血腹痛评估、盆腔炎与月经失调'),
+    (18, '陆明远', 12, '主治医师',   '过敏性皮肤病',   '湿疹、荨麻疹、药疹鉴别'),
+    (19, '顾清',   13, '副主任医师', '眼表与眼底病',   '急性结膜炎、眼痛视力下降排查');
 
 -- 演示医生账号必须绑定默认分诊会命中的医生，确保患者→医生接诊验收链路可闭环。
 UPDATE doctor SET user_id=NULL WHERE user_id=2;
@@ -147,12 +153,14 @@ INSERT INTO symptom_department_map (symptom_keyword, department_id, weight) VALU
     ('发热', 7, 2), ('小儿', 7, 3), ('儿童咳嗽', 7, 3),
     ('糖尿病', 8, 3), ('血糖', 8, 3), ('多饮多尿', 8, 3), ('甲状腺', 8, 3),
     ('阑尾炎', 9, 3), ('疝气', 9, 3), ('胆结石', 9, 3),
-    ('耳鸣', 10, 2), ('鼻炎', 10, 2), ('咽喉痛', 10, 2);
+    ('耳鸣', 10, 2), ('鼻炎', 10, 2), ('咽喉痛', 10, 2),
+    ('皮疹', 12, 3), ('湿疹', 12, 3), ('荨麻疹', 12, 3),
+    ('眼痛', 13, 3), ('视力模糊', 13, 3), ('孕期', 11, 3), ('痛经', 11, 3);
 
 -- 13. AI 模型配置（对话 + 向量 + Prompt 模板）
 INSERT INTO ai_model_config (id, name, provider, base_url, model, purpose, prompt_template, enabled, sort) VALUES
     (1, 'Qwen-Flash（对话/分诊）', 'dashscope', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-flash', 'CHAT',
-     '你是智慧医院分诊 Agent。标准流程：symptom_tag_search → department_query → doctor_query → schedule_query → 输出 JSON。科室医生必须查库核验，危急征象代码硬拦截。', 1, 10),
+     '你是智慧医院导诊分流 Agent。患者档案、已确认事实和循证知识已预置在上下文中；请按需并发调用 department_query、doctor_query、schedule_query 核查科室、医生及可用号源，并输出带紧急度与备选鉴别条件的 JSON。危急征象由代码硬拦截。', 1, 10),
     (2, 'Text-Embedding-V3（向量）', 'dashscope', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'text-embedding-v3', 'EMBEDDING',
      NULL, 1, 20),
     (3, 'Qwen-Plus（备用对话）', 'dashscope', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus', 'CHAT',
@@ -239,3 +247,15 @@ INSERT INTO knowledge_segment (id, doc_id, base_id, content, vector_status) VALU
     (28, 7, 4, '儿童出现持续高热、呼吸急促或困难、发绀、精神反应差、反复呕吐、脱水或病情进行性加重时，应及时到医疗机构评估。', 'PENDING'),
     (29, 7, 4, '儿童呼吸道感染的抗感染治疗需要结合年龄、病原学、病情严重程度和耐药风险由医生选择，不能依据网络内容自行购买抗生素。', 'PENDING'),
     (30, 7, 4, '儿童肺炎的家庭观察应关注呼吸负担、饮水进食、尿量、精神状态和症状趋势；任何危险信号出现都应停止线上分诊并转线下就医。', 'PENDING');
+
+-- 15. 成分级过敏原关系（常见交叉过敏阻断）
+INSERT INTO drug_allergen (ingredient, allergen, severity) VALUES
+    ('阿莫西林', '青霉素', 'SEVERE'),
+    ('氨苄西林', '青霉素', 'SEVERE'),
+    ('哌拉西林', '青霉素', 'SEVERE'),
+    ('头孢克洛', '头孢', 'SEVERE'),
+    ('头孢呋辛', '头孢', 'SEVERE'),
+    ('复方新诺明', '磺胺', 'SEVERE'),
+    ('磺胺嘧啶', '磺胺', 'SEVERE'),
+    ('布洛芬', '阿司匹林', 'WARNING'),
+    ('双氯芬酸', '阿司匹林', 'WARNING');

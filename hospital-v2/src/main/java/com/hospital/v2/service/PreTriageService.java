@@ -2,55 +2,69 @@ package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.common.NegationAwareMatcher;
+import com.hospital.v2.config.LlmGateway;
 import com.hospital.v2.dao.Db;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.UserMessage;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
 import java.util.regex.Pattern;
 
 /**
- * 智能预问诊：多轮 SSE 追问（简练、口语化），会话记忆落库；
- * 分诊后会话被锁定，不能再追问，避免建议与上下文发生漂移。
+ * 智能预问诊：
+ * 1) 先读取患者纵向档案与历史病历（借鉴 TriageAide 个性化问诊）；
+ * 2) 优先通过 LlmGateway 流式生成临床鉴别追问；离线/降级时使用扩展规则兜底；
+ * 3) 废除死板 VISIT_GOAL 门槛，达到核心槽位或轮次上限即平滑推进分诊。
  */
 @Service
 public class PreTriageService {
-    // 患者常用“几个月/三个月以来/长期”等自然表达描述时长，不能只识别“3个月”。
-    // 该门槛只判断事实是否已被表达，不替代模型做医疗判断。
+    private static final int MAX_PRE_TRIAGE_TURNS = 4;
     private static final Pattern DURATION = Pattern.compile(
             "((?:\\d+|[一二两三四五六七八九十百千万几数]+)\\s*(?:个\\s*)?(小时|天|周|月|年)"
                     + "|昨晚|昨夜|昨天晚上|今早|今天早上|前天|今天|昨天|刚刚|刚才|多年|数月|数周|数天)");
-    // 必须是患者对风险问题的明确答复；单纯提到主诉（例如“发热三天”）不算筛查完成。
     private static final Pattern SAFETY_RESPONSE = Pattern.compile(
             "(?:没有|无|否认|未见|未有|未出现|不伴(?:有)?)[^。；！？!?]{0,40}"
                     + "(?:发热|发烧|呼吸困难|呼吸急促|气促|喘|胸痛|意识异常|意识模糊|出血|抽搐|自伤|自杀)"
                     + "|(?:有|出现|伴有|伴随|同时有|还伴有)[^。；！？!?]{0,12}"
                     + "(?:发热|发烧|呼吸困难|呼吸急促|气促|喘|胸痛|意识异常|意识模糊|出血|抽搐|自伤|自杀)");
-    private static final Pattern SHORT_SAFETY_ANSWER = Pattern.compile("^(?:没有|无|否认|都没有|没有上述情况|没有这些)[。！!？?]?$" );
+    private static final Pattern SHORT_SAFETY_ANSWER = Pattern.compile("^(?:没有|无|否认|都没有|没有上述情况|没有这些)[。！!？?]?$");
     private static final Pattern SAFETY_QUESTION = Pattern.compile("(?:有没有|是否).{0,30}(?:发热|发烧|呼吸|胸痛|意识|出血|抽搐)");
-    private static final Pattern PRIMARY_SYMPTOM = Pattern.compile("(咳嗽|咳痰|胸闷|胸痛|腹痛|腹泻|恶心|呕吐|头痛|眩晕|头晕|头昏|心悸|乏力|失眠|睡不着|睡眠|关节|腰痛|皮疹|鼻塞|咽痛|耳鸣|麻木|疼痛|不适|症状|出血|气促|喘|发热|发烧|肚子疼|胃痛|拉肚子|便血|尿频|抽搐|烫伤)");
-    private static final Pattern VISIT_GOAL = Pattern.compile("(预约|挂号|就诊|看病|门诊|医生|建议|咨询|检查)");
-    private static final Pattern PRIORITY_SAFETY = Pattern.compile("(自杀|不想活|自残|伤害自己|孕期出血|怀孕出血|车祸|交通事故|昏迷|中毒|呼吸困难|胸痛|偏瘫|意识丧失|服药过量|药物过量|安眠药|农药|烫伤|溺水|动物咬伤|幻觉|妄想)");
+    private static final Pattern PRIMARY_SYMPTOM = Pattern.compile(
+            "(咳嗽|咳痰|胸闷|胸痛|腹痛|腹泻|恶心|呕吐|头痛|头疼|眩晕|头晕|头昏|心悸|心慌|乏力|失眠|睡不着|睡眠|"
+                    + "关节|腰痛|皮疹|湿疹|荨麻疹|鼻塞|咽痛|嗓子疼|耳鸣|麻木|疼痛|不适|症状|出血|气促|喘|发热|发烧|"
+                    + "肚子疼|胃痛|胃胀|反酸|烧心|拉肚子|拉稀|便血|尿频|尿痛|抽搐|烫伤|眼痛|眼红|视力模糊|痛经)");
+    private static final Pattern PRIORITY_SAFETY = Pattern.compile(
+            "(自杀|不想活|自残|伤害自己|孕期出血|怀孕出血|车祸|交通事故|昏迷|中毒|呼吸困难|胸痛|偏瘫|意识丧失|服药过量|药物过量|安眠药|农药|烫伤|溺水|动物咬伤|幻觉|妄想)");
     private static final String NEXT_STEP_REPLY = "我已记录你提供的信息。下一步请点击右侧「开始风险分流」，系统才会核对就诊方向和当前号源；目前还没有生成分流建议。";
-    /** 危机响应固定文案：不追问症状，直接给出可执行的求助路径。 */
     private static final String CRISIS_REPLY = "你提到的情况需要立刻由专业人员接手，请不要独自承受。"
             + "请立即拨打 120 急救电话或前往就近急诊；如需心理援助，可拨打全国统一心理援助热线 12356。"
             + "如果身边有人，请让对方陪着你。";
+
     private final Db db;
     private final CareCaseFactService facts;
+    private final LlmGateway llm;
 
     public PreTriageService(Db db, CareCaseFactService facts) {
+        this(db, facts, null);
+    }
+
+    @Autowired
+    public PreTriageService(Db db, CareCaseFactService facts, LlmGateway llm) {
         this.db = db;
         this.facts = facts;
+        this.llm = llm;
     }
 
     public long startSession(Long patientId) {
         return startSession(patientId, null);
     }
 
-    /** 创建与一次门诊任务绑定的对话；旧调用保留兼容，避免历史接口直接失效。 */
     public long startSession(Long patientId, Long episodeId) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("patient_id", patientId == null ? 0 : patientId);
@@ -59,11 +73,6 @@ public class PreTriageService {
                 + "VALUES (:patient_id,:episode_id,'ACTIVE')", m);
     }
 
-    /**
-     * 找回患者尚未结束的最近一次会话。
-     * 会话恢复不能依赖浏览器 localStorage：换设备、清理缓存或重新登录后，
-     * 服务端仍必须知道患者正在推进哪一次就诊任务，否则智能体会退化成每次从零开始。
-     */
     public Map<String, Object> resumableSession(long patientId) {
         return db.queryOne("SELECT s.id AS session_id, s.episode_id, s.status AS session_status, "
                         + "s.locked, e.status AS episode_status "
@@ -107,53 +116,64 @@ public class PreTriageService {
                                java.util.function.Consumer<String> onComplete,
                                java.util.function.Consumer<Throwable> onError) {
         if (isLocked(sessionId)) return false;
-        // 危机表达必须先于任何追问：自杀意念、服药过量、重大外伤不能再被要求「描述身体症状」。
         if (hasPrioritySafetySignal(userText)) {
             appendAssistant(sessionId, CRISIS_REPLY);
             onToken.accept(CRISIS_REPLY);
             onComplete.accept(CRISIS_REPLY);
             return true;
         }
-        // 流式通道也必须经过与普通通道相同的事实门槛。此前这里直接把请求交给
-        // 模型，模型偶尔会在信息不完整时给出科室/预约建议，前端又只能依赖结束标记
-        // 触发分诊，导致“看起来回答了，但业务没有进入下一步”的断链。
         Readiness readiness = assessReadiness(sessionId, userText);
-        if (!readiness.ready()) {
-            String reply = nextQuestion(readiness);
-            appendAssistant(sessionId, reply);
-            onToken.accept(reply);
-            onComplete.accept(reply);
+        if (readiness.ready()) {
+            appendAssistant(sessionId, NEXT_STEP_REPLY);
+            onToken.accept(NEXT_STEP_REPLY);
+            onComplete.accept(NEXT_STEP_REPLY);
             return true;
         }
-        appendAssistant(sessionId, NEXT_STEP_REPLY);
-        onToken.accept(NEXT_STEP_REPLY);
-        onComplete.accept(NEXT_STEP_REPLY);
+        if (llm != null && llm.isReal()) {
+            String systemPrompt = buildClinicalIntakeSystemPrompt(sessionId, readiness);
+            List<ChatMessage> conversation = buildConversation(sessionId);
+            boolean started = llm.streamText(systemPrompt, conversation, onToken, full -> {
+                String safe = full == null || full.isBlank() ? nextQuestion(readiness) : full.trim();
+                appendAssistant(sessionId, safe);
+                onComplete.accept(safe);
+            }, err -> {
+                String fallback = nextQuestion(readiness);
+                appendAssistant(sessionId, fallback);
+                onToken.accept(fallback);
+                onComplete.accept(fallback);
+            });
+            if (started) return true;
+        }
+        String reply = nextQuestion(readiness);
+        appendAssistant(sessionId, reply);
+        onToken.accept(reply);
+        onComplete.accept(reply);
         return true;
     }
 
-    /** 生成助手追问（真实模型或本地脚本）。 */
     public String generateReply(long sessionId, String userText) {
         if (isLocked(sessionId)) return "本次预问诊已结束并生成分诊建议，如需继续请咨询医生。";
         if (hasPrioritySafetySignal(userText)) {
             appendAssistant(sessionId, CRISIS_REPLY);
             return CRISIS_REPLY;
         }
-        String reply;
         Readiness readiness = assessReadiness(sessionId, userText);
-        if (!readiness.ready()) {
-            reply = nextQuestion(readiness);
-            appendAssistant(sessionId, reply);
-            return reply;
+        if (readiness.ready()) {
+            appendAssistant(sessionId, NEXT_STEP_REPLY);
+            return NEXT_STEP_REPLY;
         }
-        reply = NEXT_STEP_REPLY;
+        if (llm != null && llm.isReal()) {
+            String llmReply = llm.chatText(buildClinicalIntakeSystemPrompt(sessionId, readiness), buildConversation(sessionId));
+            if (llmReply != null && !llmReply.isBlank()) {
+                appendAssistant(sessionId, llmReply.trim());
+                return llmReply.trim();
+            }
+        }
+        String reply = nextQuestion(readiness);
         appendAssistant(sessionId, reply);
         return reply;
     }
 
-    /**
-     * 分诊前的最小事实门槛。模型可以理解语言，但不能绕过必要事实检查直接给出预约方案。
-     * 原始消息仍然完整保留，门槛只负责阻止“问不清就给方案”。
-     */
     public Readiness assessReadiness(long sessionId, String supplemental) {
         List<String> statements = history(sessionId).stream()
                 .filter(row -> "user".equalsIgnoreCase(String.valueOf(row.get("role"))))
@@ -163,23 +183,84 @@ public class PreTriageService {
                 && (statements.isEmpty() || !supplemental.equals(statements.get(statements.size() - 1)))) {
             statements.add(supplemental);
         }
+        // 超过最大预问诊轮次后不再阻塞患者，直接携带已采集信息进入分诊（低证据时由服务端交人工复核）。
+        if (statements.size() >= MAX_PRE_TRIAGE_TURNS) {
+            return new Readiness(true, List.of());
+        }
         String all = String.join("，", statements);
         List<String> missing = new ArrayList<>();
-        if (!hasPositivePrimarySymptom(all)) missing.add("主要不适");
+        boolean hasFactSymptom = hasFactKey(sessionId, "primary_symptom");
+        boolean hasFactSafety = hasFactKey(sessionId, "red_flag_context") || hasFactKey(sessionId, "negative_symptom");
+
+        if (!hasFactSymptom && !hasPositivePrimarySymptom(all)) missing.add("主要不适");
         if (!DURATION.matcher(all).find()) missing.add("症状持续时间");
-        if (!hasSafetyResponse(sessionId, statements, supplemental, all)) {
+        if (!hasFactSafety && !hasSafetyResponse(sessionId, statements, supplemental, all)) {
             missing.add("是否伴随发热、呼吸困难、胸痛或其他加重表现");
         }
-        if (!VISIT_GOAL.matcher(all).find()) missing.add("本次想解决的就诊目标");
         return new Readiness(missing.isEmpty(), List.copyOf(missing));
     }
 
-    /** 安全优先：自伤、重大外伤、孕期出血等高危表达不能被普通信息门槛拦住。 */
+    private boolean hasFactKey(long sessionId, String key) {
+        Map<String, Object> row = db.queryOne(
+                "SELECT f.id FROM care_case_fact f JOIN pre_triage_session s ON s.episode_id=f.episode_id "
+                        + "WHERE s.id=:session AND f.fact_key=:key AND f.status IN ('EXTRACTED','CONFIRMED') LIMIT 1",
+                Map.of("session", sessionId, "key", key));
+        return row != null;
+    }
+
+    private String buildClinicalIntakeSystemPrompt(long sessionId, Readiness readiness) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("你是 CareNexus 智慧医院门诊预问诊助手（资深全科分诊护士风格）。\n")
+                .append("职责：温和、简练、口语化地追问关键鉴别信息，帮助患者把不适说清楚；严禁给出诊断结论或开药建议。\n")
+                .append("每次回复只问 1~2 个最关键的问题，控制在 80 字以内。\n");
+        Map<String, Object> session = db.queryOne(
+                "SELECT s.patient_id, s.episode_id, p.name, p.gender, p.age, p.past_history, p.allergic_history, p.is_pregnant, p.gestational_weeks "
+                        + "FROM pre_triage_session s LEFT JOIN patient_profile p ON p.id=s.patient_id WHERE s.id=:id",
+                Map.of("id", sessionId));
+        if (session != null && session.get("patient_id") instanceof Number patientId) {
+            sb.append("【就诊人档案】性别：").append(session.getOrDefault("gender", "未知"))
+                    .append("，年龄：").append(session.getOrDefault("age", "未知"))
+                    .append("，既往史：").append(session.getOrDefault("past_history", "无"))
+                    .append("，过敏史：").append(session.getOrDefault("allergic_history", "无"));
+            if ("1".equals(String.valueOf(session.get("is_pregnant")))) {
+                sb.append("，妊娠期（孕").append(session.getOrDefault("gestational_weeks", "?")).append("周）");
+            }
+            sb.append("\n");
+            Map<String, Object> lastRecord = db.queryOne(
+                    "SELECT diagnosis, create_time FROM medical_record WHERE patient_id=:p AND status='SUBMITTED' ORDER BY id DESC LIMIT 1",
+                    Map.of("p", patientId.longValue()));
+            if (lastRecord != null) {
+                sb.append("【最近一次就诊诊断】").append(lastRecord.get("diagnosis")).append("\n");
+            }
+        }
+        if (session != null && session.get("episode_id") instanceof Number episodeId) {
+            String factContext = facts.buildAgentFactContext(episodeId.longValue());
+            if (!factContext.isBlank()) {
+                sb.append("【当前已结构化事实】\n").append(factContext).append("\n");
+            }
+        }
+        if (!readiness.missing().isEmpty()) {
+            sb.append("【尚缺的关键槽位】").append(String.join("、", readiness.missing()))
+                    .append("。请优先围绕尚缺信息追问。\n");
+        }
+        return sb.toString();
+    }
+
+    private List<ChatMessage> buildConversation(long sessionId) {
+        List<ChatMessage> messages = new ArrayList<>();
+        for (Map<String, Object> row : history(sessionId)) {
+            String role = String.valueOf(row.get("role"));
+            String content = String.valueOf(row.getOrDefault("content", ""));
+            if ("assistant".equalsIgnoreCase(role)) messages.add(AiMessage.from(content));
+            else messages.add(UserMessage.from(content));
+        }
+        return messages;
+    }
+
     public boolean hasPrioritySafetySignal(String text) {
         return NegationAwareMatcher.firstPositive(text, PRIORITY_SAFETY) != null;
     }
 
-    /** 只把患者明确陈述的症状计入主诉，不能把「没有发热」误当成主诉。 */
     private boolean hasPositivePrimarySymptom(String text) {
         return NegationAwareMatcher.firstPositive(text, PRIMARY_SYMPTOM) != null;
     }
@@ -187,15 +268,11 @@ public class PreTriageService {
     private String nextQuestion(Readiness readiness) {
         if (readiness.missing().contains("主要不适")) return "先告诉我最困扰你的症状，身体哪里不舒服？";
         if (readiness.missing().contains("症状持续时间")) return "这个症状从什么时候开始？持续了多久，是一直有还是反复出现？";
-        if (readiness.missing().contains("是否伴随发热、呼吸困难、胸痛或其他加重表现")) {
-            return "有没有发热、呼吸困难、胸痛、意识异常等伴随情况？没有也请直接告诉我。";
-        }
-        return "你这次是想预约门诊、咨询就诊方向，还是先了解下一步检查？";
+        return "有没有发热、呼吸困难、胸痛、意识异常等伴随情况？没有也请直接告诉我。";
     }
 
     public record Readiness(boolean ready, List<String> missing) {}
 
-    /** 分诊后锁定会话。 */
     public void lock(long sessionId, String summary) {
         db.update("UPDATE pre_triage_session SET status='LOCKED', locked=1, summary=:s WHERE id=:id",
                 Map.of("s", summary == null ? "" : summary, "id", sessionId));
@@ -221,14 +298,12 @@ public class PreTriageService {
                 Map.of("s", sessionId));
     }
 
-    /** 返回落库的会话记忆摘要，供恢复接口和模型上下文共同使用。 */
     public String memorySummary(long sessionId) {
         Map<String, Object> row = db.queryOne("SELECT memory_summary FROM pre_triage_session WHERE id=:id",
                 Map.of("id", sessionId));
         if (row == null) return "";
         String value = row.get("memory_summary") == null ? "" : String.valueOf(row.get("memory_summary"));
         if (value.isBlank()) {
-            // 兼容升级前已存在的会话：首次恢复时从原始消息按需重建摘要。
             refreshMemorySummary(sessionId);
             row = db.queryOne("SELECT memory_summary FROM pre_triage_session WHERE id=:id", Map.of("id", sessionId));
             value = row == null || row.get("memory_summary") == null ? "" : String.valueOf(row.get("memory_summary"));
@@ -236,10 +311,6 @@ public class PreTriageService {
         return value;
     }
 
-    /**
-     * 将患者跨轮次表达压缩为可恢复的事实摘要。
-     * 原始消息仍完整保留；摘要只作为长上下文/换设备恢复时的索引，不替代原始证据。
-     */
     private void refreshMemorySummary(long sessionId) {
         List<Map<String, Object>> rows = db.query(
                 "SELECT content FROM pre_triage_message WHERE session_id=:s AND role='user' ORDER BY id",
@@ -264,16 +335,13 @@ public class PreTriageService {
                 .filter(row -> "user".equals(String.valueOf(row.get("role"))))
                 .map(row -> String.valueOf(row.get("content")))
                 .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
-        // 前端可能传完整历史或尚未发送的补充；已有历史始终以服务端为准。
         String joined = String.join("，", statements);
         if (supplemental != null && !supplemental.isBlank()
                 && !supplemental.equals(joined)
                 && (statements.isEmpty() || !supplemental.equals(statements.get(statements.size() - 1)))) {
             statements.add(supplemental);
-            // 未经聊天发送的补充也要进入服务端记忆，刷新或再次分诊时不能丢失。
             appendUser(sessionId, supplemental);
         }
         return String.join("，", statements);
     }
-
 }

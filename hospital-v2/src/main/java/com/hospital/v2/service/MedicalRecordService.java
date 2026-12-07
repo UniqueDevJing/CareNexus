@@ -157,6 +157,7 @@ public class MedicalRecordService {
         String status = String.valueOf(episode.get("status"));
         if (CareEpisodeService.COMPLETED.equals(status) || CareEpisodeService.FOLLOW_UP.equals(status)) return;
         long episodeId = ((Number) episode.get("episode_id")).longValue();
+        long patientId = ((Number) episode.get("patient_id")).longValue();
         // 生产挂号必须先由患者/服务台完成签到；医生结诊不能伪造到院事件。
         if (CareEpisodeService.BOOKED.equals(status)) {
             throw new BizException("患者尚未签到，不能完成接诊");
@@ -165,9 +166,10 @@ public class MedicalRecordService {
             episodes.advance(episodeId, CareEpisodeService.IN_CONSULTATION, "CONSULTATION_STARTED", "DOCTOR", null,
                     "consultation-start:" + registrationId, "医生开始接诊", null);
         }
-        episodes.advance(((Number) episode.get("episode_id")).longValue(), CareEpisodeService.COMPLETED,
+        episodes.advance(episodeId, CareEpisodeService.COMPLETED,
                 "VISIT_COMPLETED", "DOCTOR", null, "registration-complete:" + registrationId,
                 "医生已提交病历，门诊事件完成", null);
+        episodes.onVisitCompletedWithFollowUp(episodeId, registrationId, patientId);
     }
 
     private void audit(String operator, String action, String target, String detail) {
@@ -226,17 +228,54 @@ public class MedicalRecordService {
 
     /** 医生名下待接诊/已接诊挂号列表（含是否已写病历）。 */
     public List<Map<String, Object>> doctorRegistrations(long doctorId) {
-        return db.query("SELECT r.id registration_id, r.patient_id, r.work_date, r.period, r.status, r.payment_status, "
+        List<Map<String, Object>> rows = db.query("SELECT r.id registration_id, r.patient_id, r.work_date, r.period, r.status, r.payment_status, "
                 + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                 + "(SELECT m.content FROM pre_triage_message m WHERE m.session_id=s.session_id AND m.role='user' "
-                + "ORDER BY m.id DESC LIMIT 1) chief_complaint, s.reason, s.red_flag, "
+                + "ORDER BY m.id ASC LIMIT 1) first_user_message, ps.episode_id, s.reason, s.red_flag, s.urgency_level, "
                 + "dep.name department, mr.id record_id, mr.status record_status, mr.present_illness, mr.assistant_exam, "
                 + "mr.diagnosis, mr.treatment "
                 + "FROM registration r LEFT JOIN patient_profile p ON p.id=r.patient_id "
                 + "LEFT JOIN department dep ON dep.id=r.department_id "
                 + "LEFT JOIN medical_record mr ON mr.registration_id=r.id "
-                + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id LEFT JOIN pre_triage_session ps ON ps.id=s.session_id "
                 + "WHERE r.doctor_id=:doc ORDER BY r.id DESC", Map.of("doc", doctorId));
+        for (Map<String, Object> row : rows) {
+            if (row.get("episode_id") instanceof Number episodeId) {
+                List<Map<String, Object>> factRows = db.query(
+                        "SELECT fact_key, fact_value, normalized_value, polarity, status FROM care_case_fact "
+                                + "WHERE episode_id=:ep AND status IN ('EXTRACTED','CONFIRMED') ORDER BY id",
+                        Map.of("ep", episodeId.longValue()));
+                row.put("facts", factRows);
+                if (text(row.get("chief_complaint")).isBlank()) {
+                    String symptom = factRows.stream()
+                            .filter(f -> "primary_symptom".equals(f.get("fact_key")))
+                            .map(f -> text(f.get("normalized_value")).isBlank() ? text(f.get("fact_value")) : text(f.get("normalized_value")))
+                            .findFirst().orElse("");
+                    String duration = factRows.stream()
+                            .filter(f -> "duration".equals(f.get("fact_key")) || "onset_time".equals(f.get("fact_key")))
+                            .map(f -> text(f.get("fact_value")))
+                            .findFirst().orElse("");
+                    String synthesized = (symptom + (duration.isBlank() ? "" : " " + duration)).trim();
+                    row.put("chief_complaint", synthesized.isBlank() ? text(row.get("first_user_message")) : synthesized);
+                }
+                if (text(row.get("present_illness")).isBlank() && !factRows.isEmpty()) {
+                    List<String> pos = new java.util.ArrayList<>();
+                    List<String> neg = new java.util.ArrayList<>();
+                    for (Map<String, Object> f : factRows) {
+                        String val = text(f.get("normalized_value")).isBlank() ? text(f.get("fact_value")) : text(f.get("normalized_value"));
+                        if ("NEGATIVE".equals(String.valueOf(f.get("polarity")))) neg.add(val);
+                        else pos.add(val);
+                    }
+                    StringBuilder hpi = new StringBuilder();
+                    if (!pos.isEmpty()) hpi.append("患者主诉：").append(String.join("，", pos)).append("。");
+                    if (!neg.isEmpty()) hpi.append(" ").append(String.join("；", neg)).append("。");
+                    row.put("present_illness_draft", hpi.toString().trim());
+                }
+            } else if (text(row.get("chief_complaint")).isBlank()) {
+                row.put("chief_complaint", text(row.get("first_user_message")));
+            }
+        }
+        return rows;
     }
 
     private String text(Object value) { return value == null ? "" : String.valueOf(value).trim(); }

@@ -26,6 +26,10 @@ CREATE TABLE department (
     code         VARCHAR(32),
     description  VARCHAR(255),
     icon         VARCHAR(64),
+    min_age      INT          NOT NULL DEFAULT 0,
+    max_age      INT          NOT NULL DEFAULT 150,
+    allowed_gender VARCHAR(8) NOT NULL DEFAULT 'ALL',
+    location_guide VARCHAR(255),
     create_time  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_dept_code (code)
@@ -78,9 +82,13 @@ CREATE TABLE patient_profile (
     id_card_hash    VARCHAR(64) COMMENT '身份证号SHA-256哈希，用于精确检索',
     allergic_history VARCHAR(255),
     past_history    VARCHAR(255),
+    relation        VARCHAR(16)  NOT NULL DEFAULT 'SELF' COMMENT 'SELF|PARENT|CHILD|SPOUSE|OTHER',
+    is_default      TINYINT      NOT NULL DEFAULT 1,
+    is_pregnant     TINYINT      NOT NULL DEFAULT 0,
+    gestational_weeks INT        DEFAULT NULL,
     create_time     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_patient_user (user_id)
+    KEY idx_patient_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 6. 症状标签
@@ -257,6 +265,10 @@ CREATE TABLE triage_suggestion (
     status          VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|NEED_MORE_INFO|CONFIRMED|REJECTED|SUPERSEDED|REGISTERED',
     registered      TINYINT     NOT NULL DEFAULT 0 COMMENT '是否被拿去挂号（命中率统计用）',
     manual_question VARCHAR(256),
+    urgency_level   VARCHAR(24)  DEFAULT 'ROUTINE',
+    alt_department_id BIGINT     DEFAULT NULL,
+    alt_condition   VARCHAR(255) DEFAULT NULL,
+    pre_visit_advice VARCHAR(512) DEFAULT NULL,
     review_note     VARCHAR(512),
     reviewer        VARCHAR(64),
     reviewer_role   VARCHAR(32),
@@ -543,6 +555,7 @@ CREATE TABLE care_case_fact (
     fact_key          VARCHAR(64)   NOT NULL,
     fact_value        VARCHAR(512)  NOT NULL,
     normalized_value  VARCHAR(512),
+    polarity          VARCHAR(12)   NOT NULL DEFAULT 'POSITIVE',
     source_type       VARCHAR(24)   NOT NULL DEFAULT 'PATIENT_TEXT',
     status            VARCHAR(24)   NOT NULL DEFAULT 'EXTRACTED' COMMENT 'EXTRACTED|CONFIRMED|REJECTED|SUPERSEDED',
     confidence        DECIMAL(4,3)  NOT NULL DEFAULT 0.000,

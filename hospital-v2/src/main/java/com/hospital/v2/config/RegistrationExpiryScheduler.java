@@ -1,6 +1,7 @@
 package com.hospital.v2.config;
 
 import com.hospital.v2.dao.Db;
+import com.hospital.v2.service.CareEpisodeService;
 import com.hospital.v2.service.PaymentWindow;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -17,10 +18,12 @@ import java.util.Map;
 @Component
 public class RegistrationExpiryScheduler {
     private final Db db;
+    private final CareEpisodeService episodes;
     private final PaymentWindow window;
 
-    public RegistrationExpiryScheduler(Db db, PaymentWindow window) {
+    public RegistrationExpiryScheduler(Db db, PaymentWindow window, CareEpisodeService episodes) {
         this.db = db;
+        this.episodes = episodes;
         this.window = window;
     }
 
@@ -37,7 +40,7 @@ public class RegistrationExpiryScheduler {
             Map<String, Object> bill = db.queryOne("SELECT id FROM bill WHERE bill_type='REGISTRATION' "
                     + "AND source_id=:registration AND status='UNPAID' FOR UPDATE",
                     Map.of("registration", id));
-            Map<String, Object> current = db.queryOne("SELECT id, schedule_id FROM registration WHERE id=:id "
+            Map<String, Object> current = db.queryOne("SELECT id, schedule_id, suggestion_id FROM registration WHERE id=:id "
                     + "AND status='AWAITING_PAYMENT' AND payment_status='UNPAID' FOR UPDATE", Map.of("id", id));
             if (current == null) continue;
             int updated = db.update("UPDATE registration SET status='EXPIRED' WHERE id=:id "
@@ -49,6 +52,11 @@ public class RegistrationExpiryScheduler {
                 db.update("UPDATE bill SET status='CANCELLED' WHERE id=:id AND status='UNPAID'",
                         Map.of("id", bill.get("id")));
             }
+            if (current.get("suggestion_id") instanceof Number suggestionId) {
+                db.update("UPDATE triage_suggestion SET registered=0, status='CONFIRMED' "
+                        + "WHERE id=:id AND status='REGISTERED'", Map.of("id", suggestionId.longValue()));
+            }
+            episodes.onRegistrationExpired(id);
             db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
                     Map.of("operator", "registration-expiry", "action", "EXPIRE_UNPAID_REGISTRATION",
                             "target", "registration:" + id, "detail", "支付窗口超时，预约作废并释放号源"));

@@ -11,6 +11,8 @@ import { LoginPage, RegisterPage } from './pages/AuthPages'
 import { GovernanceWorkspace } from './pages/GovernanceWorkspace'
 import { OperationsWorkspace } from './pages/OperationsWorkspace'
 import { PatientCase, PatientProgress } from './pages/PatientCase'
+import { PatientProfilePage } from './pages/PatientProfilePage'
+import { DoctorConsultWorkbench } from './pages/DoctorConsultWorkbench'
 import { QueueWorkspace } from './pages/QueueWorkspace'
 import type { Role, User } from './lib/types'
 
@@ -89,9 +91,10 @@ function ProtectedRoutes() {
   return <AppFrame user={user} onLogout={() => setUser(null)}><ErrorBoundary><Routes>
     <Route path="/patient/case" element={<RoleRoute user={user} role="patient"><PatientCase /></RoleRoute>} />
     <Route path="/patient/progress" element={<RoleRoute user={user} role="patient"><PatientProgress /></RoleRoute>} />
+    <Route path="/patient/profile" element={<RoleRoute user={user} role="patient"><PatientProfilePage /></RoleRoute>} />
     <Route path="/frontdesk/requests" element={<RoleRoute user={user} role="receptionist"><QueueWorkspace mode="frontdesk" /></RoleRoute>} />
     <Route path="/triage/inbox" element={<RoleRoute user={user} role="triage_nurse"><QueueWorkspace mode="triage" /></RoleRoute>} />
-    <Route path="/doctor/queue" element={<RoleRoute user={user} role="doctor"><QueueWorkspace mode="doctor" /></RoleRoute>} />
+    <Route path="/doctor/queue" element={<RoleRoute user={user} role="doctor"><DoctorConsultWorkbench /></RoleRoute>} />
     <Route path="/clinical/rules" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="rules" /></RoleRoute>} />
     <Route path="/clinical/evidence" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="evidence" /></RoleRoute>} />
     <Route path="/clinical/quality" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="quality" /></RoleRoute>} />

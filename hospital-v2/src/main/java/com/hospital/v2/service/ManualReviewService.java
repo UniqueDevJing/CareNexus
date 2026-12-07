@@ -119,7 +119,7 @@ public class ManualReviewService {
                 db.update("UPDATE pre_triage_session SET locked=1, status='LOCKED', summary=:summary WHERE id=:id",
                         Map.of("summary", "临床复核已确认，可继续预约", "id", suggestion.get("session_id")));
             }
-            episodes.completeClinicalTask(suggestionId);
+            episodes.onManualReviewConfirmed(suggestionId, reviewer, principal == null ? null : principal.userId());
         } else if ("REQUEST_INFO".equals(action)) {
             if (Integer.valueOf(String.valueOf(suggestion.getOrDefault("red_flag", 0))) == 1) {
                 throw new BizException("命中危急征象时不能等待患者补充，请转急诊或人工医生处理");

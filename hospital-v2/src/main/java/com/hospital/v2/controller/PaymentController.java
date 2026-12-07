@@ -36,15 +36,17 @@ public class PaymentController {
     }
 
     @GetMapping("/balance")
-    public Result<?> balance(@AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(payments.getBalance(currentUser.patientId(principal, null)));
+    public Result<?> balance(@RequestParam(required = false) Long patientId,
+                             @AuthenticationPrincipal AuthPrincipal principal) {
+        return Result.ok(payments.getBalance(currentUser.patientId(principal, patientId)));
     }
 
     @PostMapping("/pay")
     public Result<?> pay(@RequestBody Map<String, Object> body,
                          @AuthenticationPrincipal AuthPrincipal principal) {
         long billId = requiredLong(body.get("billId"), "billId");
-        long patientId = currentUser.patientId(principal, null);
+        Long requested = body.get("patientId") == null ? null : Long.valueOf(String.valueOf(body.get("patientId")));
+        long patientId = currentUser.patientId(principal, requested);
         String channel = String.valueOf(body.getOrDefault("channel", ""));
         if ("CASH".equalsIgnoreCase(channel)) {
             throw new BizException("现金支付需由收费窗口工作人员入账");

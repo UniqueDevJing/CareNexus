@@ -22,10 +22,12 @@ import java.util.Map;
 public class PaymentService {
     private static final List<String> CHANNELS = List.of("CASH", "WECHAT", "ALIPAY", "CARD", "BALANCE");
     private final Db db;
+    private final CareEpisodeService episodes;
     private final PaymentWindow window;
 
-    public PaymentService(Db db, PaymentWindow window) {
+    public PaymentService(Db db, PaymentWindow window, CareEpisodeService episodes) {
         this.db = db;
+        this.episodes = episodes;
         this.window = window;
     }
 
@@ -212,6 +214,8 @@ public class PaymentService {
                         + "WHERE id=:schedule AND remain_num<total_num",
                         Map.of("schedule", registration.get("schedule_id")));
             }
+            episodes.cancelForRegistration(((Number) bill.get("source_id")).longValue(),
+                    text(operator).isBlank() ? "PAYMENT_SERVICE" : operator, null);
         }
         audit(text(operator).isBlank() ? "payment-service" : operator, "REFUND_SUCCESS", "bill:" + billId,
                 "patient=" + bill.get("patient_id") + ", type=" + bill.get("bill_type") + ", amount=" + amount);

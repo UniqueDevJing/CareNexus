@@ -7,23 +7,40 @@ import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 医学知识库 RAG：来源审核 + 按库收窄 + 内存余弦 TopK。 */
+/**
+ * 医学知识库混合 RAG：
+ * 1) 内存向量快照热缓存（避免每次请求全表解析 JSON 数组）；
+ * 2) 文档自动语义分块切片（400 字窗口 + 50 字重叠）；
+ * 3) 向量余弦 + 医学关键词匹配度 RRF 混合检索。
+ */
 @Service
 public class KnowledgeService {
     private static final int MAX_RETRIEVE_TOP_K = 20;
+    private static final int CHUNK_SIZE = 400;
+    private static final int CHUNK_OVERLAP = 50;
+
     private final Db db;
     private final EmbeddingGateway embed;
     private final HospitalProps props;
+    private volatile List<CachedSegment> indexCache;
+
+    private record CachedSegment(long id, long baseId, Map<String, Object> metadata, float[] vector, String contentLower) {}
 
     public KnowledgeService(Db db, EmbeddingGateway embed, HospitalProps props) {
         this.db = db;
         this.embed = embed;
         this.props = props;
+    }
+
+    public void invalidateCache() {
+        this.indexCache = null;
     }
 
     public List<Map<String, Object>> listBases() {
@@ -40,10 +57,6 @@ public class KnowledgeService {
         return reviewDoc(docId, reviewStatus, note, reviewer, Map.of());
     }
 
-    /**
-     * 统一处理来源登记和审核状态，避免“页面能点审核、但来源字段仍为空”的假闭环。
-     * 来源字段只接受显式提供的值，空值不会覆盖历史登记。
-     */
     public Map<String, Object> reviewDoc(long docId, String reviewStatus, String note, String reviewer,
                                          Map<String, Object> source) {
         Set<String> allowed = Set.of("PENDING_REVIEW", "SOURCE_VERIFIED", "CLINICIAN_APPROVED", "RETIRED");
@@ -79,6 +92,7 @@ public class KnowledgeService {
         p.put("reviewer", reviewer == null ? "admin" : reviewer);
         db.update("UPDATE knowledge_doc SET review_status=:status, review_note=:note, reviewed_by=:reviewer, "
                 + "reviewed_at=CURRENT_TIMESTAMP WHERE id=:id", p);
+        invalidateCache();
         return db.queryOne("SELECT * FROM knowledge_doc WHERE id=:id", Map.of("id", docId));
     }
 
@@ -88,25 +102,44 @@ public class KnowledgeService {
         if (!text.isBlank()) target.put(key, text);
     }
 
-    /** 新增文档默认进入待审核状态，避免未经来源核验的上传内容直接进入临床检索。 */
+    /** 新增文档并按语义段落自动切片（400 字/块，重叠 50 字）后向量化入库。 */
     public long addDoc(long baseId, String title, String content) {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("base_id", baseId);
         d.put("title", title);
         long docId = db.insert("INSERT INTO knowledge_doc (base_id, title, source_type, status, authority_level, review_status) "
                 + "VALUES (:base_id,:title,'UPLOAD','READY','UNVERIFIED','PENDING_REVIEW')", d);
-        Map<String, Object> s = new LinkedHashMap<>();
-        s.put("doc_id", docId);
-        s.put("base_id", baseId);
-        s.put("content", content);
-        s.put("safety_note", "未完成来源和临床审核，不进入默认临床检索。仅供管理员审阅。");
-        long segId = db.insert("INSERT INTO knowledge_segment (doc_id, base_id, content, vector_status, safety_note) "
-                + "VALUES (:doc_id,:base_id,:content,'PENDING',:safety_note)", s);
-        embedSegment(segId, content);
+        List<String> chunks = splitChunks(content);
+        for (int i = 0; i < chunks.size(); i++) {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("doc_id", docId);
+            s.put("base_id", baseId);
+            s.put("content", chunks.get(i));
+            s.put("section_ref", "片段 " + (i + 1) + "/" + chunks.size());
+            s.put("safety_note", "未完成来源和临床审核，不进入默认临床检索。仅供管理员审阅。");
+            long segId = db.insert("INSERT INTO knowledge_segment (doc_id, base_id, content, section_ref, vector_status, safety_note) "
+                    + "VALUES (:doc_id,:base_id,:content,:section_ref,'PENDING',:safety_note)", s);
+            embedSegment(segId, chunks.get(i));
+        }
+        invalidateCache();
         return docId;
     }
 
-    /** 把一条 PENDING 片段向量化并落库。 */
+    List<String> splitChunks(String content) {
+        if (content == null || content.isBlank()) return List.of("");
+        String normalized = content.trim();
+        if (normalized.length() <= CHUNK_SIZE) return List.of(normalized);
+        List<String> chunks = new ArrayList<>();
+        int start = 0;
+        while (start < normalized.length()) {
+            int end = Math.min(normalized.length(), start + CHUNK_SIZE);
+            chunks.add(normalized.substring(start, end));
+            if (end >= normalized.length()) break;
+            start = Math.max(start + 1, end - CHUNK_OVERLAP);
+        }
+        return chunks;
+    }
+
     private void embedSegment(long segId, String content) {
         float[] v = embed.embed(content);
         Map<String, Object> u = new LinkedHashMap<>();
@@ -115,51 +148,121 @@ public class KnowledgeService {
         db.update("UPDATE knowledge_segment SET embedding=:emb, vector_status='READY' WHERE id=:id", u);
     }
 
-    /** 应用启动时补齐所有 PENDING 向量。 */
     public void embedPending() {
         List<Map<String, Object>> pending = db.query(
                 "SELECT id, content FROM knowledge_segment WHERE vector_status='PENDING'", Map.of());
+        if (pending.isEmpty()) return;
         for (Map<String, Object> row : pending) {
             embedSegment(((Number) row.get("id")).longValue(), (String) row.get("content"));
         }
+        invalidateCache();
     }
 
-    /** 检索：按知识库收窄候选 → 余弦 TopK → 阈值过滤。 */
-    public List<Map<String, Object>> retrieve(String query, Long baseId, int topK) {
-        Map<String, Object> p = new LinkedHashMap<>();
-        if (baseId != null) {
-            p.put("base_id", baseId);
+    private List<CachedSegment> loadOrGetCache() {
+        List<CachedSegment> current = this.indexCache;
+        if (current != null) return current;
+        synchronized (this) {
+            if (this.indexCache != null) return this.indexCache;
+            String sql = "SELECT s.id, s.doc_id, s.base_id, s.content, s.embedding, s.section_ref, s.page_ref, "
+                    + "s.citation_key, s.safety_note, d.title source_title, d.source_type, d.authority_level, "
+                    + "d.source_organization, d.source_url, d.source_doi, d.source_version, d.source_published_at, "
+                    + "d.jurisdiction, d.population, d.evidence_grade, d.review_status, d.review_note, d.license_note "
+                    + "FROM knowledge_segment s JOIN knowledge_doc d ON d.id=s.doc_id "
+                    + "WHERE s.vector_status='READY' AND d.status='READY' "
+                    + "AND d.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED')";
+            List<Map<String, Object>> rows = db.query(sql, Map.of());
+            List<CachedSegment> built = new ArrayList<>(rows.size());
+            for (Map<String, Object> r : rows) {
+                float[] vec = EmbeddingGateway.fromJson((String) r.get("embedding"));
+                Map<String, Object> meta = new LinkedHashMap<>(r);
+                meta.remove("embedding");
+                long id = ((Number) r.get("id")).longValue();
+                long baseId = ((Number) r.get("base_id")).longValue();
+                String lower = String.valueOf(r.getOrDefault("content", "")).toLowerCase()
+                        + " " + String.valueOf(r.getOrDefault("source_title", "")).toLowerCase();
+                built.add(new CachedSegment(id, baseId, meta, vec, lower));
+            }
+            this.indexCache = List.copyOf(built);
+            return this.indexCache;
         }
-        String sql = "SELECT s.id, s.doc_id, s.base_id, s.content, s.embedding, s.section_ref, s.page_ref, "
-                + "s.citation_key, s.safety_note, d.title source_title, d.source_type, d.authority_level, "
-                + "d.source_organization, d.source_url, d.source_doi, d.source_version, d.source_published_at, "
-                + "d.jurisdiction, d.population, d.evidence_grade, d.review_status, d.review_note, d.license_note "
-                + "FROM knowledge_segment s JOIN knowledge_doc d ON d.id=s.doc_id "
-                + "WHERE s.vector_status='READY' AND d.status='READY' "
-                + "AND d.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED')";
-        if (baseId != null) sql += " AND s.base_id=:base_id";
-        List<Map<String, Object>> cands = db.query(sql, p);
+    }
 
-        float[] q = embed.embed(query);
+    /** 混合检索：热缓存向量余弦相似度 + 医学词元精确匹配度 RRF 融合。 */
+    public List<Map<String, Object>> retrieve(String query, Long baseId, int topK) {
+        List<CachedSegment> all = loadOrGetCache();
+        List<CachedSegment> cands = baseId == null ? all
+                : all.stream().filter(s -> s.baseId() == baseId).toList();
+        if (cands.isEmpty()) return List.of();
+
+        float[] q = embed.embed(query == null ? "" : query);
         int requestedK = topK <= 0 ? props.getRag().getTopK() : topK;
         int k = Math.min(Math.max(requestedK, 1), Math.min(MAX_RETRIEVE_TOP_K, cands.size()));
-        List<Map<String, Object>> scored = new ArrayList<>();
-        for (Map<String, Object> c : cands) {
-            float[] v = EmbeddingGateway.fromJson((String) c.get("embedding"));
-            double sim = EmbeddingGateway.cosine(q, v);
-            Map<String, Object> item = new LinkedHashMap<>(c);
-            item.put("score", Math.round(sim * 1000.0) / 1000.0);
-            item.put("clinical_use", "DECISION_SUPPORT_ONLY");
-            item.put("source_notice", "来源摘要不能替代医生诊断、检查或处方；遇到危险信号应立即线下就医。");
-            scored.add(item);
+
+        List<String> terms = extractTerms(query);
+        record Scored(CachedSegment seg, double vecSim, double kwScore) {}
+        List<Scored> scored = new ArrayList<>(cands.size());
+        for (CachedSegment c : cands) {
+            double sim = EmbeddingGateway.cosine(q, c.vector());
+            double kw = keywordScore(c.contentLower(), terms);
+            scored.add(new Scored(c, sim, kw));
         }
-        scored.sort((a, b) -> Double.compare((Double) b.get("score"), (Double) a.get("score")));
+
+        // RRF 融合：向量排名 + 关键词排名
+        List<Scored> byVec = new ArrayList<>(scored);
+        byVec.sort((a, b) -> Double.compare(b.vecSim(), a.vecSim()));
+        List<Scored> byKw = new ArrayList<>(scored);
+        byKw.sort((a, b) -> Double.compare(b.kwScore(), a.kwScore()));
+
+        Map<Long, Double> rrf = new HashMap<>();
+        for (int i = 0; i < byVec.size(); i++) {
+            rrf.merge(byVec.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);
+        }
+        for (int i = 0; i < byKw.size(); i++) {
+            if (byKw.get(i).kwScore() > 0) {
+                rrf.merge(byKw.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);
+            }
+        }
+
+        scored.sort(Comparator.comparingDouble((Scored s) -> rrf.getOrDefault(s.seg().id(), 0.0))
+                .thenComparingDouble(Scored::vecSim).reversed());
+
         List<Map<String, Object>> out = new ArrayList<>();
         double th = props.getRag().getScoreThreshold();
-        for (Map<String, Object> m : scored) {
+        for (Scored s : scored) {
             if (out.size() >= k) break;
-            if ((Double) m.get("score") >= th) out.add(m);
+            if (s.vecSim() >= th || s.kwScore() > 0) {
+                Map<String, Object> item = new LinkedHashMap<>(s.seg().metadata());
+                item.put("score", Math.round(s.vecSim() * 1000.0) / 1000.0);
+                item.put("clinical_use", "DECISION_SUPPORT_ONLY");
+                item.put("source_notice", "来源摘要不能替代医生诊断、检查或处方；遇到危险信号应立即线下就医。");
+                out.add(item);
+            }
         }
         return out;
+    }
+
+    private List<String> extractTerms(String query) {
+        if (query == null || query.isBlank()) return List.of();
+        String clean = query.toLowerCase().replaceAll("[^\\p{IsHan}a-z0-9]", " ").trim();
+        List<String> terms = new ArrayList<>();
+        for (String token : clean.split("\\s+")) {
+            if (token.isBlank()) continue;
+            terms.add(token);
+            if (token.length() > 2 && token.matches("[\\p{IsHan}]+")) {
+                for (int i = 0; i <= token.length() - 2; i++) {
+                    terms.add(token.substring(i, i + 2));
+                }
+            }
+        }
+        return terms;
+    }
+
+    private double keywordScore(String lowerText, List<String> terms) {
+        if (terms.isEmpty()) return 0.0;
+        int hits = 0;
+        for (String t : terms) {
+            if (lowerText.contains(t)) hits++;
+        }
+        return (double) hits / terms.size();
     }
 }

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, CalendarClock, ClipboardList, FileCheck2, Gauge, HeartPulse, ListChecks, ShieldCheck, Stethoscope } from 'lucide-react'
+import { Activity, CalendarClock, ClipboardList, FileCheck2, Gauge, HeartPulse, ListChecks, ShieldCheck, Stethoscope, Users } from 'lucide-react'
 import type { Role } from '../lib/types'
 
 export type NavItem = { path: string; label: string; detail: string; icon: LucideIcon }
@@ -7,8 +7,9 @@ export type Workspace = { role: Role; label: string; shortLabel: string; descrip
 
 export const workspaces: Workspace[] = [
   { role: 'patient', label: '我的就医', shortLabel: '患者', description: '只关注这一次就医事件，以及下一步该做什么。', nav: [
-    { path: '/patient/case', label: '当前事件', detail: '描述 · 事实 · 分流', icon: HeartPulse },
-    { path: '/patient/progress', label: '就医进展', detail: '预约与状态记录', icon: CalendarClock }
+    { path: '/patient/case', label: '智能导诊', detail: '描述 · 事实 · 分流', icon: HeartPulse },
+    { path: '/patient/progress', label: '就医进展', detail: '预约与状态记录', icon: CalendarClock },
+    { path: '/patient/profile', label: '健康档案', detail: '本人与家庭就诊人', icon: Users }
   ] },
   { role: 'receptionist', label: '门诊服务台', shortLabel: '服务台', description: '处理预约、号源和到诊状态，不替临床做判断。', nav: [
     { path: '/frontdesk/requests', label: '预约与号源', detail: '申请 · 状态 · 排班', icon: ClipboardList }

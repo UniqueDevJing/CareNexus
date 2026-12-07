@@ -194,9 +194,14 @@ public class CareEpisodeService {
         }
     }
 
-    /** 首个检查结果回填后进入等待结果/复核阶段。 */
+    /** 首个检查结果回填后进入等待结果/复核阶段；若全部检查结果出齐，自动生成患者回诊与医生复核任务。 */
     @Transactional
     public void onExamResultRecorded(long registrationId, String actorRole, Long actorId) {
+        onExamResultRecorded(registrationId, actorRole, actorId, false);
+    }
+
+    @Transactional
+    public void onExamResultRecorded(long registrationId, String actorRole, Long actorId, boolean allReady) {
         Map<String, Object> row = registrationEpisode(registrationId);
         if (row == null) return;
         long episodeId = ((Number) row.get("episode_id")).longValue();
@@ -205,8 +210,90 @@ public class CareEpisodeService {
         if (ORDERS_PENDING.equals(status) || IN_CONSULTATION.equals(status)) {
             transition(episodeId, patientId, WAITING_RESULTS, "EXAM_RESULT_RECORDED",
                     actorRole, actorId, "exam-result:" + registrationId,
-                    "检查结果已回填，等待医生查看");
+                    allReady ? "全部检查报告已出齐，请返回诊室找医生复诊" : "检查结果已回填，等待其余检查完成");
         }
+        if (allReady) {
+            Map<String, Object> existingTask = db.queryOne(
+                    "SELECT id FROM agent_task WHERE episode_id=:ep AND task_type='RETURN_FOR_REVIEW' AND status='OPEN' LIMIT 1",
+                    Map.of("ep", episodeId));
+            if (existingTask == null) {
+                createTask(episodeId, "RETURN_FOR_REVIEW", "OPEN", "HIGH", "检查报告已出齐，请返回诊室回诊",
+                        "您本次开立的检查项目已全部出结果，请携带报告或在线查看结果后返回对应诊室找接诊医生复诊。", "PATIENT");
+                Map<String, Object> reg = db.queryOne("SELECT doctor_id FROM registration WHERE id=:id", Map.of("id", registrationId));
+                Long doctorId = reg != null && reg.get("doctor_id") instanceof Number n ? n.longValue() : null;
+                createTask(episodeId, "REVIEW_EXAM_RESULTS", "OPEN", "HIGH", "患者检查结果已全部出齐",
+                        "挂号单 #" + registrationId + " 的检查结果已全部回填，可查看并完成结诊。", "DOCTOR", doctorId);
+            }
+        }
+    }
+
+    /** 结诊后自动汇总处方用药时间表，并创建 3 天后诊后随访任务。 */
+    @Transactional
+    public void onVisitCompletedWithFollowUp(long episodeId, long registrationId, long patientId) {
+        List<Map<String, Object>> rxItems = db.query(
+                "SELECT pi.drug_name, pi.dosage, pi.frequency, pi.days FROM prescription p "
+                        + "JOIN prescription_item pi ON pi.prescription_id=p.id "
+                        + "WHERE p.registration_id=:reg AND p.status<>'CANCELLED' ORDER BY pi.id",
+                Map.of("reg", registrationId));
+        StringBuilder detail = new StringBuilder();
+        if (!rxItems.isEmpty()) {
+            detail.append("本次用药时间表：");
+            for (int i = 0; i < rxItems.size(); i++) {
+                Map<String, Object> item = rxItems.get(i);
+                if (i > 0) detail.append("；");
+                detail.append(item.get("drug_name")).append("（")
+                        .append(item.get("dosage")).append("，")
+                        .append(item.get("frequency")).append("，连用 ")
+                        .append(item.get("days")).append(" 天）");
+            }
+            detail.append("。请按医嘱规律服药，勿自行增减剂量；");
+        }
+        detail.append("请在 3 天后反馈恢复情况，如症状加重请及时复诊或线上导诊。");
+
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("episode", episodeId);
+        values.put("type", "POST_VISIT_FOLLOW_UP");
+        values.put("status", "OPEN");
+        values.put("priority", "NORMAL");
+        values.put("title", "诊后用药与 3 天恢复随访");
+        values.put("detail", clip(detail.toString()));
+        values.put("role", "PATIENT");
+        values.put("assigned", null);
+        values.put("due", LocalDateTime.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).plusDays(3));
+        db.insert("INSERT INTO agent_task (episode_id,task_type,status,priority,title,detail,assigned_role,assigned_id,due_time) "
+                + "VALUES (:episode,:type,:status,:priority,:title,:detail,:role,:assigned,:due)", values);
+    }
+
+    /** 患者提交诊后随访反馈；若症状加重，自动触发高优复诊建议。 */
+    @Transactional
+    public Map<String, Object> submitFollowUp(long episodeId, long patientId, String outcome, String note) {
+        assertOwner(episodeId, patientId);
+        Map<String, Object> ep = db.queryOne("SELECT status FROM care_episode WHERE id=:id FOR UPDATE", Map.of("id", episodeId));
+        if (ep == null) throw new BizException("就医事件不存在");
+        String status = String.valueOf(ep.get("status"));
+        if (!COMPLETED.equals(status) && !FOLLOW_UP.equals(status)) {
+            throw new BizException("仅已结诊的就医事件可提交诊后随访");
+        }
+        String normalizedOutcome = outcome == null ? "IMPROVING" : outcome.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!java.util.Set.of("RECOVERED", "IMPROVING", "WORSENED").contains(normalizedOutcome)) {
+            throw new BizException("随访状态仅支持 RECOVERED、IMPROVING 或 WORSENED");
+        }
+        String detail = "随访结果：" + normalizedOutcome + (note == null || note.isBlank() ? "" : "（" + note.trim() + "）");
+        if (COMPLETED.equals(status)) {
+            transition(episodeId, patientId, FOLLOW_UP, "FOLLOW_UP_SUBMITTED", "PATIENT", patientId,
+                    "follow-up:" + episodeId + ":" + System.currentTimeMillis(), detail);
+        } else {
+            appendEvent(episodeId, FOLLOW_UP, FOLLOW_UP, "FOLLOW_UP_SUBMITTED", "PATIENT", patientId,
+                    "follow-up:" + episodeId + ":" + System.currentTimeMillis(), detail);
+        }
+        db.update("UPDATE agent_task SET status='DONE', complete_time=CURRENT_TIMESTAMP "
+                        + "WHERE episode_id=:ep AND task_type='POST_VISIT_FOLLOW_UP' AND status='OPEN'",
+                Map.of("ep", episodeId));
+        if ("WORSENED".equals(normalizedOutcome)) {
+            createTask(episodeId, "RECONSULT_RECOMMENDED", "OPEN", "URGENT", "症状加重，建议立即复诊",
+                    "您反馈症状有所加重，建议点击「开始新咨询」重新快速分诊或前往线下医院复诊。", "PATIENT");
+        }
+        return currentForPatient(episodeId, patientId);
     }
 
     private Map<String, Object> registrationEpisode(long registrationId) {
@@ -331,6 +418,52 @@ public class CareEpisodeService {
         }
     }
 
+    /** 挂号超时未支付释放号源后，回退就医事件至 SLOT_PROPOSED，允许患者重新选号。 */
+    @Transactional
+    public void onRegistrationExpired(long registrationId) {
+        Map<String, Object> row = db.queryOne("SELECT e.id episode_id,e.patient_id,e.status FROM registration r "
+                + "JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                + "JOIN care_episode e ON e.id=ps.episode_id WHERE r.id=:registration LIMIT 1",
+                Map.of("registration", registrationId));
+        if (row == null) return;
+        String status = String.valueOf(row.get("status"));
+        if (!BOOKED.equals(status)) return;
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        long patientId = ((Number) row.get("patient_id")).longValue();
+        if (transition(episodeId, patientId, SLOT_PROPOSED, "REGISTRATION_EXPIRED",
+                "SYSTEM", null, "registration-expire:" + registrationId,
+                "挂号支付超时，号源已释放，请重新选择就诊时间")) {
+            closeOpenTasks(episodeId);
+            createTask(episodeId, "SELECT_SLOT", "OPEN", "HIGH", "重新选择就诊时间",
+                    "原预约因超时未支付已自动取消，请重新选择可用号源。", "PATIENT");
+        }
+    }
+
+    /** 临床人员确认分诊建议后，将就医事件从 NEEDS_REVIEW 推进到 TRIAGED 并生成选号任务。 */
+    @Transactional
+    public void onManualReviewConfirmed(long suggestionId, String reviewer, Long reviewerId) {
+        completeClinicalTask(suggestionId);
+        Map<String, Object> row = db.queryOne("SELECT p.episode_id, p.patient_id, e.status FROM triage_suggestion s "
+                + "JOIN pre_triage_session p ON p.id=s.session_id "
+                + "JOIN care_episode e ON e.id=p.episode_id "
+                + "WHERE s.id=:suggestion LIMIT 1",
+                Map.of("suggestion", suggestionId));
+        if (row == null || row.get("episode_id") == null) return;
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        long patientId = ((Number) row.get("patient_id")).longValue();
+        String status = String.valueOf(row.get("status"));
+        if (NEEDS_REVIEW.equals(status)) {
+            if (transition(episodeId, patientId, TRIAGED, "CLINICAL_REVIEW_CONFIRMED",
+                    "CLINICAL", reviewerId, "manual-confirm:" + suggestionId,
+                    "临床复核已确认就诊方向（复核人：" + (reviewer == null ? "临床人员" : reviewer) + "），可继续选择号源")) {
+                closeOpenTasks(episodeId);
+                createTask(episodeId, "SELECT_SLOT", "OPEN", "NORMAL", "选择就诊时间",
+                        "临床团队已确认您的分诊方向，请选择可用号源完成预约。", "PATIENT");
+            }
+        }
+    }
+
     @Transactional
     public Map<String, Object> advance(long episodeId, String targetStatus, String eventType,
                                        String actorRole, Long actorId, String idempotencyKey, String detail,
@@ -339,9 +472,10 @@ public class CareEpisodeService {
                 Map.of("id", episodeId));
         if (episode == null) throw new BizException("就诊任务不存在");
         if (principal != null && "patient".equals(principal.role())) {
-            Map<String, Object> patient = db.queryOne("SELECT id FROM patient_profile WHERE user_id=:user",
-                    Map.of("user", principal.userId()));
-            if (patient == null || !String.valueOf(episode.get("patient_id")).equals(String.valueOf(patient.get("id")))) {
+            Map<String, Object> patient = db.queryOne(
+                    "SELECT id FROM patient_profile WHERE id=:patient AND user_id=:user",
+                    Map.of("patient", episode.get("patient_id"), "user", principal.userId()));
+            if (patient == null) {
                 throw new BizException("无权推进其他患者的就诊任务");
             }
         }
@@ -383,7 +517,7 @@ public class CareEpisodeService {
             case TRIAGED -> SLOT_PROPOSED.equals(to) || WAITING_CONFIRMATION.equals(to) || BOOKED.equals(to);
             case SLOT_PROPOSED, WAITING_CONFIRMATION -> BOOKED.equals(to) || NEEDS_REVIEW.equals(to)
                     || SLOT_PROPOSED.equals(to) || WAITING_CONFIRMATION.equals(to);
-            case BOOKED -> CHECKED_IN.equals(to) || WAITING_DOCTOR.equals(to);
+            case BOOKED -> CHECKED_IN.equals(to) || WAITING_DOCTOR.equals(to) || SLOT_PROPOSED.equals(to);
             case CHECKED_IN, WAITING_DOCTOR -> IN_CONSULTATION.equals(to);
             case IN_CONSULTATION -> ORDERS_PENDING.equals(to) || COMPLETED.equals(to);
             case ORDERS_PENDING -> WAITING_RESULTS.equals(to) || COMPLETED.equals(to);

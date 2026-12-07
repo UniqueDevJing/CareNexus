@@ -65,6 +65,34 @@ public final class CareEpisodeSchemaInitializer implements ApplicationRunner {
         } catch (org.springframework.jdbc.BadSqlGrammarException alreadyExists) {
             // Existing installations already contain the column.
         }
+        ensureFamilyPatientColumns();
+    }
+
+    private void ensureFamilyPatientColumns() {
+        String[] alters = {
+                "ALTER TABLE patient_profile ADD COLUMN relation VARCHAR(16) NOT NULL DEFAULT 'SELF'",
+                "ALTER TABLE patient_profile ADD COLUMN is_default TINYINT NOT NULL DEFAULT 1",
+                "ALTER TABLE patient_profile ADD COLUMN is_pregnant TINYINT NOT NULL DEFAULT 0",
+                "ALTER TABLE patient_profile ADD COLUMN gestational_weeks INT DEFAULT NULL",
+                "ALTER TABLE patient_profile DROP INDEX uk_patient_user",
+                "CREATE INDEX idx_patient_user ON patient_profile (user_id)",
+                "ALTER TABLE department ADD COLUMN min_age INT NOT NULL DEFAULT 0",
+                "ALTER TABLE department ADD COLUMN max_age INT NOT NULL DEFAULT 150",
+                "ALTER TABLE department ADD COLUMN allowed_gender VARCHAR(8) NOT NULL DEFAULT 'ALL'",
+                "ALTER TABLE department ADD COLUMN location_guide VARCHAR(255)",
+                "ALTER TABLE care_case_fact ADD COLUMN polarity VARCHAR(12) NOT NULL DEFAULT 'POSITIVE'",
+                "ALTER TABLE triage_suggestion ADD COLUMN urgency_level VARCHAR(24) DEFAULT 'ROUTINE'",
+                "ALTER TABLE triage_suggestion ADD COLUMN alt_department_id BIGINT DEFAULT NULL",
+                "ALTER TABLE triage_suggestion ADD COLUMN alt_condition VARCHAR(255) DEFAULT NULL",
+                "ALTER TABLE triage_suggestion ADD COLUMN pre_visit_advice VARCHAR(512) DEFAULT NULL"
+        };
+        for (String sql : alters) {
+            try {
+                jdbc.execute(sql);
+            } catch (RuntimeException ignored) {
+                // 幂等迁移：已存在列或索引时跳过。
+            }
+        }
     }
 
     private void ensureEpisodeColumn() {

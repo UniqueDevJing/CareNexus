@@ -16,11 +16,18 @@ public class CurrentUserService {
     public long patientId(AuthPrincipal p, Long requested) {
         if ("admin".equals(p.role()) && requested != null) return requested;
         requireRole(p, "patient");
-        Map<String, Object> row = db.queryOne("SELECT id FROM patient_profile WHERE user_id=:u", Map.of("u", p.userId()));
+        if (requested != null) {
+            Map<String, Object> ownMember = db.queryOne(
+                    "SELECT id FROM patient_profile WHERE id=:id AND user_id=:u",
+                    Map.of("id", requested, "u", p.userId()));
+            if (ownMember == null) throw new BizException("禁止访问其他患者数据");
+            return ((Number) ownMember.get("id")).longValue();
+        }
+        Map<String, Object> row = db.queryOne(
+                "SELECT id FROM patient_profile WHERE user_id=:u ORDER BY is_default DESC, id ASC LIMIT 1",
+                Map.of("u", p.userId()));
         if (row == null) throw new BizException("当前账号未绑定患者档案");
-        long own = ((Number) row.get("id")).longValue();
-        if (requested != null && requested != own) throw new BizException("禁止访问其他患者数据");
-        return own;
+        return ((Number) row.get("id")).longValue();
     }
 
     public long doctorId(AuthPrincipal p, Long requested) {
@@ -35,23 +42,23 @@ public class CurrentUserService {
 
     public void assertPatientOwnsRecord(AuthPrincipal p, long recordId) {
         if ("admin".equals(p.role())) return;
-        long patientId = patientId(p, null);
-        assertExists("SELECT id FROM medical_record WHERE id=:id AND patient_id=:owner", recordId, patientId,
-                "无权查看该病历");
+        requireRole(p, "patient");
+        assertExists("SELECT m.id FROM medical_record m JOIN patient_profile pp ON pp.id=m.patient_id "
+                        + "WHERE m.id=:id AND pp.user_id=:owner", recordId, p.userId(), "无权查看该病历");
     }
 
     public void assertPatientOwnsSession(AuthPrincipal p, long sessionId) {
         if ("admin".equals(p.role())) return;
-        long patientId = patientId(p, null);
-        assertExists("SELECT id FROM pre_triage_session WHERE id=:id AND patient_id=:owner", sessionId, patientId,
-                "无权访问该预问诊会话");
+        requireRole(p, "patient");
+        assertExists("SELECT s.id FROM pre_triage_session s JOIN patient_profile pp ON pp.id=s.patient_id "
+                        + "WHERE s.id=:id AND pp.user_id=:owner", sessionId, p.userId(), "无权访问该预问诊会话");
     }
 
     public void assertPatientOwnsSuggestion(AuthPrincipal p, long suggestionId) {
         if ("admin".equals(p.role())) return;
-        long patientId = patientId(p, null);
-        assertExists("SELECT id FROM triage_suggestion WHERE id=:id AND patient_id=:owner", suggestionId, patientId,
-                "无权使用该分诊建议挂号");
+        requireRole(p, "patient");
+        assertExists("SELECT s.id FROM triage_suggestion s JOIN patient_profile pp ON pp.id=s.patient_id "
+                        + "WHERE s.id=:id AND pp.user_id=:owner", suggestionId, p.userId(), "无权使用该分诊建议挂号");
     }
 
     public void assertDoctorOwnsRecord(AuthPrincipal p, long recordId) {
