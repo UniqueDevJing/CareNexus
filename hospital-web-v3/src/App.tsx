@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { create } from 'zustand'
@@ -8,12 +8,13 @@ import { canonicalRole, workspaceFor } from './app/workspaces'
 import { AppFrame } from './components/AppFrame'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
-import { GovernanceWorkspace } from './pages/GovernanceWorkspace'
-import { OperationsWorkspace } from './pages/OperationsWorkspace'
-import { PatientCase, PatientProgress } from './pages/PatientCase'
-import { PatientProfilePage } from './pages/PatientProfilePage'
-import { DoctorConsultWorkbench } from './pages/DoctorConsultWorkbench'
-import { QueueWorkspace } from './pages/QueueWorkspace'
+const GovernanceWorkspace = lazy(() => import('./pages/GovernanceWorkspace').then(module => ({ default: module.GovernanceWorkspace })))
+const OperationsWorkspace = lazy(() => import('./pages/OperationsWorkspace').then(module => ({ default: module.OperationsWorkspace })))
+const PatientCase = lazy(() => import('./pages/PatientCase').then(module => ({ default: module.PatientCase })))
+const PatientProgress = lazy(() => import('./pages/PatientCase').then(module => ({ default: module.PatientProgress })))
+const PatientProfilePage = lazy(() => import('./pages/PatientProfilePage').then(module => ({ default: module.PatientProfilePage })))
+const DoctorConsultWorkbench = lazy(() => import('./pages/DoctorConsultWorkbench').then(module => ({ default: module.DoctorConsultWorkbench })))
+const QueueWorkspace = lazy(() => import('./pages/QueueWorkspace').then(module => ({ default: module.QueueWorkspace })))
 import type { Role, User } from './lib/types'
 
 const STORAGE_KEY = 'carenexus_control_room_user'
@@ -88,7 +89,7 @@ function ProtectedRoutes() {
   }, [navigate, queryClient, setUser])
 
   if (!user) return <Navigate to="/login" replace />
-  return <AppFrame user={user} onLogout={() => setUser(null)}><ErrorBoundary><Routes>
+  return <AppFrame user={user} onLogout={() => setUser(null)}><ErrorBoundary><Suspense fallback={<p role="status">正在加载工作台…</p>}><Routes>
     <Route path="/patient/case" element={<RoleRoute user={user} role="patient"><PatientCase /></RoleRoute>} />
     <Route path="/patient/progress" element={<RoleRoute user={user} role="patient"><PatientProgress /></RoleRoute>} />
     <Route path="/patient/profile" element={<RoleRoute user={user} role="patient"><PatientProfilePage /></RoleRoute>} />
@@ -103,7 +104,7 @@ function ProtectedRoutes() {
     <Route path="/ops/audit" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="audit" isAdmin={user.isAdmin} /></RoleRoute>} />
     <Route path="/ops/access" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="access" isAdmin={user.isAdmin} /></RoleRoute>} />
     <Route path="*" element={<Navigate to={workspaceFor(user.role).nav[0].path} replace />} />
-  </Routes></ErrorBoundary></AppFrame>
+  </Routes></Suspense></ErrorBoundary></AppFrame>
 }
 
 function RoleRoute({ user, role, children }: { user: User; role: Role; children: ReactNode }) {

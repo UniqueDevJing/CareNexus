@@ -25,7 +25,7 @@ public class CareCaseFactService {
     private static final Pattern SYMPTOMS = Pattern.compile(
             "胸闷|胸痛|咳嗽|咳痰|腹痛|肚子疼|胃痛|胃胀|反酸|烧心|头痛|头疼|眩晕|头晕|头昏|发热|发烧|"
                     + "呼吸困难|气短|气促|喘息|喘|心悸|心慌|恶心|呕吐|腹泻|拉肚子|拉稀|便血|出血|"
-                    + "皮疹|湿疹|荨麻疹|瘙痒|尿频|尿痛|抽搐|烫伤|咽痛|嗓子疼|耳鸣|鼻塞|眼痛|眼红|视力模糊|失眠|腰痛|关节痛");
+                    + "皮疹|湿疹|荨麻疹|瘙痒|尿频|尿痛|抽搐|烫伤|咽痛|嗓子疼|耳鸣|鼻塞|眼痛|眼红|视力模糊|失眠|睡不着|腰痛|关节痛");
     private static final Pattern RED_FLAG_TERMS = Pattern.compile("发热|发烧|呼吸困难|气促|胸痛|意识异常|意识模糊|大出血|便血|呕血|突发无力|偏瘫");
     private static final Pattern NEGATION_SCREEN_TERMS = Pattern.compile("(发热|发烧|呼吸困难|气促|胸痛|意识异常|出血|抽搐|呕吐|腹泻)");
     private static final Pattern ONSET = Pattern.compile("(?:从|于|在)?(昨晚|昨夜|昨天晚上|今天早上|今早|今天|昨天|前天|刚刚|刚才)开始");
@@ -204,9 +204,16 @@ public class CareCaseFactService {
         Matcher onset = ONSET.matcher(text);
         if (onset.find()) facts.put("onset_time", onset.group(1));
         Matcher concreteDuration = CONCRETE_DURATION.matcher(text);
-        if (concreteDuration.find()) {
+        // Skip explicitly corrected or denied durations; keep the first affirmative duration.
+        boolean foundDuration = false;
+        while (concreteDuration.find()) {
+            String prefix = text.substring(0, concreteDuration.start());
+            if (prefix.matches("(?s).*(?:不是|并非)\\s*$")) continue;
+            foundDuration = true;
             facts.put("duration", concreteDuration.group(1));
-        } else {
+            break;
+        }
+        if (!foundDuration) {
             Matcher vagueDuration = VAGUE_DURATION.matcher(text);
             if (vagueDuration.find()) facts.put("duration", vagueDuration.group(1));
         }
