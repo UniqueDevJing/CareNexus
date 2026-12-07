@@ -121,7 +121,7 @@ public class ReActTriageAgent {
                     if ("knowledge_retrieve".equals(req.name())) knowledgeRetrieved = true;
                     long stepId = newStep(runId, steps, ai.text(), req.name(), req.arguments());
                     long toolStarted = System.nanoTime();
-                    String result = tools.execute(req.name(), req.arguments(), runId, stepId, "agent");
+                    String result = tools.execute(req.name(), req.arguments(), runId, stepId, "agent", patientId);
                     long toolCostMs = Math.max(1L, (System.nanoTime() - toolStarted) / 1_000_000L);
                     if (isToolFailure(result)) toolFailure = true;
                     collectCandidates(req.name(), result, candidateDepartments, candidateDoctors);

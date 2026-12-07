@@ -158,7 +158,7 @@ public class PatientController {
         Map<String, Object> suggestion = db.queryOne(
                 "SELECT s.id AS suggestion_id, s.department_id, dep.name AS department_name, "
                         + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, s.status, "
-                        + "s.registered, s.manual_question, s.review_note, s.reviewer, s.review_time "
+                        + "s.registered, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time "
                 + "FROM triage_suggestion s "
                 + "LEFT JOIN department dep ON dep.id=s.department_id "
                 + "LEFT JOIN doctor doc ON doc.id=s.doctor_id "
@@ -216,6 +216,7 @@ public class PatientController {
     private SseEmitter streamChat(long sessionId, String msg, AuthPrincipal principal) {
         if (msg != null && msg.length() > 4000) throw new BizException("单条主诉不能超过 4000 个字符");
         currentUser.assertPatientOwnsSession(principal, sessionId);
+        if (preTriage.isLocked(sessionId)) throw new BizException("本次预问诊已结束，请开始新的咨询");
         SseEmitter em = new SseEmitter(60000L);
         CompletableFuture.runAsync(() -> {
             try {

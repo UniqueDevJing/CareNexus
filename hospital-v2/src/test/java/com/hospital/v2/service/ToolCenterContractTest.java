@@ -59,4 +59,15 @@ class ToolCenterContractTest {
             db.update("UPDATE mcp_tool SET enabled=1 WHERE tool_code='department_query'", Map.of());
         }
     }
+
+    @Test
+    void agent_profile_lookup_is_bound_to_the_current_patient_not_model_arguments() {
+        long currentPatient = 1L;
+        long otherPatient = 2L;
+        String result = tools.execute("patient_profile_query", "{\"patient_id\":2}",
+                null, null, "agent", currentPatient);
+
+        assertTrue(result.contains("\"id\":" + currentPatient), result);
+        assertTrue(!result.contains("\"id\":" + otherPatient), result);
+    }
 }

@@ -82,13 +82,15 @@ class HospitalV2FlowTest {
     }
 
     @Test
-    void triage_does_not_start_until_duration_safety_and_visit_goal_are_known() {
+    void triage_requires_explicit_safety_response_not_just_a_risk_symptom() {
         long sid = preTriage.startSession(1L);
         assertFalse(preTriage.assessReadiness(sid, "胸闷").ready());
         preTriage.appendUser(sid, "胸闷");
         preTriage.appendUser(sid, "三天");
         assertFalse(preTriage.assessReadiness(sid, null).ready());
-        preTriage.appendUser(sid, "没有发热和呼吸困难，想预约门诊");
+        preTriage.appendUser(sid, "发热三天，想预约门诊");
+        assertFalse(preTriage.assessReadiness(sid, null).ready(), "主诉发热不能代替其他风险筛查回答");
+        preTriage.appendUser(sid, "没有呼吸困难、胸痛和意识异常");
         assertTrue(preTriage.assessReadiness(sid, null).ready());
     }
 
@@ -107,12 +109,38 @@ class HospitalV2FlowTest {
     }
 
     @Test
-    void mock_chat_emits_completion_marker_after_readiness_gate() {
+    void ready_chat_explains_the_real_next_step_without_claiming_triage_started() {
         long sid = preTriage.startSession(1L);
         String reply = preTriage.generateReply(sid, "胸闷三天，反复出现，没有发热和呼吸困难，想预约门诊");
 
-        assertTrue(reply.contains("信息已齐全，正在为您匹配就诊安排"));
+        assertTrue(reply.contains("点击右侧「开始风险分流」"));
+        assertFalse(reply.contains("正在为您匹配"), "聊天接口没有调用分诊时不能声称已开始匹配");
         assertFalse(reply.contains("以前有没有类似"), "已满足事实门槛时不能继续返回追问");
+    }
+
+    @Test
+    void vague_duration_words_do_not_satisfy_the_duration_gate() {
+        long sid = preTriage.startSession(1L);
+        assertFalse(preTriage.assessReadiness(sid, "失眠，持续，想预约门诊，没有胸痛").ready());
+    }
+
+    @Test
+    void short_safety_answer_is_accepted_only_after_the_assistant_asked_the_risk_question() {
+        long sid = preTriage.startSession(1L);
+        preTriage.appendUser(sid, "失眠一个月，想预约门诊");
+        String question = preTriage.generateReply(sid, "失眠一个月，想预约门诊");
+        assertTrue(question.contains("有没有发热"));
+        preTriage.appendUser(sid, "没有");
+        assertTrue(preTriage.assessReadiness(sid, null).ready());
+    }
+
+    @Test
+    void ambiguous_positive_safety_answer_does_not_pass_without_naming_the_symptom() {
+        long sid = preTriage.startSession(1L);
+        preTriage.appendUser(sid, "失眠一个月，想预约门诊");
+        preTriage.generateReply(sid, "失眠一个月，想预约门诊");
+        preTriage.appendUser(sid, "有");
+        assertFalse(preTriage.assessReadiness(sid, null).ready());
     }
 
     @Test
@@ -381,6 +409,29 @@ class HospitalV2FlowTest {
         manualReviews.reopenAfterPatientReply(sid);
         assertEquals("PENDING", db.queryOne(
                 "SELECT status FROM triage_suggestion WHERE id=:id", Map.of("id", suggestionId)).get("status"));
+    }
+
+    @Test
+    void manual_review_persists_reviewer_role_feedback_and_time() {
+        long sid = preTriage.startSession(1L);
+        TriageResult r = agent.triage(sid, 1L, "咳嗽一周，信息需要人工核对");
+        long suggestionId = ((Number) r.suggestion().get("suggestion_id")).longValue();
+        db.update("UPDATE triage_suggestion SET status='PENDING' WHERE id=:id", Map.of("id", suggestionId));
+
+        Map<String, Object> resolved = manualReviews.resolve(Map.of(
+                "suggestionId", suggestionId,
+                "action", "REQUEST_INFO",
+                "note", "请补充症状开始时间以及是否伴随发热"),
+                new AuthPrincipal(99L, "nurse-test", "triage_nurse"));
+        assertEquals("NEED_MORE_INFO", resolved.get("status"));
+
+        Map<String, Object> row = db.queryOne(
+                "SELECT reviewer, reviewer_role, review_note, review_time FROM triage_suggestion WHERE id=:id",
+                Map.of("id", suggestionId));
+        assertEquals("nurse-test", row.get("reviewer"));
+        assertEquals("triage_nurse", row.get("reviewer_role"));
+        assertTrue(String.valueOf(row.get("review_note")).contains("请补充症状开始时间"));
+        assertNotNull(row.get("review_time"));
     }
 
     @Test

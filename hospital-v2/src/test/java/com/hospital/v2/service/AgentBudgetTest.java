@@ -27,7 +27,7 @@ class AgentBudgetTest {
         var props = new HospitalProps(); props.getLlm().setMaxAgentSteps(1);
         when(gateway.activePromptTemplate(anyString())).thenReturn("分诊");
         when(tools.buildSpecs()).thenReturn(List.of());
-        when(tools.execute(anyString(), anyString(), anyLong(), anyLong(), anyString())).thenReturn("[]");
+        when(tools.execute(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyLong())).thenReturn("[]");
         var first = AiMessage.from(List.of(
                 ToolExecutionRequest.builder().id("a").name("department_query").arguments("{}").build(),
                 ToolExecutionRequest.builder().id("b").name("doctor_query").arguments("{}").build()));
@@ -38,7 +38,7 @@ class AgentBudgetTest {
         assertFalse((Boolean) result.suggestion().get("can_register"));
         assertNull(result.suggestion().get("department_id"), "无工具候选时不能伪造临床科室");
         assertNull(result.suggestion().get("doctor_id"), "无工具候选时不能伪造医生");
-        verify(tools, times(1)).execute(anyString(), anyString(), anyLong(), anyLong(), anyString());
+        verify(tools, times(1)).execute(anyString(), anyString(), anyLong(), anyLong(), anyString(), eq(1L));
         verify(gateway, times(2)).generate(argThat(messages -> messages.size() == 5), eq(List.of()));
     }
 

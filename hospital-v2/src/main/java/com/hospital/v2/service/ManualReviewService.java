@@ -37,7 +37,7 @@ public class ManualReviewService {
                 "SELECT s.id suggestion_id, s.session_id, s.patient_id, s.department_id, s.doctor_id, "
                         + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                         + "dep.name department_name, doc.name doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, "
-                        + "s.status, s.manual_question, s.review_note, s.reviewer, s.review_time, s.create_time, "
+                        + "s.status, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time, s.create_time, "
                         + "(SELECT MIN(t.due_time) FROM agent_task t WHERE t.episode_id=ps.episode_id "
                         + "AND t.status IN ('OPEN','IN_PROGRESS','WAITING_PATIENT')) due_time "
                         + "FROM triage_suggestion s LEFT JOIN patient_profile p ON p.id=s.patient_id "
@@ -84,6 +84,7 @@ public class ManualReviewService {
         String reason = oldReason.isBlank() ? note : oldReason + "（" + note + "）";
         if (reason.length() > 500) reason = reason.substring(0, 500);
         String reviewer = principal == null ? "manual-review" : principal.username();
+        String reviewerRole = principal == null ? "triage_nurse" : principal.role();
 
         if ("CONFIRM".equals(action)) {
             if (Integer.valueOf(String.valueOf(suggestion.getOrDefault("red_flag", 0))) == 1) {
@@ -109,9 +110,9 @@ public class ManualReviewService {
             if (slot == null) throw new BizException("当前医生暂无可用号源，请改派医生或联系人工服务");
             Map<String, Object> update = new LinkedHashMap<>();
             update.put("dept", dept); update.put("doctor", doctor); update.put("reason", reason);
-            update.put("reviewer", reviewer); update.put("id", suggestionId);
+            update.put("reviewer", reviewer); update.put("reviewerRole", reviewerRole); update.put("id", suggestionId);
             int updated = db.update("UPDATE triage_suggestion SET department_id=:dept, doctor_id=:doctor, status='CONFIRMED', "
-                            + "manual_question=NULL, review_note=:reason, reviewer=:reviewer, "
+                            + "manual_question=NULL, review_note=:reason, reviewer=:reviewer, reviewer_role=:reviewerRole, "
                             + "review_time=CURRENT_TIMESTAMP, reason=:reason WHERE id=:id AND status='PENDING'", update);
             if (updated == 0) throw new BizException("该分诊建议刚刚被其他临床人员处理，请刷新队列");
             if (suggestion.get("session_id") != null) {
@@ -125,10 +126,10 @@ public class ManualReviewService {
             }
             if (note.length() < 6) throw new BizException("请写清楚需要患者补充的关键问题");
             Map<String, Object> update = new LinkedHashMap<>();
-            update.put("question", note); update.put("reason", reason); update.put("reviewer", reviewer);
+            update.put("question", note); update.put("reason", reason); update.put("reviewer", reviewer); update.put("reviewerRole", reviewerRole);
             update.put("id", suggestionId);
             int updated = db.update("UPDATE triage_suggestion SET status='NEED_MORE_INFO', manual_question=:question, "
-                            + "review_note=:reason, reviewer=:reviewer, review_time=CURRENT_TIMESTAMP, reason=:reason "
+                            + "review_note=:reason, reviewer=:reviewer, reviewer_role=:reviewerRole, review_time=CURRENT_TIMESTAMP, reason=:reason "
                             + "WHERE id=:id AND status='PENDING'", update);
             if (updated == 0) throw new BizException("该分诊建议刚刚被其他临床人员处理，请刷新队列");
             if (suggestion.get("session_id") != null) {
@@ -143,9 +144,9 @@ public class ManualReviewService {
                 throw new BizException("只有命中危急征象的建议才能升级急诊处置");
             }
             Map<String, Object> update = new LinkedHashMap<>();
-            update.put("reason", reason); update.put("reviewer", reviewer); update.put("id", suggestionId);
+            update.put("reason", reason); update.put("reviewer", reviewer); update.put("reviewerRole", reviewerRole); update.put("id", suggestionId);
             int updated = db.update("UPDATE triage_suggestion SET status='ESCALATED', manual_question=NULL, review_note=:reason, "
-                            + "reviewer=:reviewer, review_time=CURRENT_TIMESTAMP, reason=:reason "
+                            + "reviewer=:reviewer, reviewer_role=:reviewerRole, review_time=CURRENT_TIMESTAMP, reason=:reason "
                             + "WHERE id=:id AND status='PENDING'", update);
             if (updated == 0) throw new BizException("该分诊建议刚刚被其他临床人员处理，请刷新队列");
             if (suggestion.get("session_id") != null) {
@@ -159,9 +160,9 @@ public class ManualReviewService {
                 throw new BizException("命中危急征象的建议不能直接驳回，请转急诊或人工医生处理");
             }
             Map<String, Object> update = new LinkedHashMap<>();
-            update.put("reason", reason); update.put("reviewer", reviewer); update.put("id", suggestionId);
+            update.put("reason", reason); update.put("reviewer", reviewer); update.put("reviewerRole", reviewerRole); update.put("id", suggestionId);
             int updated = db.update("UPDATE triage_suggestion SET status='REJECTED', manual_question=NULL, review_note=:reason, "
-                            + "reviewer=:reviewer, review_time=CURRENT_TIMESTAMP, reason=:reason "
+                            + "reviewer=:reviewer, reviewer_role=:reviewerRole, review_time=CURRENT_TIMESTAMP, reason=:reason "
                             + "WHERE id=:id AND status='PENDING'", update);
             if (updated == 0) throw new BizException("该分诊建议刚刚被其他临床人员处理，请刷新队列");
             if (suggestion.get("session_id") != null) {

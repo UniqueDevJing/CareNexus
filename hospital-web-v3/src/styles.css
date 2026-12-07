@@ -302,6 +302,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .suggestion-route span, .suggestion-route small { color: var(--muted); font-size: var(--fs-sm); }
 .suggestion-route strong { color: var(--text); font-size: var(--fs-md); }
 .suggestion-review-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 24px 14px; color: var(--muted); font-size: var(--fs-sm); }
+.review-meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 24px 16px; }
+.review-meta-grid > div { display: grid; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-muted); }
+.review-meta-grid span, .review-reason > span, .review-feedback > span { color: var(--muted); font-size: var(--fs-xs); }
+.review-meta-grid strong { color: var(--text); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.review-waiting-note { margin: 0 24px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-muted); color: var(--muted); font-size: var(--fs-sm); line-height: 1.6; }
+.review-feedback { display: grid; gap: 6px; margin: 0 24px 16px; padding: 14px; border-left: 3px solid var(--accent); border-radius: var(--radius-sm); background: var(--primary-soft); }
+.review-feedback p, .review-reason p { margin: 0; color: var(--text); font-size: var(--fs-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.review-reason { display: grid; gap: 6px; margin: 0 24px 16px; }
 .review-question { display: grid; gap: 6px; margin: 0 24px 18px; padding: 14px; border: 1px solid var(--warning); border-radius: var(--radius-sm); background: var(--warning-soft); }
 .review-question span { color: var(--warning); font-size: var(--fs-xs); letter-spacing: .08em; text-transform: uppercase; }
 .review-question strong { color: var(--text); font-size: var(--fs-base); line-height: 1.6; overflow-wrap: anywhere; }
@@ -584,7 +592,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .message-thread { padding: 24px 16px 28px; }
   .composer-box { padding: 16px; }
   .queue-tools, .fact-stack, .event-timeline, .appointment-stack, .governance-list, .evidence-list, .ops-list, .handoff-list, .schedule-grid, .record-list, .clinical-order-list, .ops-audit-list, .ops-account-list, .ops-signal-list { padding-right: 16px; padding-left: 16px; }
-  .next-action-copy, .safety-boundary-copy, .action-hint, .suggestion-route, .suggestion-review-status, .review-question, .slot-stack, .risk-notice, .notice, .action-error, .detail-action-note, .recharge-box, .ops-boundary-list, .ops-health-status, .ops-usage-grid { margin-right: 16px; margin-left: 16px; }
+  .next-action-copy, .safety-boundary-copy, .action-hint, .suggestion-route, .suggestion-review-status, .review-meta-grid, .review-waiting-note, .review-feedback, .review-reason, .review-question, .slot-stack, .risk-notice, .notice, .action-error, .detail-action-note, .recharge-box, .ops-boundary-list, .ops-health-status, .ops-usage-grid { margin-right: 16px; margin-left: 16px; }
+  .review-meta-grid { grid-template-columns: 1fr; }
   .detail-panel { position: relative; top: auto; }
   .detail-panel.is-open { position: fixed; right: 0; bottom: 0; left: 0; z-index: 70; max-height: min(82vh, 720px); overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-strong); }
   .detail-scrim { position: fixed; inset: 0; z-index: 65; display: block; background: var(--scrim); }

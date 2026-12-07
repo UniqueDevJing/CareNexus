@@ -259,6 +259,7 @@ CREATE TABLE triage_suggestion (
     manual_question VARCHAR(256),
     review_note     VARCHAR(512),
     reviewer        VARCHAR(64),
+    reviewer_role   VARCHAR(32),
     review_time     DATETIME,
     create_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),

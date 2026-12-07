@@ -37,6 +37,7 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         addColumnIfMissing("triage_suggestion", "manual_question", "VARCHAR(256)");
         addColumnIfMissing("triage_suggestion", "review_note", "VARCHAR(512)");
         addColumnIfMissing("triage_suggestion", "reviewer", "VARCHAR(64)");
+        addColumnIfMissing("triage_suggestion", "reviewer_role", "VARCHAR(32)");
         addColumnIfMissing("triage_suggestion", "review_time", "DATETIME");
         addColumnIfMissing("triage_suggestion", "red_flag_level", "TINYINT");
         addColumnIfMissing("triage_suggestion", "red_flag_advice", "VARCHAR(512)");

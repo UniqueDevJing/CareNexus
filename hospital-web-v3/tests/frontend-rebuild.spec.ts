@@ -71,6 +71,31 @@ test('patient case sends a real SSE chat request and renders the reply', async (
   await expect(page.locator('.chat-line--assistant').last().locator('.chat-bubble')).not.toContainText('正在整理', { timeout: 30000 })
 })
 
+test('history polling does not replace a patient message while SSE is still open', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'The controlled long-stream regression runs once on desktop.')
+  let historyRequests = 0
+  page.on('request', request => {
+    if (request.url().includes('/v2/api/patient/session/history')) historyRequests++
+  })
+  await login(page)
+  await expect(page).toHaveURL(/\/patient\/case$/)
+  await expect.poll(() => historyRequests).toBeGreaterThan(0)
+  const requestsBeforeSend = historyRequests
+  await page.route('**/v2/api/patient/chat', async route => {
+    await new Promise(resolve => setTimeout(resolve, 10000))
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: 已记录。\n\ndata: [DONE]\n\n' })
+  })
+  const composer = page.locator('.composer-box textarea')
+  await composer.fill('我已经描述的症状不能被历史刷新清除')
+  await page.getByRole('button', { name: /^发送/ }).click()
+  await expect(page.locator('.chat-line--user').last()).toContainText('不能被历史刷新清除')
+  await expect(page.locator('.assistant-pending')).toBeVisible()
+  await page.waitForTimeout(8500)
+  expect(historyRequests).toBe(requestsBeforeSend)
+  await expect(page.locator('.chat-line--user').last()).toContainText('不能被历史刷新清除')
+  await expect(page.locator('.assistant-pending')).toBeVisible()
+})
+
 test('starting a new consultation creates a fresh server session', async ({ page }) => {
   await login(page)
   await expect(page).toHaveURL(/\/patient\/case$/)

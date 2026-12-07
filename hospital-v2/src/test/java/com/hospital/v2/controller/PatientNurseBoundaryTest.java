@@ -19,7 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HTTP 层测试：验证患者/护士边界、预问诊输入兜底，以及公开健康检查。 */
 @SpringBootTest(properties =
-        "spring.datasource.url=jdbc:h2:mem:hospital_patient_nurse;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE")
+        {"spring.datasource.url=jdbc:h2:mem:hospital_patient_nurse;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE",
+                "hospital.security.rate-limit.enabled=false"})
 @AutoConfigureMockMvc
 class PatientNurseBoundaryTest {
     @Autowired MockMvc mvc;
@@ -146,6 +147,35 @@ class PatientNurseBoundaryTest {
         long next = json.readTree(nextBody).path("data").path("sessionId").asLong();
         org.junit.jupiter.api.Assertions.assertNotEquals(first, next,
                 "完成分诊后应开启新的就诊任务，不能把已锁定会话当作当前会话");
+    }
+
+    @Test
+    void locked_session_rejects_chat_without_appending_or_reopening_any_state() throws Exception {
+        String patient = login("patient", "123456");
+        long sessionId = startSession(patient);
+        mvc.perform(post("/api/patient/triage")
+                        .header("Authorization", "Bearer " + patient)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.createObjectNode().put("sessionId", sessionId)
+                                .put("complaint", "咳嗽一周，没有发热、呼吸困难和胸痛，想预约门诊").toString()))
+                .andExpect(status().isOk());
+
+        int before = ((Number) db.queryOne(
+                "SELECT COUNT(*) total FROM pre_triage_message WHERE session_id=:id", Map.of("id", sessionId))
+                .get("total")).intValue();
+        mvc.perform(post("/api/patient/chat")
+                        .header("Authorization", "Bearer " + patient)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.createObjectNode().put("sessionId", sessionId)
+                                .put("msg", "锁定后不应保存这句话").toString()))
+                .andExpect(status().isBadRequest());
+
+        int after = ((Number) db.queryOne(
+                "SELECT COUNT(*) total FROM pre_triage_message WHERE session_id=:id", Map.of("id", sessionId))
+                .get("total")).intValue();
+        assertTrue(after == before, "锁定会话必须拒绝写入用户消息");
+        org.junit.jupiter.api.Assertions.assertEquals(1, ((Number) db.queryOne(
+                "SELECT locked FROM pre_triage_session WHERE id=:id", Map.of("id", sessionId)).get("locked")).intValue());
     }
 
     @Test
