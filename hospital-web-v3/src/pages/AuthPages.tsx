@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { KeyRound, LockKeyhole, UserRound } from 'lucide-react'
+import { CheckCircle2, KeyRound, LockKeyhole, ShieldCheck, Sparkles, Stethoscope, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { canonicalRole, workspaceFor } from '../app/workspaces'
 import type { User } from '../lib/types'
@@ -16,6 +16,13 @@ type AuthPayload = {
   capabilities?: string[]
 }
 
+const demoAccounts = [
+  { label: '患者体验', username: 'patient' },
+  { label: '接诊医生', username: 'doctor' },
+  { label: '分流护士', username: 'nurse' },
+  { label: '平台运营', username: 'ops' }
+]
+
 function toUser(data: AuthPayload): User {
   return {
     username: data.username,
@@ -27,18 +34,80 @@ function toUser(data: AuthPayload): User {
 }
 
 function AuthShell({ children }: { children: ReactNode }) {
-  return <main className="login-page">
-    <section className="login-brand-panel" aria-label="CareNexus 产品说明">
-      <div className="login-brand-mark"><span className="brand-symbol">C</span><strong>CareNexus</strong></div>
-      <div className="login-brand-copy"><span className="eyebrow">CARE OPERATIONS</span><h1>让每一次就医，<br />都有清晰的下一步。</h1><p>患者描述、事实确认、人工复核与临床接诊，沿着同一条可回看的就医事件协同。</p></div>
-      <div className="login-role-note"><span>安全边界</span><strong>不同角色只看到被授权的工作台</strong><small>登录后将自动进入对应的患者、服务台或临床工作区。</small></div>
-    </section>
-    <section className="login-form-panel"><div className="login-form-wrap">{children}</div></section>
-  </main>
+  return (
+    <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#f6f5f0]">
+      <section
+        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#f4f3ee] relative overflow-hidden"
+        style={{ background: 'linear-gradient(145deg, #0f2927 0%, #163d39 55%, #145c63 100%)' }}
+        aria-label="CareNexus 产品说明"
+      >
+        <div className="flex items-center gap-3">
+          <span className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 grid place-items-center font-bold text-white">C</span>
+          <div>
+            <strong className="text-lg tracking-tight block">CareNexus</strong>
+            <span className="text-xs text-[#b8cac4]">智能导诊与全周期就医协同平台</span>
+          </div>
+        </div>
+
+        <div className="my-auto py-8 max-w-lg">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-[#b8cac4] mb-5">
+            <Sparkles size={13} />
+            临床安全护栏 · 全周期就医证据链
+          </span>
+          <h1 className="text-4xl font-semibold tracking-tight leading-tight text-white">
+            让每一次就医，
+            <br />
+            都有清晰的下一步。
+          </h1>
+          <p className="mt-4 text-sm leading-relaxed text-[#b8cac4]">
+            患者口语描述、阴阳症状事实账本、红旗急诊拦截、精准分诊挂号与医生三栏协同接诊，沿着同一条可追溯的就医事件闭环推进。
+          </p>
+
+          {/* 悬浮玻璃态能力预览卡 */}
+          <div className="mt-8 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between text-xs text-[#b8cac4] pb-2 border-b border-white/10">
+              <span>就医智能体协同视图</span>
+              <span className="px-2 py-0.5 rounded-full bg-[#ecfdf3]/20 text-[#ecfdf3]">安全边界受控</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 text-xs">
+              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5">
+                <CheckCircle2 size={15} className="text-emerald-300 shrink-0" />
+                <span><strong className="text-white">预问诊与事实账本：</strong>口语自动归一化，阳性/阴性症状患者核对</span>
+              </div>
+              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5">
+                <ShieldCheck size={15} className="text-amber-300 shrink-0" />
+                <span><strong className="text-white">确定性医疗护栏：</strong>孕产/儿童年龄越界拦截，红旗急症 100% 转急诊</span>
+              </div>
+              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5">
+                <Stethoscope size={15} className="text-cyan-300 shrink-0" />
+                <span><strong className="text-white">医生三栏接诊台：</strong>一键生成现病史草稿、药品目录检索与过敏阻断</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-xs text-[#87a099] flex items-center justify-between border-t border-white/10 pt-5">
+          <span>不同角色进入各自独立授权的工作空间</span>
+          <span>数据加密存储 · 辅助导诊不替代诊断</span>
+        </div>
+      </section>
+
+      <section className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-black/8 p-7 sm:p-9 shadow-lg">
+          {children}
+        </div>
+      </section>
+    </main>
+  )
 }
 
 function Brand() {
-  return <div className="login-brand"><span className="brand-symbol">C</span><strong>CareNexus</strong></div>
+  return (
+    <div className="flex items-center gap-2.5 mb-6 lg:hidden">
+      <span className="w-8 h-8 rounded-lg bg-[#e6f2f3] text-[#145c63] font-bold grid place-items-center">C</span>
+      <strong className="text-base text-[#19201f]">CareNexus</strong>
+    </div>
+  )
 }
 
 export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) {
@@ -51,7 +120,8 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setError(''); setLoading(true)
+    setError('')
+    setLoading(true)
     try {
       const user = toUser(await api.post<AuthPayload>('/auth/login', { username, password }))
       queryClient.clear()
@@ -59,20 +129,68 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
       navigate(workspaceFor(user.role).nav[0].path, { replace: true })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '登录失败，请检查账号和密码')
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+    }
   }
 
-  return <AuthShell>
-    <Brand />
-    <div className="login-heading"><span className="eyebrow">WORKSPACE ACCESS</span><h2>进入你的工作台</h2><p>请使用医院发放的账号登录，系统会按角色加载可用功能。</p></div>
-    <form onSubmit={submit}>
-      <label className="input-field"><span>账号</span><div className="input-with-icon"><KeyRound size={16} /><input value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required placeholder="请输入账号" /></div></label>
-      <label className="input-field"><span>密码</span><div className="input-with-icon"><LockKeyhole size={16} /><input value={password} onChange={event => setPassword(event.target.value)} type="password" autoComplete="current-password" required placeholder="请输入密码" /></div></label>
-      {error && <div className="form-error" role="alert">{error}</div>}
-      <button className="button button--primary button--login" disabled={loading}>{loading ? '正在验证账号' : '登录工作台'}</button>
-    </form>
-    <p className="login-footnote">还没有患者账号？<Link className="login-switch" to="/register">注册患者账号</Link>。遇到角色或档案绑定问题，请联系医院管理员处理。</p>
-  </AuthShell>
+  return (
+    <AuthShell>
+      <Brand />
+      <div className="mb-6">
+        <span className="text-xs font-semibold text-[#145c63] tracking-wider uppercase">工作台登录</span>
+        <h2 className="text-2xl font-semibold text-[#19201f] mt-1">进入你的工作台</h2>
+        <p className="text-xs text-[#5f6a68] mt-1.5 leading-relaxed">
+          请使用账号登录，系统会按角色自动加载对应的患者、医护或治理工作区。
+        </p>
+      </div>
+
+      {/* 演示环境快捷填入标签 */}
+      <div className="mb-5">
+        <span className="block text-[11px] text-[#5f6a68] mb-2">演示账号快捷填入（默认密码 123456）</span>
+        <div className="flex flex-wrap gap-1.5">
+          {demoAccounts.map(acc => (
+            <button
+              key={acc.username}
+              type="button"
+              onClick={() => { setUsername(acc.username); setPassword('123456') }}
+              className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                username === acc.username
+                  ? 'bg-[#145c63] text-white border-[#145c63]'
+                  : 'bg-[#faf9f5] text-[#4f5957] border-black/10 hover:border-[#145c63] hover:text-[#145c63]'
+              }`}
+            >
+              {acc.label} ({acc.username})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <form onSubmit={submit}>
+        <label className="input-field">
+          <span>账号</span>
+          <div className="input-with-icon">
+            <KeyRound size={16} />
+            <input value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required placeholder="请输入账号" />
+          </div>
+        </label>
+        <label className="input-field">
+          <span>密码</span>
+          <div className="input-with-icon">
+            <LockKeyhole size={16} />
+            <input value={password} onChange={event => setPassword(event.target.value)} type="password" autoComplete="current-password" required placeholder="请输入密码" />
+          </div>
+        </label>
+        {error && <div className="form-error mb-3" role="alert">{error}</div>}
+        <button className="button button--primary button--login" disabled={loading}>
+          {loading ? '正在验证账号…' : '登录工作台'}
+        </button>
+      </form>
+      <p className="text-xs text-[#5f6a68] mt-5 text-center">
+        还没有患者账号？<Link className="text-[#145c63] font-medium hover:underline" to="/register">注册患者账号</Link>
+      </p>
+    </AuthShell>
+  )
 }
 
 export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void }) {
@@ -85,7 +203,8 @@ export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void 
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setError(''); setLoading(true)
+    setError('')
+    setLoading(true)
     try {
       const payload = {
         username: form.username.trim(),
@@ -102,27 +221,37 @@ export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void 
       navigate(workspaceFor(user.role).nav[0].path, { replace: true })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '注册未完成，请检查填写内容后重试')
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+    }
   }
 
-  return <AuthShell>
-    <Brand />
-    <div className="login-heading"><span className="eyebrow">PATIENT SIGN UP</span><h2>注册患者账号</h2><p>注册后直接进入个人就医工作台；档案信息可在就诊前补充。</p></div>
-    <form onSubmit={submit}>
-      <label className="input-field"><span>账号</span><div className="input-with-icon"><KeyRound size={16} /><input value={form.username} onChange={event => update('username')(event.target.value)} autoComplete="username" required placeholder="4-32 位字母、数字或下划线" /></div></label>
-      <label className="input-field"><span>密码</span><div className="input-with-icon"><LockKeyhole size={16} /><input value={form.password} onChange={event => update('password')(event.target.value)} type="password" autoComplete="new-password" required placeholder="8-72 个字符" /></div></label>
-      <label className="input-field"><span>姓名</span><div className="input-with-icon"><UserRound size={16} /><input value={form.name} onChange={event => update('name')(event.target.value)} autoComplete="name" required placeholder="用于挂号与病历" /></div></label>
-      <div className="register-grid">
-        <label className="input-field"><span>性别</span><select value={form.gender} onChange={event => update('gender')(event.target.value)}><option value="">未填写</option><option value="男">男</option><option value="女">女</option></select></label>
-        <label className="input-field"><span>年龄</span><input value={form.age} onChange={event => update('age')(event.target.value)} inputMode="numeric" placeholder="0-130" /></label>
+  return (
+    <AuthShell>
+      <Brand />
+      <div className="mb-5">
+        <span className="text-xs font-semibold text-[#145c63] tracking-wider uppercase">患者注册</span>
+        <h2 className="text-2xl font-semibold text-[#19201f] mt-1">注册患者账号</h2>
+        <p className="text-xs text-[#5f6a68] mt-1">注册后直接进入个人导诊与健康档案工作台。</p>
       </div>
-      <div className="register-grid">
-        <label className="input-field"><span>手机号</span><input value={form.phone} onChange={event => update('phone')(event.target.value)} autoComplete="tel" placeholder="选填" /></label>
-        <label className="input-field"><span>身份证号</span><input value={form.id_card} onChange={event => update('id_card')(event.target.value)} placeholder="选填，加密保存" /></label>
-      </div>
-      {error && <div className="form-error" role="alert">{error}</div>}
-      <button className="button button--primary button--login" disabled={loading}>{loading ? '正在创建账号' : '注册并进入工作台'}</button>
-    </form>
-    <p className="login-footnote">已有账号？<Link className="login-switch" to="/login">返回登录</Link>。</p>
-  </AuthShell>
+      <form onSubmit={submit}>
+        <label className="input-field"><span>账号</span><div className="input-with-icon"><KeyRound size={16} /><input value={form.username} onChange={event => update('username')(event.target.value)} autoComplete="username" required placeholder="4-32 位字母、数字或下划线" /></div></label>
+        <label className="input-field"><span>密码</span><div className="input-with-icon"><LockKeyhole size={16} /><input value={form.password} onChange={event => update('password')(event.target.value)} type="password" autoComplete="new-password" required placeholder="8-72 个字符" /></div></label>
+        <label className="input-field"><span>姓名</span><div className="input-with-icon"><UserRound size={16} /><input value={form.name} onChange={event => update('name')(event.target.value)} autoComplete="name" required placeholder="用于挂号与病历" /></div></label>
+        <div className="register-grid">
+          <label className="input-field"><span>性别</span><select value={form.gender} onChange={event => update('gender')(event.target.value)}><option value="">未填写</option><option value="男">男</option><option value="女">女</option></select></label>
+          <label className="input-field"><span>年龄</span><input value={form.age} onChange={event => update('age')(event.target.value)} inputMode="numeric" placeholder="0-130" /></label>
+        </div>
+        <div className="register-grid">
+          <label className="input-field"><span>手机号</span><input value={form.phone} onChange={event => update('phone')(event.target.value)} autoComplete="tel" placeholder="选填" /></label>
+          <label className="input-field"><span>身份证号</span><input value={form.id_card} onChange={event => update('id_card')(event.target.value)} placeholder="选填，加密保存" /></label>
+        </div>
+        {error && <div className="form-error mb-3" role="alert">{error}</div>}
+        <button className="button button--primary button--login" disabled={loading}>{loading ? '正在创建账号…' : '注册并进入工作台'}</button>
+      </form>
+      <p className="text-xs text-[#5f6a68] mt-4 text-center">
+        已有账号？<Link className="text-[#145c63] font-medium hover:underline" to="/login">返回登录</Link>
+      </p>
+    </AuthShell>
+  )
 }

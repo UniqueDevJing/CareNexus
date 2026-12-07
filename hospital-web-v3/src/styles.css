@@ -656,3 +656,43 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* ---------- Precision Calm 2.0 Visual Upgrade ---------- */
+:root {
+  --font-body: 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --bg: #f6f5f0;
+  --surface: #ffffff;
+  --surface-muted: #f0eee7;
+  --surface-sunk: #faf9f5;
+  --brand-ink: #112a27;
+  --brand-ink-2: #183c38;
+  --line: rgba(25, 32, 31, 0.09);
+  --line-strong: rgba(25, 32, 31, 0.18);
+  --action: #145c63;
+  --action-dark: #0f484e;
+  --action-soft: #e6f2f3;
+  --success: #067647;
+  --success-soft: #ecfdf3;
+  --warning: #b54708;
+  --warning-soft: #fffaeb;
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+  --shadow-sm: 0 1px 2px rgba(17, 42, 39, 0.04), 0 1px 3px rgba(17, 42, 39, 0.03);
+  --shadow-md: 0 2px 6px rgba(17, 42, 39, 0.04), 0 8px 20px rgba(17, 42, 39, 0.04);
+  --shadow-lg: 0 8px 24px rgba(17, 42, 39, 0.06), 0 24px 48px rgba(17, 42, 39, 0.05);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+}
+
+.panel {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.patient-large-text .chat-bubble { font-size: 17px; line-height: 1.85; }
+.patient-large-text .fact-card strong { font-size: 16px; }
+.patient-large-text .composer-box textarea { font-size: 16px; }
+.patient-grid--expanded { grid-template-columns: minmax(0, 1fr); }
+.message-thread { min-height: 380px; max-height: calc(100vh - 380px); }

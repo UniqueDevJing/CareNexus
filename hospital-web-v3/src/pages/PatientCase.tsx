@@ -34,6 +34,15 @@ const quickReplies = [
   '想预约门诊看医生'
 ]
 
+const symptomStarters = [
+  { title: '咳嗽 / 喘息', desc: '干咳、咳痰、呼吸不畅', text: '我最近出现咳嗽、有点喘，想了解需要挂哪个科' },
+  { title: '胸闷 / 心慌', desc: '活动后胸闷、心跳加快', text: '我从昨晚开始胸闷心慌，活动后更明显' },
+  { title: '腹痛 / 反酸', desc: '胃胀胃痛、恶心、拉肚子', text: '我最近肚子疼伴有反酸拉肚子，持续两天了' },
+  { title: '头晕 / 头痛', desc: '偏头痛、眩晕、肢体麻木', text: '我这两天总是头晕头痛，没有发热' },
+  { title: '皮肤起疹', desc: '皮疹、瘙痒、过敏红肿', text: '我身上起了很多红疹子而且很痒，持续两天了' },
+  { title: '儿童不适', desc: '孩子发热、咳嗽、精神差', text: '孩子昨晚开始咳嗽、有点低烧，想咨询儿科' }
+]
+
 const journeySteps = [
   { key: 'INTAKE', label: '1. 描述症状' },
   { key: 'TRIAGE', label: '2. 风险分流' },
@@ -100,6 +109,8 @@ export function PatientCase() {
   const [streamError, setStreamError] = useState<string | null>(null)
   const [lastFailedInput, setLastFailedInput] = useState('')
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null)
+  const [largeText, setLargeText] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(true)
   const started = useRef(false)
   const streamAbort = useRef<AbortController | null>(null)
 
@@ -313,22 +324,38 @@ export function PatientCase() {
   const stepIndex = currentJourneyIndex(asText(episode.data?.status, ''), Boolean(suggestion), Boolean(booking))
 
   return (
-    <div className="page-stack patient-case-page">
+    <div className={`page-stack patient-case-page ${largeText ? 'patient-large-text' : ''}`}>
       <PageHeader
         eyebrow="智能导诊"
         title="当前就医事件"
         description="用日常语言描述不适，系统会整理待核对事实并匹配科室与医生；危急症状将立即提示急诊边界。"
         actions={
-          <button
-            type="button"
-            className="button button--quiet"
-            onClick={() => newSession.mutate()}
-            disabled={newSession.isPending || streaming}
-            aria-busy={newSession.isPending}
-          >
-            <Plus size={15} />
-            {newSession.isPending ? '准备中' : '开始新咨询'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={`button ${largeText ? 'button--primary' : 'button--quiet'}`}
+              onClick={() => setLargeText(v => !v)}
+            >
+              {largeText ? '标准字号' : '关怀大字'}
+            </button>
+            <button
+              type="button"
+              className="button button--quiet hidden lg:inline-flex"
+              onClick={() => setDrawerOpen(v => !v)}
+            >
+              {drawerOpen ? '收起档案袋' : '展开档案袋'}
+            </button>
+            <button
+              type="button"
+              className="button button--quiet"
+              onClick={() => newSession.mutate()}
+              disabled={newSession.isPending || streaming}
+              aria-busy={newSession.isPending}
+            >
+              <Plus size={15} />
+              {newSession.isPending ? '准备中' : '开始新咨询'}
+            </button>
+          </div>
         }
       />
 
@@ -371,7 +398,7 @@ export function PatientCase() {
         </div>
       </div>
 
-      <div className="patient-grid">
+      <div className={`patient-grid ${!drawerOpen ? 'patient-grid--expanded' : ''}`}>
         <Panel className="conversation-panel">
           <SectionHeading
             eyebrow="智能预问诊"
@@ -380,6 +407,28 @@ export function PatientCase() {
             actions={<span className="thread-count">{messages.length} 条记录</span>}
           />
           <div className="message-thread" role="log" aria-live="polite" aria-label="导诊对话记录" aria-busy={streaming}>
+            {messages.length === 0 && (
+              <div className="mb-2 p-4 rounded-2xl bg-[#faf9f5] border border-black/8">
+                <div className="text-xs font-medium text-[#145c63] mb-2.5 flex items-center gap-1.5">
+                  <Sparkles size={13} />
+                  不知道怎么开口？点击下方常见症状卡片直接开始
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                  {symptomStarters.map(starter => (
+                    <button
+                      key={starter.title}
+                      type="button"
+                      disabled={!sessionId || streaming}
+                      onClick={() => void send(starter.text)}
+                      className="text-left p-3 rounded-xl bg-white border border-black/8 hover:border-[#145c63] hover:shadow-xs transition-all disabled:opacity-50"
+                    >
+                      <strong className="block text-xs font-semibold text-[#19201f]">{starter.title}</strong>
+                      <span className="block text-[11px] text-[#5f6a68] mt-0.5">{starter.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {thread.map((message, index) => {
               const pending = message.state === 'streaming' && !message.content
               const failed = message.state === 'error'
@@ -537,7 +586,7 @@ export function PatientCase() {
           </div>
         </Panel>
 
-        <aside className="patient-side-stack">
+        {drawerOpen && <aside className="patient-side-stack">
           <Panel>
             <SectionHeading
               eyebrow="症状确认单"
@@ -742,7 +791,7 @@ export function PatientCase() {
               <p>系统只整理信息、识别风险并匹配科室资源。最终诊断与治疗方案由执业医护人员完成。</p>
             </div>
           </Panel>
-        </aside>
+        </aside>}
       </div>
     </div>
   )
@@ -832,6 +881,21 @@ export function PatientProgress() {
   return (
     <div className="page-stack patient-progress-page">
       <PageHeader eyebrow="就医记录" title="就医进展" description="挂号、缴费、到院签到、检查处方与电子病历汇集在一条可回看的健康记录中。" />
+
+      {/* 状态行动英雄卡 */}
+      <div className="mb-5 p-5 rounded-2xl bg-gradient-to-r from-[#112a27] to-[#145c63] text-white flex flex-wrap items-center justify-between gap-4 shadow-md">
+        <div>
+          <span className="text-[11px] uppercase tracking-wider text-[#b8cac4]">当前就诊进度 · 事件 #{asText(episode.data?.id)}</span>
+          <h2 className="text-xl font-semibold mt-1">{humanStatus(episode.data?.status)}</h2>
+          <p className="text-xs text-[#b8cac4] mt-1">
+            {nextTasks[0] ? asText(nextTasks[0].detail) : '您的就诊记录与状态节点已实时同步到下方健康档案中。'}
+          </p>
+        </div>
+        <Link className="px-4 py-2 rounded-full bg-white text-[#145c63] text-xs font-semibold hover:bg-[#f4f3ee] transition-colors" to="/patient/case">
+          返回智能导诊
+        </Link>
+      </div>
+
       <div className="metric-row">
         <div className="event-summary">
           <span>当前就医事件</span>

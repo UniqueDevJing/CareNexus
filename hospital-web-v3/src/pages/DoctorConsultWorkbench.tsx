@@ -200,9 +200,34 @@ export function DoctorConsultWorkbench() {
         }
       />
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      {selected && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-[#dbd8cf] bg-[#fffdfa]/95 backdrop-blur-xs shadow-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <strong className="text-sm font-semibold text-[#19201f]">{asText(selected.patient_name)}</strong>
+            <span className="text-xs text-[#5f6a68]">
+              {asText(selected.gender, '未知')} · {selected.age ? `${selected.age} 岁` : '年龄未填'}
+            </span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-[#dfeef0] text-[#145c63] font-medium">
+              {asText(selected.department)}
+            </span>
+            <span className="text-xs text-[#5f6a68] tabular-nums">
+              挂号单 #{asNumber(selected.registration_id)}
+            </span>
+          </div>
+          {asText(selected.allergic_history, '').trim() ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#fae6e2] text-[#a02c22] border border-[#a02c22]/20">
+              <ShieldAlert size={13} />
+              过敏史：{asText(selected.allergic_history)}
+            </span>
+          ) : (
+            <span className="text-xs text-[#5f6a68]">暂无过敏史登记</span>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch xl:h-[calc(100vh-14.5rem)] xl:overflow-hidden">
         {/* 左栏：待诊队列 */}
-        <Panel className="xl:col-span-3">
+        <Panel className="xl:col-span-3 xl:h-full xl:overflow-y-auto">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-[#19201f]">今日候诊 ({filteredRows.length})</h2>
             <select
@@ -260,7 +285,7 @@ export function DoctorConsultWorkbench() {
         </Panel>
 
         {/* 中栏：患者全息证据链 */}
-        <Panel className="xl:col-span-4">
+        <Panel className="xl:col-span-4 xl:h-full xl:overflow-y-auto">
           {selected ? (
             <div>
               <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#dbd8cf]">
@@ -339,7 +364,7 @@ export function DoctorConsultWorkbench() {
         </Panel>
 
         {/* 右栏：临床操作台（病历 / 检查 / 处方 / 接管任务） */}
-        <Panel className="xl:col-span-5">
+        <Panel className="xl:col-span-5 xl:h-full xl:overflow-y-auto">
           <div className="flex flex-wrap gap-1.5 pb-3 mb-4 border-b border-[#dbd8cf]">
             {[
               { id: 'record', label: '结构化病历', icon: ClipboardList },
