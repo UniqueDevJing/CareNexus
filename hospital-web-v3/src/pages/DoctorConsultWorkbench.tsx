@@ -200,34 +200,38 @@ export function DoctorConsultWorkbench() {
         }
       />
 
-      {selected && (
-        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-[#e2dfd7] bg-[#ffffff]/95 backdrop-blur-xs shadow-xs">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <strong className="text-sm font-semibold text-[#141d1b]">{asText(selected.patient_name)}</strong>
-            <span className="text-xs text-[#53615e]">
-              {asText(selected.gender, '未知')} · {selected.age ? `${selected.age} 岁` : '年龄未填'}
-            </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-[#e5f1f2] text-[#0f5c63] font-medium">
-              {asText(selected.department)}
-            </span>
-            <span className="text-xs text-[#53615e] tabular-nums">
-              挂号单 #{asNumber(selected.registration_id)}
-            </span>
+      <section className="panel !p-0 overflow-hidden">
+        {selected && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-[#f9f8f4] border-b border-[#e2dfd7]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <strong className="text-base font-semibold text-[#141d1b]">{asText(selected.patient_name)}</strong>
+              <span className="text-xs text-[#414d4a]">
+                {asText(selected.gender, '未知')} · {selected.age ? `${selected.age} 岁` : '年龄未填'}
+              </span>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e5f1f2] text-[#0f5c63] font-medium">
+                {asText(selected.department)}
+              </span>
+              <span className="text-xs text-[#53615e] tabular-nums">
+                挂号单 #{asNumber(selected.registration_id)}
+              </span>
+              <span className="text-xs text-[#53615e] tabular-nums">
+                {dateText(selected.work_date)} {periodText(selected.period)}
+              </span>
+            </div>
+            {asText(selected.allergic_history, '').trim() ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#fef2f1] text-[#b42318] border border-[#b42318]/20">
+                <ShieldAlert size={13} />
+                过敏史：{asText(selected.allergic_history)}
+              </span>
+            ) : (
+              <span className="text-xs text-[#53615e]">暂无过敏史登记</span>
+            )}
           </div>
-          {asText(selected.allergic_history, '').trim() ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#fef2f1] text-[#b42318] border border-[#b42318]/20">
-              <ShieldAlert size={13} />
-              过敏史：{asText(selected.allergic_history)}
-            </span>
-          ) : (
-            <span className="text-xs text-[#53615e]">暂无过敏史登记</span>
-          )}
-        </div>
-      )}
+        )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch xl:h-[calc(100vh-13.5rem)] xl:min-h-[540px] xl:overflow-hidden">
-        {/* 左栏：待诊队列 */}
-        <Panel className="xl:col-span-3 xl:h-full xl:min-h-0 xl:overflow-y-auto">
+        <div className="grid grid-cols-1 xl:grid-cols-12 items-start divide-y xl:divide-y-0 xl:divide-x divide-[#e2dfd7]">
+          {/* 左栏：待诊队列 */}
+          <div className="xl:col-span-3 p-4 min-w-0">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-[#141d1b]">今日候诊 ({filteredRows.length})</h2>
             <select
@@ -251,7 +255,7 @@ export function DoctorConsultWorkbench() {
           </div>
           <QueryState query={registrations} onRetry={() => registrations.refetch()}>
             {filteredRows.length ? (
-              <div className="flex flex-col gap-2 max-h-[620px] overflow-y-auto pr-1">
+              <div className="flex flex-col gap-2">
                 {filteredRows.map(row => {
                   const regId = asNumber(row.registration_id)
                   const active = regId === activeRegId
@@ -282,21 +286,16 @@ export function DoctorConsultWorkbench() {
               <EmptyState icon={<Stethoscope size={18} />} title="暂无待诊患者" description="当前条件下没有匹配的挂号单。" />
             )}
           </QueryState>
-        </Panel>
+          </div>
 
-        {/* 中栏：患者全息证据链 */}
-        <Panel className="xl:col-span-4 xl:h-full xl:min-h-0 xl:overflow-y-auto">
-          {selected ? (
-            <div>
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#e2dfd7]">
-                <div>
-                  <span className="text-[11px] text-[#53615e]">患者全息档案</span>
-                  <h2 className="text-base font-semibold text-[#141d1b]">
-                    {asText(selected.patient_name)} · {asText(selected.gender, '未知')} · {selected.age ? `${selected.age} 岁` : '年龄未填'}
-                  </h2>
+          {/* 中栏：患者全息证据链 */}
+          <div className="xl:col-span-4 p-5 min-w-0">
+            {selected ? (
+              <div>
+                <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#e2dfd7]">
+                  <h2 className="text-sm font-semibold text-[#141d1b]">患者全息证据链</h2>
+                  <span className="text-xs text-[#53615e]">辅助决策 · 不替代诊断</span>
                 </div>
-                <span className="text-xs px-2 py-1 rounded bg-[#efede6] text-[#414d4a]">{asText(selected.department)}</span>
-              </div>
 
               {asText(selected.allergic_history, '').trim() && (
                 <div className="mb-3 p-3 rounded-lg bg-[#fef2f1] border border-[#b42318]/25 text-[#b42318] text-xs flex items-start gap-2">
@@ -361,34 +360,34 @@ export function DoctorConsultWorkbench() {
           ) : (
             <EmptyState icon={<FileText size={18} />} title="未选择患者" description="请从左侧待诊队列中点击一位患者查看完整证据链。" />
           )}
-        </Panel>
-
-        {/* 右栏：临床操作台（病历 / 检查 / 处方 / 接管任务） */}
-        <Panel className="xl:col-span-5 xl:h-full xl:min-h-0 xl:overflow-y-auto">
-          <div className="flex flex-wrap gap-1.5 pb-3 mb-4 border-b border-[#e2dfd7]">
-            {[
-              { id: 'record', label: '结构化病历', icon: ClipboardList },
-              { id: 'exam', label: '开立检查', icon: TestTube },
-              { id: 'rx', label: '药品处方', icon: Pill },
-              { id: 'tasks', label: `临床接管 (${taskRows.length})`, icon: AlertTriangle }
-            ].map(tab => {
-              const Icon = tab.icon
-              const active = activeTab === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => { setActiveTab(tab.id as typeof activeTab); setActionNotice('') }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    active ? 'bg-[#0f5c63] text-white' : 'bg-[#f9f8f4] text-[#414d4a] hover:bg-[#efede6]'
-                  }`}
-                >
-                  <Icon size={14} />
-                  {tab.label}
-                </button>
-              )
-            })}
           </div>
+
+          {/* 右栏：临床操作台（病历 / 检查 / 处方 / 接管任务） */}
+          <div className="xl:col-span-5 p-5 min-w-0">
+            <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 pb-3 mb-4 border-b border-[#e2dfd7]">
+              {[
+                { id: 'record', label: '结构化病历', icon: ClipboardList },
+                { id: 'exam', label: '开立检查', icon: TestTube },
+                { id: 'rx', label: '药品处方', icon: Pill },
+                { id: 'tasks', label: `临床接管 (${taskRows.length})`, icon: AlertTriangle }
+              ].map(tab => {
+                const Icon = tab.icon
+                const active = activeTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => { setActiveTab(tab.id as typeof activeTab); setActionNotice('') }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      active ? 'bg-[#0f5c63] text-white' : 'bg-[#f9f8f4] text-[#414d4a] hover:bg-[#efede6]'
+                    }`}
+                  >
+                    <Icon size={14} />
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
 
           {actionNotice && (
             <div className="mb-3 p-2.5 rounded-lg bg-[#e9f7f0] text-[#0b6e44] text-xs flex items-center gap-2">
@@ -584,8 +583,9 @@ export function DoctorConsultWorkbench() {
               </div>
             </div>
           )}
-        </Panel>
-      </div>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }
