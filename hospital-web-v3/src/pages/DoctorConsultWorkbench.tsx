@@ -360,7 +360,7 @@ export function DoctorConsultWorkbench() {
 
           {/* 右栏：临床操作台（病历 / 检查 / 处方 / 接管任务） */}
           <div className="xl:col-span-5 p-5 min-w-0">
-            <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 pb-3 mb-4 border-b border-[#e2dfd7]">
+            <div className="flex flex-wrap items-center gap-1.5 pb-3 mb-4 border-b border-[#E2E8F0]">
               {[
                 { id: 'record', label: '结构化病历', icon: ClipboardList },
                 { id: 'exam', label: '开立检查', icon: TestTube },
