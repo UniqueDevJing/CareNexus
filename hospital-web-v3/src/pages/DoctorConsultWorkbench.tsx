@@ -225,9 +225,9 @@ export function DoctorConsultWorkbench() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch xl:h-[calc(100vh-14.5rem)] xl:overflow-hidden">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch xl:h-[calc(100vh-13.5rem)] xl:min-h-[540px] xl:overflow-hidden">
         {/* 左栏：待诊队列 */}
-        <Panel className="xl:col-span-3 xl:h-full xl:overflow-y-auto">
+        <Panel className="xl:col-span-3 xl:h-full xl:min-h-0 xl:overflow-y-auto">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-[#19201f]">今日候诊 ({filteredRows.length})</h2>
             <select
@@ -285,7 +285,7 @@ export function DoctorConsultWorkbench() {
         </Panel>
 
         {/* 中栏：患者全息证据链 */}
-        <Panel className="xl:col-span-4 xl:h-full xl:overflow-y-auto">
+        <Panel className="xl:col-span-4 xl:h-full xl:min-h-0 xl:overflow-y-auto">
           {selected ? (
             <div>
               <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#dbd8cf]">
@@ -364,7 +364,7 @@ export function DoctorConsultWorkbench() {
         </Panel>
 
         {/* 右栏：临床操作台（病历 / 检查 / 处方 / 接管任务） */}
-        <Panel className="xl:col-span-5 xl:h-full xl:overflow-y-auto">
+        <Panel className="xl:col-span-5 xl:h-full xl:min-h-0 xl:overflow-y-auto">
           <div className="flex flex-wrap gap-1.5 pb-3 mb-4 border-b border-[#dbd8cf]">
             {[
               { id: 'record', label: '结构化病历', icon: ClipboardList },

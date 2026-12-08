@@ -658,7 +658,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 
 
-/* ---------- Precision Calm 2.0 Visual Upgrade ---------- */
+/* ---------- Precision Calm 2.0 Visual Upgrade & Overflow Fixes ---------- */
 :root {
   --font-body: 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --bg: #f6f5f0;
@@ -695,4 +695,64 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .patient-large-text .fact-card strong { font-size: 16px; }
 .patient-large-text .composer-box textarea { font-size: 16px; }
 .patient-grid--expanded { grid-template-columns: minmax(0, 1fr); }
-.message-thread { min-height: 380px; max-height: calc(100vh - 380px); }
+.message-thread { min-height: 320px; max-height: clamp(320px, calc(100vh - 380px), 680px); }
+
+/* 彻底修复 QueueWorkspace 右侧详情抽屉文字挤压成竖排、以及底部按钮被裁切遮挡的问题 */
+.detail-panel {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100vh - 108px);
+  overflow-y: auto !important;
+  overflow-x: hidden;
+}
+.detail-content {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 20px;
+}
+.detail-main,
+.detail-actions-column,
+.detail-grid,
+.key-value,
+.key-value span,
+.key-value strong,
+.ops-audit-field,
+.ops-audit-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.detail-main .key-value {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.detail-actions-column {
+  margin-top: 4px;
+  padding-top: 20px;
+  padding-left: 0;
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+.doctor-order-tools,
+.doctor-order-tools .detail-grid {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+@media (max-width: 1240px) {
+  .ops-audit-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-audit-result {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .detail-panel {
+    position: relative;
+    top: auto;
+    max-height: none;
+  }
+  .detail-panel.is-open {
+    position: fixed;
+    max-height: min(86vh, 760px);
+    overflow-y: auto !important;
+  }
+}
