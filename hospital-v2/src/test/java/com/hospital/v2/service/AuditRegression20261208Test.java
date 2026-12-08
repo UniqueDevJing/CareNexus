@@ -1,14 +1,20 @@
 package com.hospital.v2.service;
 
+import com.hospital.v2.controller.PatientController;
+import com.hospital.v2.dao.Db;
+import com.hospital.v2.security.AuthPrincipal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 class AuditRegression20261208Test {
     @Autowired CareCaseFactService facts;
     @Autowired PreTriageService chat;
+    @Autowired PatientController patientController;
+    @Autowired Db db;
 
     @Test void insomniaMustBecomePrimaryFact() {
         var actual = facts.extract("晚上睡不着，持续一个月");
@@ -45,4 +51,14 @@ class AuditRegression20261208Test {
         assertEquals("三天", facts.extract("咳嗽三天，头痛一天").get("duration"));
         assertNull(facts.extract("没有睡不着").get("primary_symptom"));
         assertEquals("睡不着", facts.extract("晚上睡不着一个月").get("primary_symptom"));
+    }
+    @Test void selfConfirmTriageMustSucceedForPendingSuggestion() {
+        long session = chat.startSession(1L);
+        long runId = db.insert("INSERT INTO agent_run (session_id, patient_id, status) VALUES (:s, 1, 'DONE')", Map.of("s", session));
+        long sugId = db.insert("INSERT INTO triage_suggestion (run_id, session_id, patient_id, department_id, doctor_id, confidence, red_flag, status) VALUES (:r, :s, 1, 1, 1, 0.70, 0, 'PENDING')", Map.of("r", runId, "s", session));
+        var res = patientController.selfConfirmTriage(new PatientController.SelfConfirmRequest(sugId, 1L, 1L), new AuthPrincipal(3L, "patient", "patient"));
+        assertEquals(200, res.code());
+        Map<String, Object> updated = db.queryOne("SELECT status, department_id, doctor_id FROM triage_suggestion WHERE id=:id", Map.of("id", sugId));
+        assertEquals("CONFIRMED", updated.get("status"));
+        assertNotNull(updated.get("doctor_id"));
     }}

@@ -370,7 +370,7 @@ public class PatientController {
 
         long ownPatientId = ((Number) sug.get("patient_id")).longValue();
         long sessionId = ((Number) sug.get("session_id")).longValue();
-        Map<String, Object> patient = db.queryOne("SELECT age, gender FROM patient WHERE id=:id", Map.of("id", ownPatientId));
+        Map<String, Object> patient = db.queryOne("SELECT age, gender FROM patient_profile WHERE id=:id", Map.of("id", ownPatientId));
         if (patient != null) {
             Integer age = patient.get("age") instanceof Number n ? n.intValue() : null;
             String gender = String.valueOf(patient.getOrDefault("gender", ""));
