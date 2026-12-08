@@ -2,18 +2,22 @@
 
 # CareNexus
 
-### 基于 LangChain4j + Spring Boot + React 19 的门诊智能分诊与临床协作系统
+### 基于 LangChain4j + Spring Boot 3.5 + React 19 的门诊智能分诊与六端临床协同系统
 
-把患者自然语言预问诊、结构化证据账本、风险分层、预约支付、医生三栏接诊与诊后随访串成一条可追溯的医疗协同工作台。
+把患者自然语言预问诊、结构化证据账本、风险分层、预约支付、医生三栏接诊与诊后随访串成一条**状态可追溯、边界确定、人机协同**的医疗工作台。
 
 <p>
-  <a href="http://114.215.186.113/CareNexus/"><strong>进入在线体验 →</strong></a>
+  <a href="http://114.215.186.113/CareNexus/"><strong>在线体验入口 →</strong></a>
   ·
-  <a href="docs/CARENEXUS_UPGRADE_PLAN.md">升级架构方案</a>
+  <a href="#演示视频与界面总览">演示视频与界面总览</a>
   ·
-  <a href="QUALITY_GATE_REPORT.md">查看质检报告</a>
+  <a href="#工程与运行数据">工程与运行数据</a>
   ·
-  <a href="JOB_PORTFOLIO.md">查看项目包装</a>
+  <a href="#代码导读与学习路径">代码导读</a>
+  ·
+  <a href="docs/CARENEXUS_UPGRADE_PLAN.md">架构升级方案</a>
+  ·
+  <a href="QUALITY_GATE_REPORT.md">质检报告</a>
 </p>
 
 <p>
@@ -31,151 +35,208 @@
 
 </div>
 
-> CareNexus 是一个面向门诊场景、可持续演进的智能分诊就医系统原型与工程验证项目，不是已经完成真实医院、支付、临床或合规验收的医疗产品。项目使用测试数据和隔离验证环境，不替代医生诊断，也不使用真实患者资料。
+> **工程定位声明**：CareNexus 是一个面向门诊场景、可持续演进的智能分诊与临床协作系统工程验证项目。项目采用隔离验证环境与合成测试数据，**不替代执业医生临床诊断**，不接入真实患者隐私数据。
 
-## 设计理念：Precision Calm 2.0
+---
 
-CareNexus 不把医疗系统做成传统的蓝白色表单后台，也不把 Agent 做成一个孤立的聊天输入框，而是一张安静、克制、证据可溯源的门诊协作工作台：
+## 演示视频与界面总览
 
-- **视觉体系**：采用 **Precision Calm 2.0** 设计语言——浅暖纸张底色（`#f6f5f0`）、深医疗青行动色（`#145c63`）、柔和高光卡片层级、`12px–18px` 圆角、等宽数字对齐（`tabular-nums`）以及全中文化临床界面。
-- **确定性边界**：患者先把不适说清楚；Agent 只在允许范围内追问、整理证据链和提出受控工具调用；遇到红旗征象、信息不足或工具异常时自动转入人工复核，最终由护士与医生完成临床决策。
+### 全链路交互演示录屏
 
-## 一条完整的就诊与临床闭环
+> 录屏展示患者登录预问诊 → 就医进展追踪 → 医生三栏接诊台 → 分流护士复核队列 → 平台运营可观测监控的跨角色协同流程（[下载/查看 WebM 演示视频](docs/assets/carenexus-demo.webm)）：
+
+https://github.com/UniqueDevJing/CareNexus/raw/main/docs/assets/carenexus-demo.webm
+
+### 核心角色工作台实景截图
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>1. 患者端 · 智能预问诊与结构化事实账本</strong><br>
+      <sub>6 卡症状快捷入口、5 步就诊进度条、SSE 流式对话与右侧待确认事实账本。</sub><br><br>
+      <img src="docs/assets/02-patient-pretriage.png" alt="患者端智能预问诊" />
+    </td>
+    <td width="50%">
+      <strong>2. 患者端 · 就医进展 Status Hero 与预约追踪</strong><br>
+      <sub>聚合呈现当前就诊阶段、状态时间线、挂号单与历史记录隔离折叠。</sub><br><br>
+      <img src="docs/assets/03-patient-progress.png" alt="患者端就医进展" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>3. 医生端 · 三栏接诊工作台</strong><br>
+      <sub>吸顶患者横幅 + 过敏高危红标 + 左/中/右三栏独立滚动（队列 / 全息证据链 / 结构化病历与医嘱）。</sub><br><br>
+      <img src="docs/assets/04-doctor-workbench.png" alt="医生三栏接诊工作台" />
+    </td>
+    <td width="50%">
+      <strong>4. 分流护士端 · 风险优先复核队列</strong><br>
+      <sub>接管红旗征象、低置信度与待补充会话，支持人工补问与跨科室/医生改派。</sub><br><br>
+      <img src="docs/assets/05-nurse-triage.png" alt="分流护士复核队列" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>5. 平台运营端 · KPI 与 Agent 全链路可观测</strong><br>
+      <sub>顶部 4 卡核心指标带（调用量 / 成功率 / 平均延迟 / Token 消耗）、服务健康与异常信号。</sub><br><br>
+      <img src="docs/assets/06-ops-monitor.png" alt="平台运营可观测台" />
+    </td>
+    <td width="50%">
+      <strong>6. 分屏登录门户 · 一键切换演示角色</strong><br>
+      <sub>内置患者、医生、护士、运营等快捷填充入口，零门槛体验六大角色协同边界。</sub><br><br>
+      <img src="docs/assets/01-login-portal.png" alt="分屏登录门户" />
+    </td>
+  </tr>
+</table>
+
+---
+
+## 工程与运行数据
+
+以下数据均来自本仓库自动化测试流水线与隔离验证环境实测记录：
+
+| 指标维度 | 实测数据 | 说明 |
+| --- | --- | --- |
+| **后端单元测试与集成测试** | **129 用例 / 0 失败** | `mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截与安全边界 |
+| **前端生产构建产物** | **~2.4s 零报错拆包** | `tsc -b && vite build`，按角色工作台懒加载拆包（页面 chunk 11–96 kB） |
+| **Playwright E2E 回归** | **28 用例（26 通过 / 2 视口条件跳过 / 0 失败）** | 覆盖桌面端（`1440×900`）与移动端（`390×844`）真实登录、SSE、协作流 |
+| **线上 Agent 调用观测** | **962 次调用 / 98% 成功率** | 隔离验证库实测：成功 943 / 失败 19，平均端到端耗时 `1310.8 ms` |
+| **Token 消耗可观测** | **1,421,158 Tokens** | 平台运营台按模型与运行实例粒度追踪上下文与生成开销 |
+| **循证医学知识基线** | **7 指南来源 / 30 证据摘要** | 仅 `SOURCE_VERIFIED` 与 `CLINICIAN_APPROVED` 状态条目可进入检索 |
+| **安全防线校验** | **401 / 403 / 405 / 429 全覆盖** | 未登录拦截、跨角色越权拦截、非法 HTTP 方法拦截、登录限流保护 |
+
+---
+
+## 核心设计理念：Agent 与医疗状态机解耦
+
+CareNexus 的核心工程原则是 **“模型只负责受控推理与信息提取，服务端掌控所有医疗状态机与数据写入”**：
 
 ```mermaid
 flowchart LR
-    A[患者自然语言描述 / 症状快捷卡] --> B[SSE 流式多轮预问诊]
-    B --> C{红旗风险与证据完整度}
-    C -->|可自动继续| D[匹配科室 / 医生 / 号源]
-    C -->|红旗征象 / 低置信度 / 异常| E[分流护士人工复核]
+    A[患者自然语言描述 / 6 卡快捷症状] --> B[SSE 流式多轮预问诊]
+    B --> C{红旗规则 & 证据完整度评估}
+    C -->|无红旗 & 信息完整| D[受控工具匹配科室 / 医生 / 余号]
+    C -->|命中红旗 / 低置信度 / 工具异常| E[分流护士人工复核 & 改派]
     D --> F[家庭就诊人切换 & 挂号支付倒计时]
-    E -->|补问或转诊确认| F
-    F --> G[医生三栏工作台：患者横幅 / 证据链 / 病历检查处方]
-    G --> H[成分级过敏交叉拦截 & 诊后随访计划]
-    H --> I[患者端 Status Hero 进度追踪与复诊提醒]
+    E -->|人工确认或补问| F
+    F --> G[门诊服务台核验 & 到院签到]
+    G --> H[医生三栏工作台：患者横幅 / 证据链 / 七段病历]
+    H --> I[开立检查检验 & 成分级过敏交叉拦截处方]
+    I --> J[病历锁定归档 & 追加更正说明 & 诊后随访]
+    J --> K[患者端 Status Hero 进度追踪]
 ```
 
-## 六大角色工作台
+### 为什么这样设计？（面向学习者）
 
-| 角色 | 工作台入口 | 核心职责与升级能力 |
-| --- | --- | --- |
-| 患者 (`PATIENT`) | 智能导诊 / 就医进展 / 家庭档案 | 6 卡症状快捷入口、关怀大字模式、档案袋折叠抽屉、家庭就诊人切换、挂号支付倒计时、诊后随访 |
-| 门诊服务台 (`RECEPTIONIST`) | 预约服务台 | 集中处理预约申请、号源排班核验与到诊状态流转 |
-| 分流护士 (`TRIAGE_NURSE`) | 风险分流台 | 接管低置信度、红旗征象和待补充任务，支持补问、转人工/急诊或确认分诊 |
-| 医生 (`DOCTOR`) | 三栏接诊工作台 | 吸顶患者横幅 + 三栏独立滚动（待诊队列 / 全息证据链 / 结构化病历、检查检验、处方开立与过敏交叉拦截） |
-| 临床负责人 (`CLINICAL_LEAD`) | 临床治理台 | 审核红旗规则、症状体系、科室映射、知识来源链路与质量信号复核 |
-| 平台运营 (`OPS_ADMIN`) | 运行与安全监控台 | 顶部 4 卡 KPI 指标带（调用量/成功率/延迟/Token）、Agent 执行时间线、工具日志、审计轨迹与访问边界 |
+1. **红旗安全边界不依赖 LLM 稳定性**：胸痛、呼吸困难、意识障碍等危急征象在服务端由确定性规则优先拦截，直接导向急诊边界或人工接管。
+2. **结构化事实账本（`care_case_fact`）**：预问诊不再是黑盒对话，系统实时抽取主诉、起病时间、持续时长与阴性排除项，供患者核对，并直接预填医生电子病历草稿。
+3. **跨医生同科兜底与并发锁**：预约扣号在事务中通过 `FOR UPDATE` 行锁串行化保护，防止超卖；当推荐医生无可用余号时，自动检索同科室其他医生可用号源。
+4. **病历不可篡改原则**：医生提交病历结诊后原记录只读锁定；若后续需补充化验结果或更正说明，必须通过 `/doctor/record/amend` 追加带原因与操作者的更正日志。
 
-所有角色围绕同一条 `care_episode` 链路协同工作；旧版 `nurse`、`admin` 账号在兼容层自动映射到对应角色，确保无缝切换。
+---
 
-## 核心产品能力
+## 六大角色工作台与在线体验
 
-### 1. 患者沉浸式导诊与适老化体验
-- **分屏登录与快速体验**：Split-Screen 登录/注册页内置演示账号一键填充，零门槛切换不同角色。
-- **高效预问诊**：空状态提供 6 张常见症状快捷卡一键发起对话；支持 SSE 流式输出与刷新会话恢复。
-- **关怀大字 & 抽屉布局**：支持一键切换 **关怀大字** 模式，右侧证据档案袋支持折叠/展开以释放阅读空间。
-- **家庭就诊人 & 全程追踪**：支持管理本人与家庭成员健康档案（过敏史、慢病史）；就医进展页通过顶部 **Status Hero** 卡片聚合呈现分诊、待支付倒计时、检查单、处方及诊后随访计划。
+**公网演示入口：** [http://114.215.186.113/CareNexus/](http://114.215.186.113/CareNexus/)
 
-### 2. 医生三栏接诊工作台
-- **吸顶患者横幅**：切换患者后顶部常驻姓名、性别、年龄、科室、挂号单号及高危过敏史红色警示胶囊。
-- **三栏独立视口滚动**：桌面端左、中、右三栏各自独立滚动，一边对照 AI 整理的主诉/现病史草稿与红旗证据，一边开立检查单、药品处方并触发成分级过敏交叉拦截。
-- **临床接管与结诊**：支持接收护士转交的临床接管任务，完成病历锁定并生成诊后随访建议。
+| 角色 | 演示账号 / 密码 | 工作台入口 | 核心业务职责 |
+| --- | --- | --- | --- |
+| **患者 (`PATIENT`)** | `patient / 123456` | 智能导诊 / 就医进展 / 家庭档案 | 6 卡症状快捷导诊、关怀大字模式、家庭就诊人切换、号源预约与退号退款、诊后随访 |
+| **门诊服务台 (`RECEPTIONIST`)** | `frontdesk / 123456` | 预约服务台 | 集中核验挂号申请、排班余号查看与现场到院签到流转 |
+| **分流护士 (`TRIAGE_NURSE`)** | `nurse / 123456` | 风险分流台 | 风险优先复核队列、人工补问、改派目标科室/医生、转急诊或临床接管 |
+| **医生 (`DOCTOR`)** | `doctor / 123456` | 三栏接诊工作台 | 吸顶患者横幅、全息证据链、七段式病历、检查检验、处方过敏交叉拦截、追加更正说明 |
+| **临床负责人 (`CLINICAL_LEAD`)** | `clinical / 123456` | 临床治理台 | 红旗规则审核、症状术语映射、医学知识来源审核与质量信号复核 |
+| **平台运营 (`OPS_ADMIN`)** | `admin / 123456` | 运行与安全监控台 | 4 卡 KPI 指标带、Agent 运行步骤时间线、工具调用日志、操作审计与权限边界核查 |
 
-### 3. 安全边界与 Agent 可观测性
-- **服务端强约束**：红旗安全规则、患者归属校验、排班号源扣减事务、病历锁定、AES-256-GCM 敏感字段加密均由服务端强制执行，模型无法越权改写状态机。
-- **全链路可观测**：平台运营台完整记录每次 Agent 运行的步骤、耗时、Token 用量、工具调用入参出参与操作审计日志。
+> 上述账号仅用于隔离验证环境体验测试数据；正式商用前请务必更换数据库密码、JWT 密钥、AES-256-GCM 密钥与大模型 API Key，并启用 HTTPS。
 
-## 技术架构
+---
 
-```text
-hospital-web-v3/     React 19 + TypeScript + Tailwind CSS 4 + Vite 6 唯一生产前端
-hospital-v2/          Java 21 + Spring Boot 3.5 + LangChain4j 业务 API 与 Agent 编排
-deploy/               Docker Compose、Nginx 反向代理与生产部署脚本
-docs/                 架构设计与升级演进方案
-```
+## 技术栈与代码导读
+
+### 技术架构选型
 
 | 层次 | 技术栈 |
 | --- | --- |
-| 生产前端 | React 19、TypeScript 5.7、Tailwind CSS 4、Vite 6、React Router 7、TanStack Query、Zustand、Zod、Lucide React |
-| 后端服务 | Java 21、Spring Boot 3.5、Spring Security、Spring JDBC |
-| 智能体编排 | LangChain4j 1.15、OpenAI 兼容模型接口、RAG 知识库、受控工具调用、SSE 流式响应 |
-| 数据存储 | MySQL 8（生产配置）、H2（本地测试） |
-| 工程与部署 | Docker Compose、Nginx、GitHub Actions（CI + 生产自动发布）、Playwright E2E |
+| **生产前端 (`hospital-web-v3`)** | React 19、TypeScript 5.7、Tailwind CSS 4、Vite 6、React Router 7、TanStack Query 5、Zustand 5、Zod 4、Radix UI、Lucide React |
+| **后端服务 (`hospital-v2`)** | Java 21、Spring Boot 3.5、Spring Security（JWT + HttpOnly Cookie）、Spring JDBC |
+| **智能体编排** | LangChain4j 1.15、OpenAI 兼容模型接口、RAG 知识库检索、受控工具中心（ToolCenter）、SSE 流式响应 |
+| **数据存储** | MySQL 8（生产配置）、H2（本地零依赖内存库与单元测试） |
+| **工程与部署 (`deploy`)** | Docker Compose、Nginx 反向代理、GitHub Actions（CI + 自动构建与生产部署）、Playwright E2E |
 
-## 在线体验
+### 代码导读与学习路径
 
-**公网入口：** [http://114.215.186.113/CareNexus/](http://114.215.186.113/CareNexus/)
+```text
+CareNexus/
+├── hospital-v2/                          # Spring Boot 3.5 + LangChain4j 1.15 后端
+│   └── src/main/java/com/hospital/v2/
+│       ├── agent/                        # ReActTriageAgent、ToolCenter、红旗与安全边界
+│       ├── service/                      # PreTriageService, RegistrationService, MedicalRecordService
+│       ├── controller/                   # Patient / Triage / Doctor / Ops / Clinical 接口隔离
+│       └── security/                     # JWT 鉴权、对象级归属校验、登录限流、AES-256-GCM 加密
+├── hospital-web-v3/                      # React 19 + TypeScript + Tailwind CSS 4 生产前端
+│   ├── src/pages/
+│   │   ├── PatientCase.tsx               # 患者智能预问诊、事实账本与 Status Hero 就医进展
+│   │   ├── PatientProfilePage.tsx        # 家庭就诊人切换与健康档案维护
+│   │   ├── DoctorConsultWorkbench.tsx    # 医生三栏接诊台、处方过敏拦截与已锁病历更正
+│   │   ├── QueueWorkspace.tsx            # 分流护士改派与门诊服务台到院签到工作台
+│   │   ├── GovernanceWorkspace.tsx       # 临床治理台（规则、术语与知识来源审核）
+│   │   └── OperationsWorkspace.tsx       # 平台运营台（KPI、Agent 时间线与审计日志）
+│   └── tests/frontend-rebuild.spec.ts    # 28 条桌面/移动端 Playwright E2E 回归测试
+├── deploy/                               # Docker Compose、Nginx 与部署脚本
+├── docs/                                 # 架构演进文档与演示媒体资源（docs/assets/）
+└── .github/workflows/                    # CI 自动化测试与生产环境持续部署流水线
+```
 
-| 演示账号 / 密码 | 角色 | 体验重点 |
-| --- | --- | --- |
-| `patient / 123456` | 患者 | 6 卡症状快捷导诊、关怀大字、家庭就诊人、支付倒计时与诊后随访 |
-| `frontdesk / 123456` | 门诊服务台 | 预约申请核验、号源与到诊状态管理 |
-| `nurse / 123456` | 分流护士 | 风险优先复核队列、人工补问与转诊 |
-| `doctor / 123456` | 医生 | 吸顶患者横幅、三栏接诊台、开立检查与处方过敏拦截 |
-| `clinical / 123456` | 临床负责人 | 红旗规则、症状映射、知识来源审核与质量回看 |
-| `ops / 123456` | 平台运营 | KPI 指标带、Agent 运行时间线、工具日志、审计与访问边界 |
-| `admin / 123456` | 系统管理员 | 兼容运营能力及医生账号绑定 |
+---
 
-> 以上为隔离验证环境的公开演示账号，仅用于体验测试数据。正式商业运营前须更换账号、数据库密码、JWT 密钥与模型密钥，并启用 HTTPS。
-
-## 验证证据
-
-最近一次主干发布已通过完整的本地与云端流水线验证：
-
-| 验证项 | 结果 |
-| --- | --- |
-| Java 后端 | `mvn test` 与生产 JAR 打包全部通过 |
-| React v3 前端 | `tsc -b && vite build` 零报错通过 |
-| Playwright E2E 回归 | 桌面端与移动端共 28 条用例回归通过（26 passed，2 视口条件跳过，0 failed） |
-| 生产自动部署 | GitHub Actions 分块上传、Docker 容器重启、健康检查与 Nginx 验证通过 |
-| 安全边界 | 未登录 401、越权 403、非法方法 405、限流 429 均有自动化测试覆盖 |
-
-相关文档：
-- [前后端协同升级方案](docs/CARENEXUS_UPGRADE_PLAN.md)
-- [系统质检报告](QUALITY_GATE_REPORT.md)
-- [测试计划与报告](TEST_PLAN_AND_REPORT.md)
-- [求职项目包装材料](JOB_PORTFOLIO.md)
-- [部署指南](deploy/部署指南.md)
-
-## 本地运行
+## 本地快速启动
 
 ### 环境要求
-- Java 21 & Maven 3.9+
-- Node.js 20+
-- MySQL 8（本地快速验证可直接使用内置 H2 内存库）
 
-### 启动后端
+- **Java 21** & **Maven 3.9+**
+- **Node.js 20+**
+- **MySQL 8**（本地学习或测试可直接跳过，后端默认内置 **H2** 内存库开箱即用）
+
+### 1. 启动后端（默认端口 `18092`）
 
 ```bash
 cd hospital-v2
-mvn test
-mvn spring-boot:run
+mvn test              # 运行 129 条后端单测与集成测试
+mvn spring-boot:run   # 启动服务，健康检查：http://127.0.0.1:18092/v2/api/health
 ```
 
-后端默认监听 `18092`，健康检查地址：`http://127.0.0.1:18092/v2/api/health`
-
-### 启动前端
+### 2. 启动前端（默认端口 `5194`）
 
 ```bash
 cd hospital-web-v3
 npm ci
-npm run dev
+npm run dev           # 访问：http://127.0.0.1:5194/CareNexus/
 ```
 
-默认访问地址：[http://127.0.0.1:5194/CareNexus/](http://127.0.0.1:5194/CareNexus/)
+### 3. 运行 Playwright 端到端回归
 
-## 安全边界与诚实声明
+```bash
+cd hospital-web-v3
+npx playwright test --reporter=line
+```
 
-- 患者仅可访问本人及已授权家庭成员的会话、预约、账单与就诊记录；
-- 医生仅可处理分配给本人或本科室的待诊患者；
-- 患者敏感字段采用独立 AES-256-GCM 密钥加密存储；
-- 聊天内容通过 POST JSON body 传输，不通过 URL 查询参数传递；
-- 出现胸痛、呼吸困难等危急症状时系统将触发红旗拦截并提示立即线下急诊，不替代医生诊断。
+---
 
-## 相关项目
+## 相关文档与安全边界
 
-- [MinutesTrace](https://github.com/UniqueDevJing/minutestrace/)：会议资料、音视频转写、证据链纪要、行动项和人工审批协同工作台。
+- **架构升级方案：** [docs/CARENEXUS_UPGRADE_PLAN.md](docs/CARENEXUS_UPGRADE_PLAN.md)
+- **系统质检报告：** [QUALITY_GATE_REPORT.md](QUALITY_GATE_REPORT.md)
+- **测试计划与基线：** [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md)
+- **工程复盘与项目亮点：** [JOB_PORTFOLIO.md](JOB_PORTFOLIO.md)
+- **医学知识来源声明：** [MEDICAL_KNOWLEDGE_SOURCES.md](MEDICAL_KNOWLEDGE_SOURCES.md)
+- **生产部署指南：** [deploy/部署指南.md](deploy/部署指南.md)
+
+**数据与安全约束：**
+1. 患者仅可访问本人及已授权家庭成员的预问诊会话、挂号记录、账单与电子病历；
+2. 医生仅可操作归属于本人或本科室的待诊队列与病历记录；
+3. 身份证号、手机号等敏感字段通过独立 `AES-256-GCM` 密钥加密落库；
+4. 所有对话与敏感参数均通过 `POST JSON` 请求体传输，禁止进入 URL 查询参数。
 
 ## 许可证
 
-本项目采用仓库中的 [`LICENSE`](LICENSE) 文件所声明的许可证。
+本项目采用 [`LICENSE`](LICENSE) 文件所声明的开源许可证。

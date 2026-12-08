@@ -72,13 +72,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-* { box-sizing: border-box; }
+@layer base {
+  * { box-sizing: border-box; }
+}
 html { min-width: 320px; background: var(--app-bg); }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--app-bg); color: var(--text); overflow-x: hidden; }
 button, input, textarea, select { font: inherit; }
 button { border: 0; cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-a { color: inherit; text-decoration: none; }
+@layer base {
+  a { color: inherit; text-decoration: none; }
+}
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
 
 /* ---------- Shell ---------- */

@@ -30,3 +30,6 @@ Thumbs.db
 hospital-v2/test-output.txt
 .playwright-cli/
 output/
+**/test-results/
+**/playwright-report/
+**/*.tsbuildinfo

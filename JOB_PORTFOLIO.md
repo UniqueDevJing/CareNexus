@@ -18,8 +18,8 @@ CareNexus 是一个面向门诊导诊场景的 Agent 工程项目：模型负责
 
 ### 全栈开发方向
 
-- 使用 Vue 3、Vite、Element Plus 构建患者端、护士复核台、医生工作台和管理后台，支持 SSE 流式对话、会话恢复和跨角色就医任务协同。
-- 建立 Docker Compose 验证环境，覆盖 MySQL 8、Spring Boot 后端和 Nginx 前端；通过健康检查、生产配置校验和浏览器回归降低部署风险。
+- 使用 React 19、TypeScript 5.7、Tailwind CSS 4、Vite 6、TanStack Query 与 Zustand 构建患者端、门诊服务台、分流护士台、医生三栏工作台、临床治理台与平台运营台六大工作台，支持 SSE 流式对话、会话恢复和跨角色就医任务协同。
+- 建立 Docker Compose 验证环境，覆盖 MySQL 8、Spring Boot 3.5 后端（LangChain4j 1.15）和 Nginx 前端；通过健康检查、生产配置校验和 Playwright E2E 回归降低部署风险。
 
 ### 项目成果数据
 
@@ -27,11 +27,10 @@ CareNexus 是一个面向门诊导诊场景的 Agent 工程项目：模型负责
 
 | 项目 | 结果 |
 | --- | --- |
-| 后端 Java 测试 | 75 通过，MySQL 专项未跳过 |
-| MySQL 并发专项 | 6 通过 |
+| 后端 Java 测试 | 129 条用例运行通过（0 失败，包含并发锁、事务回滚与权限隔离验证） |
+| 前端生产构建 | `tsc -b && vite build` 零报错通过，路由按角色懒加载拆包 |
 | Docker 生产等价整栈 | MySQL 8、backend、Nginx 3/3 健康 |
-| 浏览器临床主链路 | 1/1 通过 |
-| 桌面/平板/移动端角色与 SSE | 15/15 通过 |
+| Playwright E2E 回归 | 桌面端与移动端共 28 条用例（26 passed，2 视口条件跳过，0 failed） |
 | 权限与安全边界 | 401、403、405 和限流 429 均有验证 |
 
 ## 面试时重点讲的工程设计

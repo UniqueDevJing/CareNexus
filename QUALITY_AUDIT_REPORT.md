@@ -1,4 +1,6 @@
-# CareNexus 赛事作品｜公网发布与工程质检报告
+# CareNexus 赛事作品｜公网发布与工程质检报告（历史归档）
+
+> 注：本报告记录 2026-11-22 早期公网展示阶段的验收快照；当前主干已全面重构升级为 **React 19 + TypeScript 5.7 + Tailwind CSS 4 + Vite 6（`hospital-web-v3`）** 六大角色协同工作台，请以 [README.md](README.md) 与 [QUALITY_GATE_REPORT.md](QUALITY_GATE_REPORT.md) 为最新工程基线。
 
 日期：2026-11-22
 仓库分支：contest/carenexus-independent-2026
