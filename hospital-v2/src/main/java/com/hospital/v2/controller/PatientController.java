@@ -401,12 +401,9 @@ public class PatientController {
         if (doctorId == null) throw new BizException("所选科室暂无接诊医生，请选择其他科室");
 
         db.update("UPDATE triage_suggestion SET department_id=:dept, doctor_id=:doc, status='CONFIRMED', "
-                        + "reviewer='患者自助确认', review_time=NOW(), "
+                        + "manual_question=NULL, reviewer='患者自助确认', reviewer_role='patient', review_time=CURRENT_TIMESTAMP, "
                         + "review_note='临床复核暂未接单，患者已自助确认就诊科室并继续挂号' WHERE id=:id",
                 Map.of("dept", request.departmentId(), "doc", doctorId, "id", request.suggestionId()));
-        db.update("UPDATE agent_task SET status='DONE', owner='患者自助确认', update_time=NOW() "
-                        + "WHERE suggestion_id=:id AND status IN ('PENDING','CLAIMED','NEED_MORE_INFO')",
-                Map.of("id", request.suggestionId()));
         episodes.onManualReviewConfirmed(request.suggestionId(), "患者自助确认", principal.userId());
         preTriage.lock(sessionId, "患者已自助确认科室：" + dept.get("name"));
         audit(principal, "PATIENT_SELF_CONFIRM", "suggestion:" + request.suggestionId(),
