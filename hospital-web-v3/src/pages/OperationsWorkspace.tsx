@@ -25,7 +25,8 @@ function preview(value: unknown, fallback = '未提供结果') {
 }
 
 export function OperationsWorkspace({ mode, isAdmin = false }: { mode: OpsMode; isAdmin?: boolean }) {
-  const query = useQuery({ queryKey: ['ops', mode], queryFn: () => api.get<unknown>(`/ops/${mode}`) })
+  const endpoint = mode === 'access' ? '/ops/accounts' : `/ops/${mode}`
+  const query = useQuery({ queryKey: ['ops', mode], queryFn: () => api.get<unknown>(endpoint) })
   const pageCopy = copy[mode]
   return <div className="page-stack"><PageHeader eyebrow={pageCopy.eyebrow} title={pageCopy.title} description={pageCopy.description} /><QueryState query={query} onRetry={() => query.refetch()}>{mode === 'overview' ? <Overview data={asObject(query.data)} /> : mode === 'runs' ? <Runs data={query.data} /> : mode === 'audit' ? <Audit data={query.data} /> : <Access data={query.data} isAdmin={isAdmin} />}</QueryState></div>
 }
