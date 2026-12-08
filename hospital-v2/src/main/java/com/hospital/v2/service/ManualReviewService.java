@@ -107,7 +107,24 @@ public class ManualReviewService {
             Map<String, Object> slot = slots.stream()
                     .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))
                     .findFirst().orElse(null);
-            if (slot == null) throw new BizException("当前医生暂无可用号源，请改派医生或联系人工服务");
+            if (slot == null && body.get("doctorId") == null) {
+                List<Map<String, Object>> altSlots = db.query(
+                        "SELECT s.id, s.doctor_id, s.work_date, s.period FROM doctor_schedule s "
+                                + "JOIN doctor d ON d.id=s.doctor_id "
+                                + "WHERE d.department_id=:dept AND s.status=1 AND s.remain_num>0 "
+                                + "AND s.work_date>=:today ORDER BY s.work_date, s.period, s.doctor_id",
+                        Map.of("dept", dept, "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString()));
+                Map<String, Object> altSlot = altSlots.stream()
+                        .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))
+                        .findFirst().orElse(null);
+                if (altSlot != null) {
+                    doctor = ((Number) altSlot.get("doctor_id")).longValue();
+                    slot = altSlot;
+                    reason = (reason + "（原医生暂无号源，已自动改派本科室有号源医生）");
+                    if (reason.length() > 500) reason = reason.substring(0, 500);
+                }
+            }
+            if (slot == null) throw new BizException("当前科室及医生暂无可用号源，请联系排班或服务台");
             Map<String, Object> update = new LinkedHashMap<>();
             update.put("dept", dept); update.put("doctor", doctor); update.put("reason", reason);
             update.put("reviewer", reviewer); update.put("reviewerRole", reviewerRole); update.put("id", suggestionId);

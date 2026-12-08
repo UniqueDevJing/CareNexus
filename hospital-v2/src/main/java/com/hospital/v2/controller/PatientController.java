@@ -386,11 +386,11 @@ public class PatientController {
         }
 
         List<Map<String, Object>> availDocs = db.query(
-                "SELECT DISTINCT d.id FROM doctor d JOIN schedule s ON s.doctor_id=d.id "
-                        + "WHERE d.department_id=:dept AND s.status='OPEN' AND s.remain_num>0 "
+                "SELECT DISTINCT d.id FROM doctor d JOIN doctor_schedule s ON s.doctor_id=d.id "
+                        + "WHERE d.department_id=:dept AND s.status=1 AND s.remain_num>0 "
                         + "AND s.work_date >= :today ORDER BY s.work_date, d.id LIMIT 1",
                 Map.of("dept", request.departmentId(),
-                        "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE)));
+                        "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString()));
         Long doctorId = availDocs.isEmpty() ? null : ((Number) availDocs.get(0).get("id")).longValue();
         if (doctorId == null) {
             List<Map<String, Object>> anyDocs = db.query(
