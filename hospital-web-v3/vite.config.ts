@@ -7,6 +7,9 @@ export default defineConfig(({ mode }) => {
   return {
     base: '/CareNexus/',
     plugins: [react(), tailwindcss()],
+    resolve: {
+      dedupe: ['react', 'react-dom']
+    },
     server: {
       port: 5194,
       proxy: { '/v2': { target: env.VITE_BACKEND || 'http://127.0.0.1:18092', changeOrigin: true } }

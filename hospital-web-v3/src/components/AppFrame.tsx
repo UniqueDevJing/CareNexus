@@ -203,28 +203,157 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
   }
 
   return (
-    <div className={`control-room control-room--${user.role}`}>
-      <header className="topbar shell-topbar">
-        <div className="topbar-left">
-          <button type="button" className="mobile-menu-button" aria-label={navOpen ? '关闭导航' : '打开导航'} aria-expanded={navOpen} onClick={() => setNavOpen(value => !value)}><Menu size={20} /></button>
-          <Link className="brand" to={workspace.nav[0].path} onClick={() => setNavOpen(false)}><span className="brand-symbol" aria-hidden="true"><span /></span><span className="brand-lockup"><strong>CareNexus</strong><small>就医协同工作台</small></span></Link>
-        </div>
-        <div className="topbar-context"><span className="context-kicker">当前工作台</span><strong>{workspace.label}</strong><span className="context-separator" aria-hidden="true" /></div>
-        <div className="topbar-actions">
-          <div className="profile-menu">
-            <button type="button" className="profile-trigger" aria-label="用户菜单" aria-expanded={roleMenuOpen} onClick={() => setRoleMenuOpen(value => !value)}><span className="avatar">{user.name.slice(0, 1)}</span><span><strong>{user.name}</strong><small>{workspace.label}</small></span><ChevronDown size={13} /></button>
-            {roleMenuOpen && <div className="profile-popover"><strong>{user.name}</strong><span>{user.username} · {workspace.label}</span><button type="button" onClick={logout}><LogOut size={15} />退出登录</button></div>}
+    <div className="min-h-screen bg-[#F6F8FA] text-[#0F172A] flex">
+      {/* Desktop & Mobile Modern Clinical Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 ${
+          navOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+        aria-label={`${workspace.label}导航`}
+      >
+        <div className="flex flex-col min-h-0 flex-1">
+          <div className="h-14 px-4 border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
+            <Link className="flex items-center gap-2.5" to={workspace.nav[0].path} onClick={() => setNavOpen(false)}>
+              <span className="w-8 h-8 rounded-lg bg-[#0B5D66] text-white font-bold text-sm grid place-items-center shadow-xs">
+                C
+              </span>
+              <span className="leading-tight">
+                <strong className="block text-sm font-semibold text-[#0F172A]">CareNexus</strong>
+                <small className="block text-[11px] text-[#64748B]">临床协同平台</small>
+              </span>
+            </Link>
+            <button
+              type="button"
+              className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC]"
+              onClick={() => setNavOpen(false)}
+              aria-label="关闭导航"
+            >
+              <X size={16} />
+            </button>
           </div>
+
+          <div className="px-4 pt-4 pb-2">
+            <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2.5">
+              <span className="text-[11px] font-medium text-[#64748B] block">当前授权工作台</span>
+              <strong className="text-xs font-semibold text-[#0B5D66] mt-0.5 block">{workspace.label}</strong>
+            </div>
+          </div>
+
+          <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+            {workspace.nav.map(item => {
+              const Icon = item.icon
+              const active = location.pathname.startsWith(item.path)
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setNavOpen(false)}
+                  className={`flex items-start gap-3 px-3 py-2.5 rounded-xl transition-all ${
+                    active
+                      ? 'bg-[#F0FDFA] text-[#0B5D66] border border-[#99F6E4]/80 shadow-2xs'
+                      : 'text-[#475569] border border-transparent hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Icon size={17} strokeWidth={1.8} className="shrink-0 mt-0.5" />
+                  <span className="min-w-0">
+                    <strong className="block text-sm font-medium leading-snug">{item.label}</strong>
+                    <small className="block text-[11px] text-[#64748B] leading-snug mt-0.5">{item.detail}</small>
+                  </span>
+                </Link>
+              )
+            })}
+          </nav>
         </div>
-      </header>
-      <div className="room-body">
-        <aside className={`nav-rail shell-rail ${navOpen ? 'is-open' : ''}`} aria-label={`${workspace.label}导航`}>
-          <div className="rail-head"><div className="rail-title"><span className="rail-index">01</span><div><strong>{workspace.label}</strong><small className="rail-description">{workspace.description}</small></div></div><button type="button" className="rail-close" onClick={() => setNavOpen(false)} aria-label="关闭导航"><X size={17} /></button></div>
-          <nav className="nav-list">{workspace.nav.map((item, index) => { const Icon = item.icon; const active = location.pathname.startsWith(item.path); return <Link key={item.path} to={item.path} className={`nav-item ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => setNavOpen(false)}><span className="nav-number">{String(index + 1).padStart(2, '0')}</span><span className="nav-icon"><Icon size={17} strokeWidth={1.7} /></span><span className="nav-item-copy"><strong>{item.label}</strong><small>{item.detail}</small></span></Link> })}</nav>
-          <div className="rail-footer"><div className="boundary-note"><span>安全边界</span><strong>临床判断由医护完成</strong><small>系统整理证据，不替代诊断</small></div><button type="button" className="rail-logout" onClick={logout}><LogOut size={15} />退出登录</button></div>
-        </aside>
-        <button className={`nav-scrim ${navOpen ? 'is-visible' : ''}`} aria-label="关闭导航" onClick={() => setNavOpen(false)} />
-        <main className="content-area"><div className="content-toolbar"><div className="breadcrumb"><span>CareNexus</span><i>/</i><strong>{current.label}</strong></div><span className="toolbar-note">数据仅来自当前授权范围</span></div>{children}</main>
+
+        <div className="p-3 border-t border-[#E2E8F0] space-y-2.5 bg-[#FAFBFC]">
+          <div className="rounded-xl bg-[#F0FDFA]/70 border border-[#99F6E4]/60 px-3 py-2 text-[11px]">
+            <span className="text-[#0B5D66] font-semibold block">安全边界受控</span>
+            <span className="text-[#475569] block mt-0.5">临床判断由医护完成，系统不替代诊断</span>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs font-medium text-[#475569] hover:bg-[#FEF2F2] hover:text-[#DC2626] hover:border-[#FECACA] transition-colors cursor-pointer"
+          >
+            <LogOut size={14} />
+            退出登录
+          </button>
+        </div>
+      </aside>
+
+      {navOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-[#0F172A]/40 backdrop-blur-[1px] lg:hidden"
+          aria-label="关闭导航"
+          onClick={() => setNavOpen(false)}
+        />
+      )}
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC]"
+              aria-label={navOpen ? '关闭导航' : '打开导航'}
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen(value => !value)}
+            >
+              <Menu size={18} />
+            </button>
+            <div className="flex items-center gap-2 text-xs text-[#64748B] truncate">
+              <span className="hidden sm:inline">CareNexus</span>
+              <span className="hidden sm:inline text-[#CBD5E1]">/</span>
+              <strong className="text-sm font-semibold text-[#0F172A] truncate">{current.label}</strong>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] text-[#64748B]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+              数据仅来自当前授权范围
+            </span>
+            <div className="relative">
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                aria-label="用户菜单"
+                aria-expanded={roleMenuOpen}
+                onClick={() => setRoleMenuOpen(value => !value)}
+              >
+                <span className="w-7 h-7 rounded-full bg-[#0B5D66] text-white text-xs font-semibold grid place-items-center">
+                  {user.name.slice(0, 1)}
+                </span>
+                <span className="hidden sm:block text-left leading-tight">
+                  <strong className="block text-xs font-semibold text-[#0F172A]">{user.name}</strong>
+                  <small className="block text-[11px] text-[#64748B]">{workspace.label}</small>
+                </span>
+                <ChevronDown size={13} className="text-[#64748B]" />
+              </button>
+              {roleMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white border border-[#E2E8F0] shadow-lg p-2 z-50">
+                  <div className="px-2.5 py-2 border-b border-[#E2E8F0]">
+                    <strong className="block text-sm font-semibold text-[#0F172A]">{user.name}</strong>
+                    <span className="block text-xs text-[#64748B]">{user.username} · {workspace.label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="w-full mt-1 flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+                  >
+                    <LogOut size={14} />退出登录
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
+          {children}
+        </main>
       </div>
     </div>
   )

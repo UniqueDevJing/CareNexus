@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, ClipboardCheck, Clock3, FileClock, FileText, Filter, PackageCheck, RefreshCw, Search, UserRound, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
@@ -129,7 +131,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   }), [sourceRows, search, filter, mode])
 
   const clearSelection = () => { setSelectedKey(null); setReviewQuestion(''); setReviewNote(''); setExamName(''); setExamFee(''); setDrugName(''); setDrugDosage(''); setDrugFrequency(''); setDrugDays(''); setDrugQuantity(''); setDrugUnitPrice('') }
-  const triageResolve = useMutation({ mutationFn: (action: string) => api.post<Row>('/triage/resolve', { suggestionId: selected?.suggestion_id, action: action === 'REJECT' && asBoolean(selected?.red_flag) ? 'ESCALATE' : action, note: action === 'REQUEST_INFO' ? reviewQuestion.trim() : reviewNote.trim() }), onSuccess: result => { const status = String(result.status || ''); setTriageNotice(status === 'NEED_MORE_INFO' ? '已向患者发送补充问题；患者回复后会重新进入复核队列。' : status === 'CONFIRMED' ? '已确认分流；患者端将显示可用号源。' : '已转人工医生；当前事件不会进入普通预约。'); clearSelection(); client.invalidateQueries({ queryKey: ['triage', 'queue'] }) } })
+  const triageResolve = useMutation({ mutationFn: (action: string) => api.post<Row>('/triage/resolve', { suggestionId: selected?.suggestion_id, action: action === 'REJECT' && asBoolean(selected?.red_flag) ? 'ESCALATE' : action, note: action === 'REQUEST_INFO' ? reviewQuestion.trim() : reviewNote.trim() }), onSuccess: result => { const status = String(result.status || ''); const msg = status === 'NEED_MORE_INFO' ? '已向患者发送补充问题；患者回复后会重新进入复核队列。' : status === 'CONFIRMED' ? '已确认分流；患者端将显示可用号源。' : '已转人工医生；当前事件不会进入普通预约。'; setTriageNotice(msg); toast.success(msg); clearSelection(); client.invalidateQueries({ queryKey: ['triage', 'queue'] }) }, onError: err => toast.error(actionErrorText(err)) })
   const cancelRegistration = useMutation({ mutationFn: () => api.post<Row>('/frontdesk/registration/cancel', undefined, { registrationId: selected?.registration_id }), onSuccess: () => { clearSelection(); client.invalidateQueries({ queryKey: ['frontdesk', 'queue'] }) } })
   const saveRecord = useMutation({ mutationFn: () => api.post<Row>('/doctor/record/save', { id: selected?.record_id, registration_id: selected?.registration_id, patient_id: selected?.patient_id, chief_complaint: selected?.chief_complaint || '', present_illness: selected?.present_illness || '', diagnosis: note, treatment, past_history: selected?.past_history || '', allergy_history: selected?.allergic_history || '' }), onSuccess: () => { client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
   const finishVisit = useMutation({ mutationFn: () => api.post<void>('/doctor/registration/done', undefined, { registrationId: selected?.registration_id }), onSuccess: () => { clearSelection(); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
@@ -152,7 +154,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
     <PageHeader eyebrow="" title={config.title} description={config.description} actions={<button type="button" className="button button--quiet" onClick={() => requests.refetch()} disabled={requests.isFetching} aria-busy={requests.isFetching}><RefreshCw size={15} />{requests.isFetching ? '刷新中' : '刷新队列'}</button>} />
     <div className="queue-context-strip"><strong>{filteredRows.length} 条当前记录</strong><span>数据来源：{config.source}</span><span>操作边界：{config.boundary}</span></div>
     {mode === 'triage' && triageNotice && <div className="notice notice--success" role="status"><Check size={16} /><span>{triageNotice}</span><button type="button" className="button button--quiet" onClick={() => setTriageNotice('')}>知道了</button></div>}
-    <div className={`queue-workspace ${selected ? 'has-selection' : ''}`}>
+    <div className="space-y-4">
       <Panel className="queue-panel">
         <SectionHeading eyebrow="工作队列" title={config.queueTitle} meta={<span>{sourceRows.length} 条原始记录</span>} />
         <div className="queue-tools">
@@ -180,10 +182,27 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
           })}</div> : <EmptyState icon={<ClipboardCheck size={20} />} title="当前没有匹配记录" description={search || filter !== '全部' ? '可以清除搜索或筛选条件后重试。' : '接口当前没有返回可处理的业务事件。'} />}
         </QueryState>
       </Panel>
-      {selected && <button type="button" className="detail-scrim" aria-label="关闭详情" onClick={clearSelection} />}
-      <Panel className={`detail-panel ${selected ? 'is-open' : ''}`}>
-        {selected ? <Detail mode={mode} selected={selected} now={now} note={note} setNote={setNote} reviewQuestion={reviewQuestion} setReviewQuestion={setReviewQuestion} reviewNote={reviewNote} setReviewNote={setReviewNote} treatment={treatment} setTreatment={setTreatment} examName={examName} setExamName={setExamName} examFee={examFee} setExamFee={setExamFee} drugName={drugName} setDrugName={setDrugName} drugDosage={drugDosage} setDrugDosage={setDrugDosage} drugFrequency={drugFrequency} setDrugFrequency={setDrugFrequency} drugDays={drugDays} setDrugDays={setDrugDays} drugQuantity={drugQuantity} setDrugQuantity={setDrugQuantity} drugUnitPrice={drugUnitPrice} setDrugUnitPrice={setDrugUnitPrice} busy={busy} actionError={actionError} onClose={clearSelection} onTriage={action => triageResolve.mutate(action)} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} onCreateExam={() => createExam.mutate()} onCreatePrescription={() => createPrescription.mutate()} /> : <EmptyState icon={<FileClock size={22} />} title="选择一条记录" description="详细事实、证据和当前角色允许的操作会在这里展开。" />}
-      </Panel>
+
+      <Sheet open={Boolean(selected)} onOpenChange={open => { if (!open) clearSelection() }}>
+        <SheetContent className="p-0 flex flex-col">
+          {selected && (
+            <>
+              <SheetHeader>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0B5D66]">
+                  {mode === 'triage' ? '复核详情' : mode === 'doctor' ? '接诊记录' : '挂号详情'}
+                </span>
+                <SheetTitle>{asText(selected.patient_name, '未命名患者')}</SheetTitle>
+                <SheetDescription>
+                  {asText(selected.queue_code || selected.registration_id, '无编号')} · {asText(selected.department_name || selected.department, '待匹配科室')}
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex-1 overflow-y-auto">
+                <Detail mode={mode} selected={selected} now={now} note={note} setNote={setNote} reviewQuestion={reviewQuestion} setReviewQuestion={setReviewQuestion} reviewNote={reviewNote} setReviewNote={setReviewNote} treatment={treatment} setTreatment={setTreatment} examName={examName} setExamName={setExamName} examFee={examFee} setExamFee={setExamFee} drugName={drugName} setDrugName={setDrugName} drugDosage={drugDosage} setDrugDosage={setDrugDosage} drugFrequency={drugFrequency} setDrugFrequency={setDrugFrequency} drugDays={drugDays} setDrugDays={setDrugDays} drugQuantity={drugQuantity} setDrugQuantity={setDrugQuantity} drugUnitPrice={drugUnitPrice} setDrugUnitPrice={setDrugUnitPrice} busy={busy} actionError={actionError} onClose={clearSelection} onTriage={action => triageResolve.mutate(action)} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} onCreateExam={() => createExam.mutate()} onCreatePrescription={() => createPrescription.mutate()} />
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
     {mode === 'frontdesk' && <Panel className="secondary-board"><SectionHeading eyebrow="近期排班" title="近期号源" meta="只显示可被服务台处理的排班信息。" /><QueryState query={schedule}>{asRows(schedule.data).length ? <div className="schedule-grid">{asRows(schedule.data).slice(0, 12).map(row => <div className="schedule-card" key={String(row.schedule_id)}><strong>{asText(row.department_name)}</strong><span>{asText(row.doctor_name)} · {dateText(row.work_date)} {periodText(row.period)}</span><StatusPill value={`余 ${asText(row.remain_num)}`} tone="positive" /></div>)}</div> : <EmptyState title="暂无近期号源" description="排班接口当前没有返回可用数据。" />}</QueryState></Panel>}
     {mode === 'doctor' && <Panel className="secondary-board"><SectionHeading eyebrow="智能体交接" title="Agent 交接任务" meta="任务只提供上下文，不替医生做结论。" /><div className="handoff-list">{asRows(agentTasks.data).slice(0, 4).map(task => <div key={String(task.id || task.task_id)}><span>{asText(task.title, asText(task.task_type))}</span><StatusPill value={humanStatus(task.status)} /></div>)}{!asRows(agentTasks.data).length && <EmptyState title="暂无 Agent 交接任务" description="当前没有需要医生接管的任务。" />}</div></Panel>}
@@ -205,7 +224,6 @@ function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQ
   const recordWritable = paidRegistration && !closedRegistrationStatuses.includes(registrationState)
   const draftReady = hasValue(selected.record_id) && selected.record_status === 'DRAFT'
   return <div className="detail-content">
-    <div className="detail-head"><div><span className="eyebrow">{mode === 'triage' ? '复核详情' : mode === 'doctor' ? '接诊记录' : '挂号详情'}</span><h2>{asText(selected.patient_name, '未命名患者')}</h2><p>{asText(selected.queue_code || selected.registration_id, '无编号')} · {asText(selected.department_name || selected.department, '待匹配科室')}</p></div><button type="button" className="icon-button" onClick={onClose} aria-label="关闭详情"><X size={17} /></button></div>
     <div className="detail-main">
       <div className="detail-status"><StatusPill value={riskRow ? '风险优先' : humanStatus(mode === 'triage' ? selected.status : registrationState)} tone={statusTone(selected)} /><span>{asText(selected.doctor_name, '未匹配医生')}</span><span className="detail-status-meta">{waitText(selected, now)}</span></div>
       {mode === 'frontdesk' && <section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">预约事实</span><h3>预约事实</h3></div><div className="detail-grid"><KeyValue label="患者" value={selected.patient_name} /><KeyValue label="预约状态" value={humanStatus(registrationState)} /><KeyValue label="支付状态" value={humanStatus(selected.payment_status)} /><KeyValue label="科室与医生" value={`${asText(selected.department_name, '待匹配科室')} · ${asText(selected.doctor_name, '待匹配医生')}`} /><KeyValue label="就诊时间" value={appointmentTime} muted /></div></section>}

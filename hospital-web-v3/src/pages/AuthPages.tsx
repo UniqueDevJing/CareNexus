@@ -35,10 +35,10 @@ function toUser(data: AuthPayload): User {
 
 function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#f6f5f0]">
+    <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC]">
       <section
-        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#f9f8f4] relative overflow-hidden"
-        style={{ background: 'linear-gradient(145deg, #0f2927 0%, #163d39 55%, #0f5c63 100%)' }}
+        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#F8FAFC] relative overflow-hidden"
+        style={{ background: 'linear-gradient(145deg, #0B2529 0%, #0D3D43 52%, #0B5D66 100%)' }}
         aria-label="CareNexus 产品说明"
       >
         <div className="flex items-center gap-3">

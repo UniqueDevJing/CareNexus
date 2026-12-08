@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
@@ -296,6 +297,7 @@ export function PatientCase() {
     onSuccess: value => {
       setSelectedSlot(null)
       setBooking(value)
+      toast.success('预约已提交，请及时前往就医进展完成支付')
       client.invalidateQueries({ queryKey: ['patient-history', sessionId] })
       client.invalidateQueries({ queryKey: ['patient-episode'] })
       client.invalidateQueries({ queryKey: ['patient-bills'] })
@@ -338,6 +340,7 @@ export function PatientCase() {
     }),
     onSuccess: value => {
       setSuggestion(previous => previous ? { ...previous, ...value, status: 'CONFIRMED', can_register: true } : value)
+      toast.success('已自助确认科室，正在加载可约号源')
       client.invalidateQueries({ queryKey: ['patient-history', sessionId] })
       client.invalidateQueries({ queryKey: ['patient-slots'] })
       client.invalidateQueries({ queryKey: ['patient-episode'] })
@@ -397,8 +400,8 @@ export function PatientCase() {
         </div>
       )}
 
-      {/* 5 步就医旅程进度条 */}
-      <div className="mb-5 px-4 py-3 rounded-xl bg-[#ffffff] border border-[#e2dfd7] flex flex-wrap items-center justify-between gap-3">
+      {/* 5 步就医脉冲旅程进度条（Care Journey Pulse） */}
+      <div className="mb-5 px-4 py-3 rounded-2xl bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto">
           {journeySteps.map((step, idx) => {
             const done = idx < stepIndex
@@ -406,14 +409,19 @@ export function PatientCase() {
             return (
               <div key={step.key} className="flex items-center gap-2 shrink-0">
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
-                    active ? 'bg-[#0f5c63] text-white' : done ? 'bg-[#e9f7f0] text-[#0b6e44]' : 'bg-[#efede6] text-[#53615e]'
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                    active
+                      ? 'bg-[#0B5D66] text-white shadow-xs ring-2 ring-[#0B5D66]/20'
+                      : done
+                        ? 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]'
+                        : 'bg-[#F1F5F9] text-[#64748B]'
                   }`}
                 >
+                  {active && <span className="w-1.5 h-1.5 rounded-full bg-[#5EEAD4] animate-pulse" />}
                   {done && <Check size={12} />}
                   {step.label}
                 </span>
-                {idx < journeySteps.length - 1 && <span className="text-[#c5c1b6] text-xs">→</span>}
+                {idx < journeySteps.length - 1 && <span className="text-[#CBD5E1] text-xs">→</span>}
               </div>
             )
           })}
