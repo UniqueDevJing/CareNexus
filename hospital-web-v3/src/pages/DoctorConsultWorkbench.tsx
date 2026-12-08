@@ -201,26 +201,26 @@ export function DoctorConsultWorkbench() {
       />
 
       {selected && (
-        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-[#dbd8cf] bg-[#fffdfa]/95 backdrop-blur-xs shadow-xs">
+        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-[#e2dfd7] bg-[#ffffff]/95 backdrop-blur-xs shadow-xs">
           <div className="flex flex-wrap items-center gap-2.5">
-            <strong className="text-sm font-semibold text-[#19201f]">{asText(selected.patient_name)}</strong>
-            <span className="text-xs text-[#5f6a68]">
+            <strong className="text-sm font-semibold text-[#141d1b]">{asText(selected.patient_name)}</strong>
+            <span className="text-xs text-[#53615e]">
               {asText(selected.gender, '未知')} · {selected.age ? `${selected.age} 岁` : '年龄未填'}
             </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-[#dfeef0] text-[#145c63] font-medium">
+            <span className="text-xs px-2 py-0.5 rounded-full bg-[#e5f1f2] text-[#0f5c63] font-medium">
               {asText(selected.department)}
             </span>
-            <span className="text-xs text-[#5f6a68] tabular-nums">
+            <span className="text-xs text-[#53615e] tabular-nums">
               挂号单 #{asNumber(selected.registration_id)}
             </span>
           </div>
           {asText(selected.allergic_history, '').trim() ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#fae6e2] text-[#a02c22] border border-[#a02c22]/20">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#fef2f1] text-[#b42318] border border-[#b42318]/20">
               <ShieldAlert size={13} />
               过敏史：{asText(selected.allergic_history)}
             </span>
           ) : (
-            <span className="text-xs text-[#5f6a68]">暂无过敏史登记</span>
+            <span className="text-xs text-[#53615e]">暂无过敏史登记</span>
           )}
         </div>
       )}
@@ -229,9 +229,9 @@ export function DoctorConsultWorkbench() {
         {/* 左栏：待诊队列 */}
         <Panel className="xl:col-span-3 xl:h-full xl:min-h-0 xl:overflow-y-auto">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-[#19201f]">今日候诊 ({filteredRows.length})</h2>
+            <h2 className="text-sm font-semibold text-[#141d1b]">今日候诊 ({filteredRows.length})</h2>
             <select
-              className="text-xs px-2 py-1 rounded border border-[#dbd8cf] bg-[#fffdfa]"
+              className="text-xs px-2 py-1 rounded border border-[#e2dfd7] bg-[#ffffff]"
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}
             >
@@ -241,9 +241,9 @@ export function DoctorConsultWorkbench() {
             </select>
           </div>
           <div className="relative mb-3">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-[#5f6a68]" />
+            <Search size={14} className="absolute left-2.5 top-2.5 text-[#53615e]" />
             <input
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[#dbd8cf] bg-[#faf8f3]"
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[#e2dfd7] bg-[#f9f8f4]"
               placeholder="搜索姓名、主诉或挂号单"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -262,15 +262,15 @@ export function DoctorConsultWorkbench() {
                       type="button"
                       onClick={() => { setSelectedId(regId); if (activeTab === 'tasks') setActiveTab('record') }}
                       className={`w-full text-left p-3 rounded-xl border transition-all ${
-                        active ? 'bg-[#dfeef0]/50 border-[#1c5f66] shadow-xs' : 'bg-[#fffdfa] border-[#dbd8cf] hover:border-[#b5b3a8]'
+                        active ? 'bg-[#e5f1f2]/50 border-[#0f5c63] shadow-xs' : 'bg-[#ffffff] border-[#e2dfd7] hover:border-[#c5c1b6]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <strong className="text-sm font-semibold text-[#19201f]">{asText(row.patient_name)}</strong>
+                        <strong className="text-sm font-semibold text-[#141d1b]">{asText(row.patient_name)}</strong>
                         <StatusPill value={humanStatus(st)} tone={st === 'DONE' ? 'positive' : row.red_flag ? 'danger' : 'neutral'} />
                       </div>
-                      <p className="text-xs text-[#4f5957] mt-1 line-clamp-1">{asText(row.chief_complaint, '未填写主诉')}</p>
-                      <div className="flex items-center justify-between mt-1.5 text-[11px] text-[#5f6a68]">
+                      <p className="text-xs text-[#414d4a] mt-1 line-clamp-1">{asText(row.chief_complaint, '未填写主诉')}</p>
+                      <div className="flex items-center justify-between mt-1.5 text-[11px] text-[#53615e]">
                         <span>{dateText(row.work_date)} {periodText(row.period)}</span>
                         <span>#{regId}</span>
                       </div>
@@ -288,18 +288,18 @@ export function DoctorConsultWorkbench() {
         <Panel className="xl:col-span-4 xl:h-full xl:min-h-0 xl:overflow-y-auto">
           {selected ? (
             <div>
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#dbd8cf]">
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#e2dfd7]">
                 <div>
-                  <span className="text-[11px] text-[#5f6a68]">患者全息档案</span>
-                  <h2 className="text-base font-semibold text-[#19201f]">
+                  <span className="text-[11px] text-[#53615e]">患者全息档案</span>
+                  <h2 className="text-base font-semibold text-[#141d1b]">
                     {asText(selected.patient_name)} · {asText(selected.gender, '未知')} · {selected.age ? `${selected.age} 岁` : '年龄未填'}
                   </h2>
                 </div>
-                <span className="text-xs px-2 py-1 rounded bg-[#ebe8e1] text-[#4f5957]">{asText(selected.department)}</span>
+                <span className="text-xs px-2 py-1 rounded bg-[#efede6] text-[#414d4a]">{asText(selected.department)}</span>
               </div>
 
               {asText(selected.allergic_history, '').trim() && (
-                <div className="mb-3 p-3 rounded-lg bg-[#fae6e2] border border-[#a02c22]/25 text-[#a02c22] text-xs flex items-start gap-2">
+                <div className="mb-3 p-3 rounded-lg bg-[#fef2f1] border border-[#b42318]/25 text-[#b42318] text-xs flex items-start gap-2">
                   <ShieldAlert size={16} className="shrink-0 mt-0.5" />
                   <div>
                     <strong className="block font-semibold">过敏史高危警示</strong>
@@ -309,19 +309,19 @@ export function DoctorConsultWorkbench() {
               )}
 
               <div className="mb-4">
-                <span className="text-xs font-medium text-[#5f6a68]">既往病史</span>
-                <p className="text-sm text-[#19201f] mt-1 p-2.5 rounded-lg bg-[#faf8f3] border border-[#dbd8cf]">
+                <span className="text-xs font-medium text-[#53615e]">既往病史</span>
+                <p className="text-sm text-[#141d1b] mt-1 p-2.5 rounded-lg bg-[#f9f8f4] border border-[#e2dfd7]">
                   {asText(selected.past_history, '患者未登记既往慢病史')}
                 </p>
               </div>
 
               <div className="mb-4">
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-medium text-[#5f6a68]">预问诊结构化事实链 ({factRows.length})</span>
+                  <span className="text-xs font-medium text-[#53615e]">预问诊结构化事实链 ({factRows.length})</span>
                   {Boolean(selected.present_illness_draft) && !isLocked && (
                     <button
                       type="button"
-                      className="text-xs text-[#1c5f66] font-medium inline-flex items-center gap-1 hover:underline"
+                      className="text-xs text-[#0f5c63] font-medium inline-flex items-center gap-1 hover:underline"
                       onClick={() => setPresentIllness(asText(selected.present_illness_draft, ''))}
                     >
                       <Sparkles size={12} />填入现病史草稿
@@ -337,8 +337,8 @@ export function DoctorConsultWorkbench() {
                           key={i}
                           className={`text-xs px-2.5 py-1 rounded-md border ${
                             isNeg
-                              ? 'bg-[#e0eee5]/60 border-[#276b45]/20 text-[#276b45]'
-                              : 'bg-[#fffdfa] border-[#dbd8cf] text-[#19201f]'
+                              ? 'bg-[#e9f7f0]/60 border-[#0b6e44]/20 text-[#0b6e44]'
+                              : 'bg-[#ffffff] border-[#e2dfd7] text-[#141d1b]'
                           }`}
                         >
                           {isNeg ? '阴性：' : ''}{asText(f.normalized_value || f.fact_value)}
@@ -347,13 +347,13 @@ export function DoctorConsultWorkbench() {
                     })}
                   </div>
                 ) : (
-                  <p className="text-xs text-[#5f6a68]">暂无结构化预问诊事实。</p>
+                  <p className="text-xs text-[#53615e]">暂无结构化预问诊事实。</p>
                 )}
               </div>
 
               <div>
-                <span className="text-xs font-medium text-[#5f6a68]">智能分诊依据</span>
-                <p className="text-xs text-[#4f5957] mt-1 leading-relaxed p-2.5 rounded-lg bg-[#faf8f3] border border-[#dbd8cf]">
+                <span className="text-xs font-medium text-[#53615e]">智能分诊依据</span>
+                <p className="text-xs text-[#414d4a] mt-1 leading-relaxed p-2.5 rounded-lg bg-[#f9f8f4] border border-[#e2dfd7]">
                   {asText(selected.reason, '无分诊说明')}
                 </p>
               </div>
@@ -365,7 +365,7 @@ export function DoctorConsultWorkbench() {
 
         {/* 右栏：临床操作台（病历 / 检查 / 处方 / 接管任务） */}
         <Panel className="xl:col-span-5 xl:h-full xl:min-h-0 xl:overflow-y-auto">
-          <div className="flex flex-wrap gap-1.5 pb-3 mb-4 border-b border-[#dbd8cf]">
+          <div className="flex flex-wrap gap-1.5 pb-3 mb-4 border-b border-[#e2dfd7]">
             {[
               { id: 'record', label: '结构化病历', icon: ClipboardList },
               { id: 'exam', label: '开立检查', icon: TestTube },
@@ -380,7 +380,7 @@ export function DoctorConsultWorkbench() {
                   type="button"
                   onClick={() => { setActiveTab(tab.id as typeof activeTab); setActionNotice('') }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    active ? 'bg-[#1c5f66] text-white' : 'bg-[#faf8f3] text-[#4f5957] hover:bg-[#ebe8e1]'
+                    active ? 'bg-[#0f5c63] text-white' : 'bg-[#f9f8f4] text-[#414d4a] hover:bg-[#efede6]'
                   }`}
                 >
                   <Icon size={14} />
@@ -391,7 +391,7 @@ export function DoctorConsultWorkbench() {
           </div>
 
           {actionNotice && (
-            <div className="mb-3 p-2.5 rounded-lg bg-[#e0eee5] text-[#276b45] text-xs flex items-center gap-2">
+            <div className="mb-3 p-2.5 rounded-lg bg-[#e9f7f0] text-[#0b6e44] text-xs flex items-center gap-2">
               <Check size={14} />
               {actionNotice}
             </div>
@@ -400,12 +400,12 @@ export function DoctorConsultWorkbench() {
           {activeTab === 'tasks' && (
             <div className="flex flex-col gap-3">
               {taskRows.length ? taskRows.map(task => (
-                <div key={String(task.task_id)} className="p-3 rounded-xl border border-[#dbd8cf] bg-[#faf8f3]">
+                <div key={String(task.task_id)} className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
                   <div className="flex items-center justify-between">
-                    <strong className="text-sm text-[#19201f]">{asText(task.patient_name)} · {asText(task.title)}</strong>
+                    <strong className="text-sm text-[#141d1b]">{asText(task.patient_name)} · {asText(task.title)}</strong>
                     <StatusPill value={asBoolean(task.red_flag) ? '危急优先' : '待复核'} tone={asBoolean(task.red_flag) ? 'danger' : 'warning'} />
                   </div>
-                  <p className="text-xs text-[#4f5957] mt-1">{asText(task.reason || task.detail)}</p>
+                  <p className="text-xs text-[#414d4a] mt-1">{asText(task.reason || task.detail)}</p>
                   {Boolean(task.suggestion_id) && (
                     <div className="flex gap-2 mt-2.5">
                       <button
@@ -477,13 +477,13 @@ export function DoctorConsultWorkbench() {
             <div className="flex flex-col gap-4">
               <div className="grid grid-cols-3 gap-2">
                 <input
-                  className="col-span-2 px-3 py-2 text-xs rounded-lg border border-[#dbd8cf] bg-[#fffdfa]"
+                  className="col-span-2 px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-[#ffffff]"
                   placeholder="检查项目（如：血常规、胸部CT、心电图）"
                   value={examName}
                   onChange={e => setExamName(e.target.value)}
                 />
                 <input
-                  className="px-3 py-2 text-xs rounded-lg border border-[#dbd8cf] bg-[#fffdfa]"
+                  className="px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-[#ffffff]"
                   placeholder="费用"
                   value={examFee}
                   onChange={e => setExamFee(e.target.value)}
@@ -498,14 +498,14 @@ export function DoctorConsultWorkbench() {
               >
                 {createExam.isPending ? '开立中…' : '开立检查申请'}
               </button>
-              <div className="border-t border-[#dbd8cf] pt-3">
-                <h3 className="text-xs font-semibold text-[#5f6a68] mb-2">已开立检查 ({asRows(examsQuery.data).length})</h3>
+              <div className="border-t border-[#e2dfd7] pt-3">
+                <h3 className="text-xs font-semibold text-[#53615e] mb-2">已开立检查 ({asRows(examsQuery.data).length})</h3>
                 <div className="flex flex-col gap-2">
                   {asRows(examsQuery.data).map(ex => (
-                    <div key={String(ex.id)} className="p-2.5 rounded-lg border border-[#dbd8cf] bg-[#faf8f3] flex items-center justify-between text-xs">
+                    <div key={String(ex.id)} className="p-2.5 rounded-lg border border-[#e2dfd7] bg-[#f9f8f4] flex items-center justify-between text-xs">
                       <div>
-                        <strong className="text-[#19201f]">{asText(ex.item_name)}</strong>
-                        <span className="block text-[#5f6a68]">{asText(ex.result_text, '等待检查结果')}</span>
+                        <strong className="text-[#141d1b]">{asText(ex.item_name)}</strong>
+                        <span className="block text-[#53615e]">{asText(ex.result_text, '等待检查结果')}</span>
                       </div>
                       <StatusPill value={humanStatus(ex.status)} tone={ex.status === 'RESULT_READY' ? 'positive' : 'neutral'} />
                     </div>
@@ -518,36 +518,36 @@ export function DoctorConsultWorkbench() {
           {activeTab === 'rx' && selected && (
             <div className="flex flex-col gap-3">
               <div className="relative">
-                <Search size={14} className="absolute left-2.5 top-2.5 text-[#5f6a68]" />
+                <Search size={14} className="absolute left-2.5 top-2.5 text-[#53615e]" />
                 <input
-                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-[#dbd8cf] bg-[#fffdfa]"
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-[#ffffff]"
                   placeholder="搜索药品目录（如：阿莫西林、布洛芬、奥美拉唑）"
                   value={drugQuery}
                   onChange={e => setDrugQuery(e.target.value)}
                 />
               </div>
               {drugRows.length > 0 && (
-                <div className="max-h-36 overflow-y-auto border border-[#dbd8cf] rounded-lg divide-y divide-[#dbd8cf] bg-[#fffdfa]">
+                <div className="max-h-36 overflow-y-auto border border-[#e2dfd7] rounded-lg divide-y divide-[#e2dfd7] bg-[#ffffff]">
                   {drugRows.map(drug => (
                     <button
                       key={String(drug.code)}
                       type="button"
                       onClick={() => setSelectedDrug(drug)}
-                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#dfeef0]/40 ${
-                        selectedDrug?.code === drug.code ? 'bg-[#dfeef0]' : ''
+                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#e5f1f2]/40 ${
+                        selectedDrug?.code === drug.code ? 'bg-[#e5f1f2]' : ''
                       }`}
                     >
                       <span>
-                        <strong className="text-[#19201f]">{asText(drug.name)}</strong>
-                        <span className="text-[#5f6a68] ml-2">({asText(drug.ingredient)} · {asText(drug.spec)})</span>
+                        <strong className="text-[#141d1b]">{asText(drug.name)}</strong>
+                        <span className="text-[#53615e] ml-2">({asText(drug.ingredient)} · {asText(drug.spec)})</span>
                       </span>
-                      <span className="font-medium text-[#1c5f66]">¥{asText(drug.price)}</span>
+                      <span className="font-medium text-[#0f5c63]">¥{asText(drug.price)}</span>
                     </button>
                   ))}
                 </div>
               )}
               {selectedDrug && (
-                <div className="p-3 rounded-lg bg-[#dfeef0]/40 border border-[#1c5f66]/20 text-xs">
+                <div className="p-3 rounded-lg bg-[#e5f1f2]/40 border border-[#0f5c63]/20 text-xs">
                   已选药品：<strong>{asText(selectedDrug.name)}</strong> · ¥{asText(selectedDrug.price)} / {asText(selectedDrug.unit, '盒')}
                 </div>
               )}
@@ -566,16 +566,16 @@ export function DoctorConsultWorkbench() {
               >
                 {createRx.isPending ? '开方校验中…' : '开具处方（自动校验过敏史）'}
               </button>
-              <div className="border-t border-[#dbd8cf] pt-3">
-                <h3 className="text-xs font-semibold text-[#5f6a68] mb-2">已开立处方 ({asRows(rxQuery.data).length})</h3>
+              <div className="border-t border-[#e2dfd7] pt-3">
+                <h3 className="text-xs font-semibold text-[#53615e] mb-2">已开立处方 ({asRows(rxQuery.data).length})</h3>
                 <div className="flex flex-col gap-2">
                   {asRows(rxQuery.data).map(rx => (
-                    <div key={String(rx.id)} className="p-2.5 rounded-lg border border-[#dbd8cf] bg-[#faf8f3] text-xs">
+                    <div key={String(rx.id)} className="p-2.5 rounded-lg border border-[#e2dfd7] bg-[#f9f8f4] text-xs">
                       <div className="flex items-center justify-between">
                         <strong>处方 #{String(rx.id)} · ¥{asText(rx.total_amount)}</strong>
                         <StatusPill value={humanStatus(rx.status)} tone={rx.status === 'DISPENSED' ? 'positive' : 'neutral'} />
                       </div>
-                      <span className="block text-[#5f6a68] mt-1">
+                      <span className="block text-[#53615e] mt-1">
                         {asRows(rx.items).map(i => `${asText(i.drug_name)} ${asText(i.dosage)} ${asText(i.frequency)}`).join('；')}
                       </span>
                     </div>

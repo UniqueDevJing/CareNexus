@@ -2,37 +2,37 @@
 
 :root {
   /* Primitives: every colour, radius, shadow, space and control height in this file comes from here. */
-  --font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --font-body: 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-  --bg: #f3f1ec;
-  --surface: #fffdfa;
-  --surface-muted: #ebe8e1;
-  --surface-sunk: #faf8f3;
-  --brand-ink: #16211f;
-  --brand-ink-2: #1f302c;
-  --brand-on-dark: #f2f0e9;
-  --brand-on-dark-2: #b6c4bf;
-  --brand-on-dark-3: #8b9d98;
-  --line: #dbd8cf;
-  --line-strong: #b5b3a8;
-  --action: #1c5f66;
-  --action-dark: #154c52;
-  --action-soft: #dfeef0;
-  --success: #276b45;
-  --success-soft: #e0eee5;
-  --warning: #8a5a12;
-  --warning-soft: #fbf0da;
-  --danger: #a02c22;
-  --danger-soft: #fae6e2;
+  --bg: #f6f5f0;
+  --surface: #ffffff;
+  --surface-muted: #efede6;
+  --surface-sunk: #f9f8f4;
+  --brand-ink: #112a27;
+  --brand-ink-2: #163834;
+  --brand-on-dark: #f5f4ef;
+  --brand-on-dark-2: #c6d4cf;
+  --brand-on-dark-3: #9eb2ac;
+  --line: #e2dfd7;
+  --line-strong: #c5c1b6;
+  --action: #0f5c63;
+  --action-dark: #0b474d;
+  --action-soft: #e5f1f2;
+  --success: #0b6e44;
+  --success-soft: #e9f7f0;
+  --warning: #9a4a06;
+  --warning-soft: #fef5e7;
+  --danger: #b42318;
+  --danger-soft: #fef2f1;
   --scrim: rgba(23, 33, 38, .54);
 
   --shadow-sm: 0 1px 2px hsl(160 15% 12% / .06), 0 2px 4px hsl(160 15% 12% / .05);
   --shadow-md: 0 2px 4px hsl(160 15% 12% / .05), 0 6px 12px hsl(160 15% 12% / .05), 0 12px 24px hsl(160 15% 12% / .04);
   --shadow-lg: 0 4px 8px hsl(160 15% 12% / .05), 0 12px 24px hsl(160 15% 12% / .05), 0 24px 48px hsl(160 15% 12% / .05), 0 48px 96px hsl(160 15% 12% / .04);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
   --radius-full: 9999px;
 
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
@@ -53,9 +53,9 @@
   --app-bg: var(--bg);
   --surface-deep: var(--brand-ink);
   --surface-deep-2: var(--brand-ink-2);
-  --text: #19201f;
-  --muted: #4f5957;
-  --subtle: #5f6a68;
+  --text: #141d1b;
+  --muted: #414d4a;
+  --subtle: #53615e;
   --primary: var(--action);
   --primary-dark: var(--action-dark);
   --primary-soft: var(--action-soft);
@@ -658,34 +658,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 
 
-/* ---------- Precision Calm 2.0 Visual Upgrade & Overflow Fixes ---------- */
-:root {
-  --font-body: 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --bg: #f6f5f0;
-  --surface: #ffffff;
-  --surface-muted: #f0eee7;
-  --surface-sunk: #faf9f5;
-  --brand-ink: #112a27;
-  --brand-ink-2: #183c38;
-  --line: rgba(25, 32, 31, 0.09);
-  --line-strong: rgba(25, 32, 31, 0.18);
-  --action: #145c63;
-  --action-dark: #0f484e;
-  --action-soft: #e6f2f3;
-  --success: #067647;
-  --success-soft: #ecfdf3;
-  --warning: #b54708;
-  --warning-soft: #fffaeb;
-  --danger: #b42318;
-  --danger-soft: #fef3f2;
-  --shadow-sm: 0 1px 2px rgba(17, 42, 39, 0.04), 0 1px 3px rgba(17, 42, 39, 0.03);
-  --shadow-md: 0 2px 6px rgba(17, 42, 39, 0.04), 0 8px 20px rgba(17, 42, 39, 0.04);
-  --shadow-lg: 0 8px 24px rgba(17, 42, 39, 0.06), 0 24px 48px rgba(17, 42, 39, 0.05);
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-}
-
+/* ---------- Precision Calm 2.0 Layout & Overflow Rules ---------- */
 .panel {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);

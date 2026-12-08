@@ -37,8 +37,8 @@ function AuthShell({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#f6f5f0]">
       <section
-        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#f4f3ee] relative overflow-hidden"
-        style={{ background: 'linear-gradient(145deg, #0f2927 0%, #163d39 55%, #145c63 100%)' }}
+        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#f9f8f4] relative overflow-hidden"
+        style={{ background: 'linear-gradient(145deg, #0f2927 0%, #163d39 55%, #0f5c63 100%)' }}
         aria-label="CareNexus 产品说明"
       >
         <div className="flex items-center gap-3">
@@ -67,7 +67,7 @@ function AuthShell({ children }: { children: ReactNode }) {
           <div className="mt-8 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between text-xs text-[#b8cac4] pb-2 border-b border-white/10">
               <span>就医智能体协同视图</span>
-              <span className="px-2 py-0.5 rounded-full bg-[#ecfdf3]/20 text-[#ecfdf3]">安全边界受控</span>
+              <span className="px-2 py-0.5 rounded-full bg-[#e9f7f0]/20 text-[#e9f7f0]">安全边界受控</span>
             </div>
             <div className="grid grid-cols-1 gap-2.5 text-xs">
               <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5">
@@ -104,8 +104,8 @@ function AuthShell({ children }: { children: ReactNode }) {
 function Brand() {
   return (
     <div className="flex items-center gap-2.5 mb-6 lg:hidden">
-      <span className="w-8 h-8 rounded-lg bg-[#e6f2f3] text-[#145c63] font-bold grid place-items-center">C</span>
-      <strong className="text-base text-[#19201f]">CareNexus</strong>
+      <span className="w-8 h-8 rounded-lg bg-[#e5f1f2] text-[#0f5c63] font-bold grid place-items-center">C</span>
+      <strong className="text-base text-[#141d1b]">CareNexus</strong>
     </div>
   )
 }
@@ -138,16 +138,16 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
     <AuthShell>
       <Brand />
       <div className="mb-6">
-        <span className="text-xs font-semibold text-[#145c63] tracking-wider uppercase">工作台登录</span>
-        <h2 className="text-2xl font-semibold text-[#19201f] mt-1">进入你的工作台</h2>
-        <p className="text-xs text-[#5f6a68] mt-1.5 leading-relaxed">
+        <span className="text-xs font-semibold text-[#0f5c63] tracking-wider uppercase">工作台登录</span>
+        <h2 className="text-2xl font-semibold text-[#141d1b] mt-1">进入你的工作台</h2>
+        <p className="text-xs text-[#53615e] mt-1.5 leading-relaxed">
           请使用账号登录，系统会按角色自动加载对应的患者、医护或治理工作区。
         </p>
       </div>
 
       {/* 演示环境快捷填入标签 */}
       <div className="mb-5">
-        <span className="block text-[11px] text-[#5f6a68] mb-2">演示账号快捷填入（默认密码 123456）</span>
+        <span className="block text-[11px] text-[#53615e] mb-2">演示账号快捷填入（默认密码 123456）</span>
         <div className="flex flex-wrap gap-1.5">
           {demoAccounts.map(acc => (
             <button
@@ -156,8 +156,8 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
               onClick={() => { setUsername(acc.username); setPassword('123456') }}
               className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
                 username === acc.username
-                  ? 'bg-[#145c63] text-white border-[#145c63]'
-                  : 'bg-[#faf9f5] text-[#4f5957] border-black/10 hover:border-[#145c63] hover:text-[#145c63]'
+                  ? 'bg-[#0f5c63] text-white border-[#0f5c63]'
+                  : 'bg-[#f9f8f4] text-[#414d4a] border-black/10 hover:border-[#0f5c63] hover:text-[#0f5c63]'
               }`}
             >
               {acc.label} ({acc.username})
@@ -186,8 +186,8 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
           {loading ? '正在验证账号…' : '登录工作台'}
         </button>
       </form>
-      <p className="text-xs text-[#5f6a68] mt-5 text-center">
-        还没有患者账号？<Link className="text-[#145c63] font-medium hover:underline" to="/register">注册患者账号</Link>
+      <p className="text-xs text-[#53615e] mt-5 text-center">
+        还没有患者账号？<Link className="text-[#0f5c63] font-medium hover:underline" to="/register">注册患者账号</Link>
       </p>
     </AuthShell>
   )
@@ -230,9 +230,9 @@ export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void 
     <AuthShell>
       <Brand />
       <div className="mb-5">
-        <span className="text-xs font-semibold text-[#145c63] tracking-wider uppercase">患者注册</span>
-        <h2 className="text-2xl font-semibold text-[#19201f] mt-1">注册患者账号</h2>
-        <p className="text-xs text-[#5f6a68] mt-1">注册后直接进入个人导诊与健康档案工作台。</p>
+        <span className="text-xs font-semibold text-[#0f5c63] tracking-wider uppercase">患者注册</span>
+        <h2 className="text-2xl font-semibold text-[#141d1b] mt-1">注册患者账号</h2>
+        <p className="text-xs text-[#53615e] mt-1">注册后直接进入个人导诊与健康档案工作台。</p>
       </div>
       <form onSubmit={submit}>
         <label className="input-field"><span>账号</span><div className="input-with-icon"><KeyRound size={16} /><input value={form.username} onChange={event => update('username')(event.target.value)} autoComplete="username" required placeholder="4-32 位字母、数字或下划线" /></div></label>
@@ -249,8 +249,8 @@ export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void 
         {error && <div className="form-error mb-3" role="alert">{error}</div>}
         <button className="button button--primary button--login" disabled={loading}>{loading ? '正在创建账号…' : '注册并进入工作台'}</button>
       </form>
-      <p className="text-xs text-[#5f6a68] mt-4 text-center">
-        已有账号？<Link className="text-[#145c63] font-medium hover:underline" to="/login">返回登录</Link>
+      <p className="text-xs text-[#53615e] mt-4 text-center">
+        已有账号？<Link className="text-[#0f5c63] font-medium hover:underline" to="/login">返回登录</Link>
       </p>
     </AuthShell>
   )

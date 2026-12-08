@@ -386,7 +386,7 @@ export function PatientCase() {
       />
 
       {redFlag && (
-        <div className="mb-5 p-4 rounded-xl bg-[#fae6e2] border border-[#a02c22]/30 text-[#a02c22] flex items-start gap-3 shadow-xs" role="alert">
+        <div className="mb-5 p-4 rounded-xl bg-[#fef2f1] border border-[#b42318]/30 text-[#b42318] flex items-start gap-3 shadow-xs" role="alert">
           <ShieldAlert size={22} className="shrink-0 mt-0.5" />
           <div>
             <strong className="block text-sm font-semibold">检测到可能需要紧急处理的症状</strong>
@@ -398,7 +398,7 @@ export function PatientCase() {
       )}
 
       {/* 5 步就医旅程进度条 */}
-      <div className="mb-5 px-4 py-3 rounded-xl bg-[#fffdfa] border border-[#dbd8cf] flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-5 px-4 py-3 rounded-xl bg-[#ffffff] border border-[#e2dfd7] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto">
           {journeySteps.map((step, idx) => {
             const done = idx < stepIndex
@@ -407,19 +407,19 @@ export function PatientCase() {
               <div key={step.key} className="flex items-center gap-2 shrink-0">
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
-                    active ? 'bg-[#1c5f66] text-white' : done ? 'bg-[#e0eee5] text-[#276b45]' : 'bg-[#ebe8e1] text-[#5f6a68]'
+                    active ? 'bg-[#0f5c63] text-white' : done ? 'bg-[#e9f7f0] text-[#0b6e44]' : 'bg-[#efede6] text-[#53615e]'
                   }`}
                 >
                   {done && <Check size={12} />}
                   {step.label}
                 </span>
-                {idx < journeySteps.length - 1 && <span className="text-[#b5b3a8] text-xs">→</span>}
+                {idx < journeySteps.length - 1 && <span className="text-[#c5c1b6] text-xs">→</span>}
               </div>
             )
           })}
         </div>
-        <div className="flex items-center gap-2 text-xs text-[#5f6a68]">
-          <span>当前状态：<strong className="text-[#19201f]">{humanStatus(episode.data?.status)}</strong></span>
+        <div className="flex items-center gap-2 text-xs text-[#53615e]">
+          <span>当前状态：<strong className="text-[#141d1b]">{humanStatus(episode.data?.status)}</strong></span>
           <StatusPill value={streaming ? '正在整理' : messages.length ? '对话进行中' : '等待描述'} tone={streaming ? 'warning' : 'positive'} />
         </div>
       </div>
@@ -434,8 +434,8 @@ export function PatientCase() {
           />
           <div className="message-thread" role="log" aria-live="polite" aria-label="导诊对话记录" aria-busy={streaming}>
             {messages.length === 0 && (
-              <div className="mb-2 p-4 rounded-2xl bg-[#faf9f5] border border-black/8">
-                <div className="text-xs font-medium text-[#145c63] mb-2.5 flex items-center gap-1.5">
+              <div className="mb-2 p-4 rounded-2xl bg-[#f9f8f4] border border-black/8">
+                <div className="text-xs font-medium text-[#0f5c63] mb-2.5 flex items-center gap-1.5">
                   <Sparkles size={13} />
                   不知道怎么开口？点击下方常见症状卡片直接开始
                 </div>
@@ -446,10 +446,10 @@ export function PatientCase() {
                       type="button"
                       disabled={!sessionId || streaming}
                       onClick={() => void send(starter.text)}
-                      className="text-left p-3 rounded-xl bg-white border border-black/8 hover:border-[#145c63] hover:shadow-xs transition-all disabled:opacity-50"
+                      className="text-left p-3 rounded-xl bg-white border border-black/8 hover:border-[#0f5c63] hover:shadow-xs transition-all disabled:opacity-50"
                     >
-                      <strong className="block text-xs font-semibold text-[#19201f]">{starter.title}</strong>
-                      <span className="block text-[11px] text-[#5f6a68] mt-0.5">{starter.desc}</span>
+                      <strong className="block text-xs font-semibold text-[#141d1b]">{starter.title}</strong>
+                      <span className="block text-[11px] text-[#53615e] mt-0.5">{starter.desc}</span>
                     </button>
                   ))}
                 </div>
@@ -478,35 +478,35 @@ export function PatientCase() {
 
             {/* 对话流内嵌分诊与挂号方案卡 */}
             {suggestion && !redFlag && (
-              <div className="mt-3 p-4 rounded-2xl bg-[#fffdfa] border border-[#1c5f66]/30 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#dbd8cf]">
+              <div className="mt-3 p-4 rounded-2xl bg-[#ffffff] border border-[#0f5c63]/30 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#e2dfd7]">
                   <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#dfeef0] text-[#154c52]">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#e5f1f2] text-[#0b474d]">
                       {suggestion.urgency_level === 'URGENT_TODAY' ? '建议今日就诊' : '常规门诊分流'}
                     </span>
-                    <strong className="text-sm font-semibold text-[#19201f]">
+                    <strong className="text-sm font-semibold text-[#141d1b]">
                       推荐：{asText(suggestion.department_name, '待临床确认')}
                       {suggestion.doctor_name ? ` · ${asText(suggestion.doctor_name)}` : ''}
                     </strong>
                   </div>
                   {Boolean(suggestion.location_guide) && (
-                    <span className="text-xs text-[#1c5f66] font-medium">诊区位置：{asText(suggestion.location_guide)}</span>
+                    <span className="text-xs text-[#0f5c63] font-medium">诊区位置：{asText(suggestion.location_guide)}</span>
                   )}
                 </div>
-                <p className="text-xs text-[#4f5957] leading-relaxed">{asText(suggestion.reason)}</p>
+                <p className="text-xs text-[#414d4a] leading-relaxed">{asText(suggestion.reason)}</p>
                 {Boolean(suggestion.alt_department_name) && (
-                  <div className="mt-2 p-2 rounded-lg bg-[#fbf0da]/60 text-xs text-[#8a5a12]">
+                  <div className="mt-2 p-2 rounded-lg bg-[#fef5e7]/60 text-xs text-[#9a4a06]">
                     <strong>备选鉴别科室：</strong>{asText(suggestion.alt_department_name)}
                     {Boolean(suggestion.alt_condition) ? `（${asText(suggestion.alt_condition)}）` : ''}
                   </div>
                 )}
                 {Boolean(suggestion.pre_visit_advice) && (
-                  <div className="mt-2 text-xs text-[#276b45] bg-[#e0eee5]/50 px-2.5 py-1.5 rounded-lg">
+                  <div className="mt-2 text-xs text-[#0b6e44] bg-[#e9f7f0]/50 px-2.5 py-1.5 rounded-lg">
                     <strong>诊前提醒：</strong>{asText(suggestion.pre_visit_advice)}
                   </div>
                 )}
                 {canBook && slotRows.length > 0 && (
-                  <div className="mt-3 pt-2.5 border-t border-[#dbd8cf] flex flex-wrap items-center gap-2">
+                  <div className="mt-3 pt-2.5 border-t border-[#e2dfd7] flex flex-wrap items-center gap-2">
                     {slotRows.slice(0, 4).map(slot => (
                       <button
                         key={`inline-slot-${String(slot.id)}`}
@@ -514,8 +514,8 @@ export function PatientCase() {
                         onClick={() => setSelectedSlot(asNumber(slot.id))}
                         className={`px-3 py-1.5 rounded-lg text-xs border transition-colors ${
                           selectedSlot === asNumber(slot.id)
-                            ? 'bg-[#1c5f66] text-white border-[#1c5f66]'
-                            : 'bg-[#faf8f3] text-[#19201f] border-[#dbd8cf] hover:border-[#1c5f66]'
+                            ? 'bg-[#0f5c63] text-white border-[#0f5c63]'
+                            : 'bg-[#f9f8f4] text-[#141d1b] border-[#e2dfd7] hover:border-[#0f5c63]'
                         }`}
                       >
                         {dateText(slot.work_date)} {periodText(slot.period)} (余{asText(slot.remain_num)})
@@ -544,7 +544,7 @@ export function PatientCase() {
                   type="button"
                   disabled={!sessionId || streaming}
                   onClick={() => void send(chip)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-[#faf8f3] border border-[#dbd8cf] text-[#4f5957] hover:border-[#1c5f66] hover:text-[#1c5f66] transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-[#f9f8f4] border border-[#e2dfd7] text-[#414d4a] hover:border-[#0f5c63] hover:text-[#0f5c63] transition-colors disabled:opacity-50"
                 >
                   <Sparkles size={11} />
                   {chip}
@@ -581,7 +581,7 @@ export function PatientCase() {
               <div className="flex items-center gap-3">
                 <span className="composer-hint">Enter 发送 · Shift + Enter 换行</span>
                 {Boolean(episodeId) && (
-                  <label className="inline-flex items-center gap-1 text-xs text-[#1c5f66] cursor-pointer hover:underline">
+                  <label className="inline-flex items-center gap-1 text-xs text-[#0f5c63] cursor-pointer hover:underline">
                     <input
                       type="file"
                       accept="image/*"
@@ -958,7 +958,7 @@ export function PatientProgress() {
       <PageHeader eyebrow="就医记录" title="就医进展" description="挂号、缴费、到院签到、检查处方与电子病历汇集在一条可回看的健康记录中。" />
 
       {/* 状态行动英雄卡 */}
-      <div className="mb-5 p-5 rounded-2xl bg-gradient-to-r from-[#112a27] to-[#145c63] text-white flex flex-wrap items-center justify-between gap-4 shadow-md">
+      <div className="mb-5 p-5 rounded-2xl bg-gradient-to-r from-[#112a27] to-[#0f5c63] text-white flex flex-wrap items-center justify-between gap-4 shadow-md">
         <div>
           <span className="text-[11px] uppercase tracking-wider text-[#b8cac4]">当前就诊进度 · 事件 #{asText(episode.data?.id)}</span>
           <h2 className="text-xl font-semibold mt-1">{humanStatus(episode.data?.status)}</h2>
@@ -966,7 +966,7 @@ export function PatientProgress() {
             {nextTasks[0] ? asText(nextTasks[0].detail) : '您的就诊记录与状态节点已实时同步到下方健康档案中。'}
           </p>
         </div>
-        <Link className="px-4 py-2 rounded-full bg-white text-[#145c63] text-xs font-semibold hover:bg-[#f4f3ee] transition-colors" to="/patient/case">
+        <Link className="px-4 py-2 rounded-full bg-white text-[#0f5c63] text-xs font-semibold hover:bg-[#f9f8f4] transition-colors" to="/patient/case">
           返回智能导诊
         </Link>
       </div>
@@ -990,10 +990,10 @@ export function PatientProgress() {
               key={String(task.id)}
               className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
                 task.priority === 'URGENT'
-                  ? 'bg-[#fae6e2] border-[#a02c22]/30 text-[#a02c22]'
+                  ? 'bg-[#fef2f1] border-[#b42318]/30 text-[#b42318]'
                   : task.priority === 'HIGH'
-                    ? 'bg-[#fbf0da]/80 border-[#8a5a12]/30 text-[#8a5a12]'
-                    : 'bg-[#dfeef0]/60 border-[#1c5f66]/25 text-[#154c52]'
+                    ? 'bg-[#fef5e7]/80 border-[#9a4a06]/30 text-[#9a4a06]'
+                    : 'bg-[#e5f1f2]/60 border-[#0f5c63]/25 text-[#0b474d]'
               }`}
             >
               <div>
@@ -1011,10 +1011,10 @@ export function PatientProgress() {
       {canFollowUp && (
         <Panel className="mb-5">
           <SectionHeading eyebrow="诊后随访" title="恢复情况反馈" actions={<StatusPill value="医生随访" tone="positive" />} />
-          <p className="text-xs text-[#4f5957] mb-3">请告知本次就诊后的恢复情况；若症状加重，系统将立即为您拉起高优复诊通道。</p>
+          <p className="text-xs text-[#414d4a] mb-3">请告知本次就诊后的恢复情况；若症状加重，系统将立即为您拉起高优复诊通道。</p>
           <div className="flex flex-wrap gap-2 mb-3">
             <input
-              className="flex-1 min-w-[220px] px-3 py-2 text-xs rounded-lg border border-[#dbd8cf] bg-[#faf8f3]"
+              className="flex-1 min-w-[220px] px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-[#f9f8f4]"
               placeholder="选填：补充体温、服药后反应或新出现的不适"
               value={followUpNote}
               onChange={e => setFollowUpNote(e.target.value)}
@@ -1208,9 +1208,9 @@ export function PatientProgress() {
                     </div>
                     <div className="mt-2 flex flex-col gap-1.5">
                       {asRows(row.items).map((item, idx) => (
-                        <div key={idx} className="text-xs px-2.5 py-1.5 rounded-lg bg-[#faf8f3] border border-[#dbd8cf] flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium text-[#19201f]">{asText(item.drug_name)}</span>
-                          <span className="text-[#1c5f66]">每次 {asText(item.dosage)} · {asText(item.frequency)} · 连用 {asText(item.days)} 天</span>
+                        <div key={idx} className="text-xs px-2.5 py-1.5 rounded-lg bg-[#f9f8f4] border border-[#e2dfd7] flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-[#141d1b]">{asText(item.drug_name)}</span>
+                          <span className="text-[#0f5c63]">每次 {asText(item.dosage)} · {asText(item.frequency)} · 连用 {asText(item.days)} 天</span>
                         </div>
                       ))}
                     </div>

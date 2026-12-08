@@ -156,8 +156,8 @@ export function PatientProfilePage() {
         <Panel className="mb-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="text-base font-semibold text-[#19201f]">新增家庭就诊人</h2>
-              <p className="text-xs text-[#5f6a68] mt-1">添加后可在导诊页一键切换，适合代老人、儿童挂号咨询</p>
+              <h2 className="text-base font-semibold text-[#141d1b]">新增家庭就诊人</h2>
+              <p className="text-xs text-[#53615e] mt-1">添加后可在导诊页一键切换，适合代老人、儿童挂号咨询</p>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -197,8 +197,8 @@ export function PatientProfilePage() {
             </label>
           </div>
           {newForm.gender === '女' && (
-            <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-[#dbd8cf]">
-              <label className="inline-flex items-center gap-2 text-sm text-[#19201f] cursor-pointer">
+            <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-[#e2dfd7]">
+              <label className="inline-flex items-center gap-2 text-sm text-[#141d1b] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={newForm.is_pregnant}
@@ -208,15 +208,15 @@ export function PatientProfilePage() {
               </label>
               {newForm.is_pregnant && (
                 <label className="inline-flex items-center gap-2 text-sm">
-                  <span className="text-[#5f6a68]">孕周</span>
+                  <span className="text-[#53615e]">孕周</span>
                   <input
-                    className="w-20 px-2 py-1 border border-[#dbd8cf] rounded-md bg-white"
+                    className="w-20 px-2 py-1 border border-[#e2dfd7] rounded-md bg-white"
                     inputMode="numeric"
                     value={newForm.gestational_weeks}
                     onChange={e => setNewForm(f => ({ ...f, gestational_weeks: e.target.value }))}
                     placeholder="如 18"
                   />
-                  <span className="text-[#5f6a68]">周</span>
+                  <span className="text-[#53615e]">周</span>
                 </label>
               )}
             </div>
@@ -234,7 +234,7 @@ export function PatientProfilePage() {
       <QueryState query={profilesQuery} onRetry={() => profilesQuery.refetch()}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#5f6a68] uppercase tracking-wider px-1">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#53615e] uppercase tracking-wider px-1">
               <Users size={14} />
               已绑定就诊人 ({profiles.length})
             </div>
@@ -250,21 +250,21 @@ export function PatientProfilePage() {
                   onClick={() => setActivePatientId(id)}
                   className={`w-full text-left p-4 rounded-xl border transition-all ${
                     isSelected
-                      ? 'bg-[#fffdfa] border-[#1c5f66] ring-1 ring-[#1c5f66]/20 shadow-sm'
-                      : 'bg-[#fffdfa] border-[#dbd8cf] hover:border-[#b5b3a8]'
+                      ? 'bg-[#ffffff] border-[#0f5c63] ring-1 ring-[#0f5c63]/20 shadow-sm'
+                      : 'bg-[#ffffff] border-[#e2dfd7] hover:border-[#c5c1b6]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <span className="w-9 h-9 rounded-full bg-[#dfeef0] text-[#1c5f66] font-semibold text-sm grid place-items-center">
+                      <span className="w-9 h-9 rounded-full bg-[#e5f1f2] text-[#0f5c63] font-semibold text-sm grid place-items-center">
                         {asText(member.name, '患').slice(0, 1)}
                       </span>
                       <div>
                         <div className="flex items-center gap-2">
-                          <strong className="text-sm font-semibold text-[#19201f]">{asText(member.name)}</strong>
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#ebe8e1] text-[#4f5957]">{rel}</span>
+                          <strong className="text-sm font-semibold text-[#141d1b]">{asText(member.name)}</strong>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#efede6] text-[#414d4a]">{rel}</span>
                         </div>
-                        <p className="text-xs text-[#5f6a68] mt-0.5">
+                        <p className="text-xs text-[#53615e] mt-0.5">
                           {asText(member.gender, '性别未填')} · {member.age !== null && member.age !== undefined ? `${member.age} 岁` : '年龄未填'}
                           {asBoolean(member.is_pregnant) ? ` · 孕 ${asText(member.gestational_weeks, '?')} 周` : ''}
                         </p>
@@ -276,7 +276,7 @@ export function PatientProfilePage() {
                     </div>
                   </div>
                   {asText(member.allergic_history, '').trim() && (
-                    <div className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-[#a02c22] bg-[#fae6e2] px-2.5 py-1 rounded-md">
+                    <div className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-[#b42318] bg-[#fef2f1] px-2.5 py-1 rounded-md">
                       <ShieldAlert size={13} />
                       过敏史：{asText(member.allergic_history)}
                     </div>
@@ -289,10 +289,10 @@ export function PatientProfilePage() {
           <div className="lg:col-span-7">
             {current && (
               <Panel>
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#dbd8cf]">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#e2dfd7]">
                   <div>
-                    <h2 className="text-base font-semibold text-[#19201f]">编辑档案 · {asText(current.name)}</h2>
-                    <p className="text-xs text-[#5f6a68] mt-0.5">
+                    <h2 className="text-base font-semibold text-[#141d1b]">编辑档案 · {asText(current.name)}</h2>
+                    <p className="text-xs text-[#53615e] mt-0.5">
                       身份证：{asText(current.id_card, '未登记')} · 手机号：{asText(current.phone, '未登记')}
                     </p>
                   </div>
@@ -349,8 +349,8 @@ export function PatientProfilePage() {
                 </div>
 
                 {editForm.gender === '女' && (
-                  <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-[#dbd8cf]">
-                    <label className="inline-flex items-center gap-2 text-sm text-[#19201f] cursor-pointer">
+                  <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-[#e2dfd7]">
+                    <label className="inline-flex items-center gap-2 text-sm text-[#141d1b] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={editForm.is_pregnant}
@@ -360,21 +360,21 @@ export function PatientProfilePage() {
                     </label>
                     {editForm.is_pregnant && (
                       <label className="inline-flex items-center gap-2 text-sm">
-                        <span className="text-[#5f6a68]">孕周</span>
+                        <span className="text-[#53615e]">孕周</span>
                         <input
-                          className="w-20 px-2 py-1 border border-[#dbd8cf] rounded-md bg-white"
+                          className="w-20 px-2 py-1 border border-[#e2dfd7] rounded-md bg-white"
                           inputMode="numeric"
                           value={editForm.gestational_weeks}
                           onChange={e => setEditForm(f => ({ ...f, gestational_weeks: e.target.value }))}
                         />
-                        <span className="text-[#5f6a68]">周</span>
+                        <span className="text-[#53615e]">周</span>
                       </label>
                     )}
                   </div>
                 )}
 
                 {saveNotice && (
-                  <div className="mt-4 p-3 rounded-lg bg-[#e0eee5] text-[#276b45] text-xs flex items-center gap-2">
+                  <div className="mt-4 p-3 rounded-lg bg-[#e9f7f0] text-[#0b6e44] text-xs flex items-center gap-2">
                     <Check size={15} />
                     {saveNotice}
                   </div>
