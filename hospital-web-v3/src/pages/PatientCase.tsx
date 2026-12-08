@@ -154,6 +154,9 @@ export function PatientCase() {
     setSuggestion(null)
     setBooking(null)
     setSelectedSlot(null)
+    setStreamError(null)
+    setLastFailedInput('')
+    setInput('')
     started.current = false
   }, [activePatientId])
 
@@ -470,7 +473,7 @@ export function PatientCase() {
                 <div className={`chat-line chat-line--${message.role}`} key={`${index}-${message.content}`}>
                   <span className="chat-avatar" aria-hidden="true">{message.role === 'user' ? '我' : 'C'}</span>
                   <div className="chat-body">
-                    <small>{message.role === 'user' ? '我' : 'CareNexus 导诊助手'}</small>
+                    {message.role !== 'user' && <small>CareNexus 导诊助手</small>}
                     <div
                       className={`chat-bubble ${pending ? 'chat-bubble--pending' : ''} ${failed ? 'chat-bubble--error' : ''}`}
                       aria-live={pending || failed ? 'polite' : undefined}
@@ -526,7 +529,7 @@ export function PatientCase() {
                             : 'bg-[#f9f8f4] text-[#141d1b] border-[#e2dfd7] hover:border-[#0f5c63]'
                         }`}
                       >
-                        {dateText(slot.work_date)} {periodText(slot.period)} (余{asText(slot.remain_num)})
+                        {slot.doctor_name ? `${asText(slot.doctor_name)} · ` : ''}{dateText(slot.work_date)} {periodText(slot.period)} (余{asText(slot.remain_num)})
                       </button>
                     ))}
                     <button
@@ -788,7 +791,7 @@ export function PatientCase() {
                           key={String(slot.id)}
                           onClick={() => setSelectedSlot(asNumber(slot.id))}
                         >
-                          <span>{dateText(slot.work_date)} · {periodText(slot.period)}</span>
+                          <span>{slot.doctor_name ? `${asText(slot.doctor_name)} · ` : ''}{dateText(slot.work_date)} · {periodText(slot.period)}</span>
                           <small>余 {asText(slot.remain_num)}</small>
                         </button>
                       ))}
@@ -931,10 +934,24 @@ export function PatientProgress() {
   const checkIn = useMutation({
     mutationFn: (registrationId: number) => api.post<Row>('/patient/registration/check-in', undefined, { registrationId }),
     onSuccess: () => {
+      toast.success('到院签到成功')
       client.invalidateQueries({ queryKey: ['patient-registrations'] })
       client.invalidateQueries({ queryKey: ['patient-episode'] })
       client.invalidateQueries({ queryKey: ['patient-timeline'] })
     }
+  })
+
+  const cancelRegistration = useMutation({
+    mutationFn: (registrationId: number) => api.post<Row>('/patient/registration/cancel', undefined, { registrationId }),
+    onSuccess: () => {
+      toast.success('预约已取消，号源已释放')
+      client.invalidateQueries({ queryKey: ['patient-registrations'] })
+      client.invalidateQueries({ queryKey: ['patient-bills'] })
+      client.invalidateQueries({ queryKey: ['patient-balance'] })
+      client.invalidateQueries({ queryKey: ['patient-episode'] })
+      client.invalidateQueries({ queryKey: ['patient-timeline'] })
+    },
+    onError: err => toast.error(errorText(err, '取消预约失败'))
   })
 
   const recharge = useMutation({
@@ -974,7 +991,7 @@ export function PatientProgress() {
             {nextTasks[0] ? asText(nextTasks[0].detail) : '您的就诊记录与状态节点已实时同步到下方健康档案中。'}
           </p>
         </div>
-        <Link className="px-4 py-2 rounded-full bg-white text-[#0f5c63] text-xs font-semibold hover:bg-[#f9f8f4] transition-colors" to="/patient/case">
+        <Link className="px-4 py-2 rounded-full bg-white text-[#0B5D66] text-xs font-semibold hover:bg-[#F8FAFC] transition-colors shadow-xs" to="/patient/case">
           返回智能导诊
         </Link>
       </div>
@@ -1069,38 +1086,59 @@ export function PatientProgress() {
         </Panel>
 
         <Panel>
-          <SectionHeading eyebrow="预约管理" title="预约申请" />
+          <SectionHeading eyebrow="预约管理" title="当前预约与历史挂号" />
           <QueryState query={registrations} onRetry={() => registrations.refetch()}>
-            {registrationsRows.length ? (
-              <div className="appointment-stack">
-                {registrationsRows.map(row => {
-                  const regId = asNumber(row.id || row.registration_id)
-                  const status = registrationStatus(row)
-                  const payable = status === 'AWAITING_PAYMENT' && asText(row.payment_status) === 'UNPAID'
-                  const checkInAllowed = status === 'PAID' && asText(row.payment_status) === 'PAID'
-                  return (
-                    <div className="appointment-row" key={String(regId)}>
-                      <div>
-                        <strong>{asText(row.department_name, '待匹配科室')}</strong>
-                        <span>{asText(row.doctor_name, '待匹配医生')} · {dateText(row.work_date)} {periodText(row.period)}</span>
-                        {payable && <PaymentCountdown deadline={row.payment_deadline} />}
-                        {checkIn.isError && <span className="fact-action-error" role="alert">{errorText(checkIn.error, '签到未完成，请刷新后重试。')}</span>}
-                      </div>
-                      <span className="appointment-row-actions">
-                        <StatusPill value={humanStatus(status)} tone={status === 'DONE' ? 'positive' : status === 'EXPIRED' ? 'warning' : 'neutral'} />
-                        {checkInAllowed && (
-                          <button type="button" className="button button--quiet" disabled={checkIn.isPending} onClick={() => checkIn.mutate(regId)}>
-                            {checkIn.isPending ? '签到中' : '到院签到'}
-                          </button>
-                        )}
-                      </span>
+            {(() => {
+              const activeRegs = registrationsRows.filter(row => !['EXPIRED', 'CANCEL', 'CANCELLED', 'DONE'].includes(registrationStatus(row)))
+              const historyRegs = registrationsRows.filter(row => ['EXPIRED', 'CANCEL', 'CANCELLED', 'DONE'].includes(registrationStatus(row)))
+              const renderRegRow = (row: Row) => {
+                const regId = asNumber(row.id || row.registration_id)
+                const status = registrationStatus(row)
+                const payable = status === 'AWAITING_PAYMENT' && asText(row.payment_status) === 'UNPAID'
+                const checkInAllowed = status === 'PAID' && asText(row.payment_status) === 'PAID'
+                const cancelAllowed = status === 'AWAITING_PAYMENT' || status === 'PAID'
+                return (
+                  <div className="appointment-row" key={String(regId)}>
+                    <div>
+                      <strong>{asText(row.department_name, '待匹配科室')}</strong>
+                      <span>{asText(row.doctor_name, '待匹配医生')} · {dateText(row.work_date)} {periodText(row.period)}</span>
+                      {payable && <PaymentCountdown deadline={row.payment_deadline} />}
+                      {checkIn.isError && <span className="fact-action-error" role="alert">{errorText(checkIn.error, '签到未完成，请刷新后重试。')}</span>}
                     </div>
-                  )
-                })}
-              </div>
-            ) : (
-              <EmptyState icon={<Clock3 size={18} />} title="还没有预约申请" description="确认分流建议后，系统会根据排班展示可用号源。" />
-            )}
+                    <span className="appointment-row-actions">
+                      <StatusPill value={humanStatus(status)} tone={status === 'DONE' ? 'positive' : status === 'EXPIRED' ? 'warning' : 'neutral'} />
+                      {checkInAllowed && (
+                        <button type="button" className="button button--quiet" disabled={checkIn.isPending} onClick={() => checkIn.mutate(regId)}>
+                          {checkIn.isPending ? '签到中' : '到院签到'}
+                        </button>
+                      )}
+                      {cancelAllowed && (
+                        <button type="button" className="button button--quiet text-[#DC2626]" disabled={cancelRegistration.isPending} onClick={() => cancelRegistration.mutate(regId)}>
+                          取消预约
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                )
+              }
+              return (
+                <div className="space-y-3">
+                  {activeRegs.length ? (
+                    <div className="appointment-stack">{activeRegs.map(renderRegRow)}</div>
+                  ) : (
+                    <EmptyState icon={<Clock3 size={18} />} title="当前就医事件暂无有效预约" description="确认分流建议并选择号源后，预约单会显示在这里。" />
+                  )}
+                  {historyRegs.length > 0 && (
+                    <details className="mx-6 mb-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
+                      <summary className="cursor-pointer text-xs font-medium text-[#475569]">
+                        查看历史挂号记录（{historyRegs.length} 条已完结/已过期）
+                      </summary>
+                      <div className="appointment-stack !px-0 mt-2">{historyRegs.map(renderRegRow)}</div>
+                    </details>
+                  )}
+                </div>
+              )
+            })()}
           </QueryState>
         </Panel>
 

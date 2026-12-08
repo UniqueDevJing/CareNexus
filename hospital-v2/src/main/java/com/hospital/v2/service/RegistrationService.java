@@ -35,20 +35,35 @@ public class RegistrationService {
 
     public List<Map<String, Object>> availableSlots(Long suggestionId, Long patientId) {
         Map<String, Object> sug = confirmedSuggestion(suggestionId, patientId, false);
-        List<Map<String, Object>> slots = db.query("SELECT id, work_date, period, remain_num FROM doctor_schedule "
-                        + "WHERE doctor_id=:doc AND status=1 AND remain_num>0 AND work_date>=:today "
+        String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
+        List<Map<String, Object>> slots = db.query("SELECT s.id, s.work_date, s.period, s.remain_num, s.doctor_id, d.name AS doctor_name "
+                        + "FROM doctor_schedule s LEFT JOIN doctor d ON d.id=s.doctor_id "
+                        + "WHERE s.doctor_id=:doc AND s.status=1 AND s.remain_num>0 AND s.work_date>=:today "
                         + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
-                        + "AND r.doctor_id=:doc "
-                        + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
+                        + "AND r.doctor_id=s.doctor_id "
+                        + "AND r.work_date=s.work_date AND r.period=s.period "
                         + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
-                        + "ORDER BY work_date, period",
-                Map.of("doc", sug.get("doctor_id"), "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString(), "patient", patientId));
+                        + "ORDER BY s.work_date, s.period",
+                Map.of("doc", sug.get("doctor_id"), "today", today, "patient", patientId));
+        List<Map<String, Object>> bookable = ScheduleAvailabilityPolicy.filter(slots);
+        if (bookable.isEmpty() && sug.get("department_id") != null) {
+            List<Map<String, Object>> deptSlots = db.query("SELECT s.id, s.work_date, s.period, s.remain_num, s.doctor_id, d.name AS doctor_name "
+                            + "FROM doctor_schedule s JOIN doctor d ON d.id=s.doctor_id "
+                            + "WHERE d.department_id=:dept AND s.status=1 AND s.remain_num>0 AND s.work_date>=:today "
+                            + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
+                            + "AND r.doctor_id=s.doctor_id "
+                            + "AND r.work_date=s.work_date AND r.period=s.period "
+                            + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
+                            + "ORDER BY s.work_date, s.period, s.doctor_id",
+                    Map.of("dept", sug.get("department_id"), "today", today, "patient", patientId));
+            bookable = ScheduleAvailabilityPolicy.filter(deptSlots);
+        }
         List<Map<String, Object>> messages = db.query(
                 "SELECT content FROM pre_triage_message WHERE session_id=:session AND role='user' ORDER BY id",
                 Map.of("session", sug.get("session_id")));
         String conversation = messages.stream().map(row -> String.valueOf(row.get("content")))
                 .collect(java.util.stream.Collectors.joining("，"));
-        return preferences.rank(ScheduleAvailabilityPolicy.filter(slots).stream().limit(12).toList(), conversation);
+        return preferences.rank(bookable.stream().limit(12).toList(), conversation);
     }
 
     @Transactional
@@ -66,7 +81,7 @@ public class RegistrationService {
         // The selected slot is checked again inside the booking transaction; displayed availability is only a snapshot.
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
         Map<String, Object> sched = scheduleId == null ? db.query(
-                "SELECT id, work_date, period FROM doctor_schedule WHERE doctor_id=:doc AND status=1 "
+                "SELECT id, doctor_id, work_date, period FROM doctor_schedule WHERE doctor_id=:doc AND status=1 "
                         + "AND remain_num>0 AND work_date>=:today "
                         + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
                         + "AND r.doctor_id=:doc "
@@ -76,11 +91,20 @@ public class RegistrationService {
                 Map.of("doc", doc, "today", today, "patient", patientId)).stream()
                 .filter(row -> ScheduleAvailabilityPolicy.isBookable(row.get("work_date"), row.get("period")))
                 .findFirst().orElse(null) : db.queryOne(
-                "SELECT id, work_date, period FROM doctor_schedule WHERE id=:id AND doctor_id=:doc "
+                "SELECT id, doctor_id, work_date, period FROM doctor_schedule WHERE id=:id "
                         + "AND department_id=:dept AND status=1 AND remain_num>0 AND work_date>=:today",
-                Map.of("id", scheduleId, "doc", doc, "dept", dept, "today", today));
+                Map.of("id", scheduleId, "dept", dept, "today", today));
         if (sched == null || !ScheduleAvailabilityPolicy.isBookable(sched.get("work_date"), sched.get("period"))) {
             throw new BizException("所选号源已过号或不可约，请刷新后重选");
+        }
+        if (sched.get("doctor_id") instanceof Number schedDoc && schedDoc.longValue() != doc) {
+            boolean confirmedDocHasBookable = !ScheduleAvailabilityPolicy.filter(db.query(
+                    "SELECT id, work_date, period FROM doctor_schedule WHERE doctor_id=:doc AND status=1 AND remain_num>0 AND work_date>=:today",
+                    Map.of("doc", doc, "today", today))).isEmpty();
+            if (confirmedDocHasBookable) {
+                throw new BizException("所选号源不属于已确认的接诊医生，请刷新后重选");
+            }
+            doc = schedDoc.longValue();
         }
 
         Map<String, Object> existing = db.queryOne(

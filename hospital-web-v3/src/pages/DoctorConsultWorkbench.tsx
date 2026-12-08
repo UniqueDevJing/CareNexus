@@ -25,6 +25,8 @@ export function DoctorConsultWorkbench() {
   const [diagnosis, setDiagnosis] = useState('')
   const [treatment, setTreatment] = useState('')
   const [actionNotice, setActionNotice] = useState('')
+  const [amendReason, setAmendReason] = useState('')
+  const [amendContent, setAmendContent] = useState('')
 
   // 检查开立
   const [examName, setExamName] = useState('')
@@ -121,6 +123,22 @@ export function DoctorConsultWorkbench() {
       client.invalidateQueries({ queryKey: ['doctor', 'registrations'] })
     },
     onError: err => toast.error((err as Error)?.message || '提交结诊失败')
+  })
+
+  const amendRecord = useMutation({
+    mutationFn: () => api.post('/doctor/record/amend', {
+      recordId: selected?.record_id,
+      reason: amendReason.trim(),
+      content: amendContent.trim()
+    }),
+    onSuccess: () => {
+      setAmendReason('')
+      setAmendContent('')
+      setActionNotice('已追加病历更正说明（原提交病历保持只读）。')
+      toast.success('已追加病历更正说明')
+      client.invalidateQueries({ queryKey: ['doctor', 'registrations'] })
+    },
+    onError: err => toast.error((err as Error)?.message || '追加更正说明失败')
   })
 
   const createExam = useMutation({
@@ -501,6 +519,34 @@ export function DoctorConsultWorkbench() {
                   <button type="button" className="button button--primary" disabled={finishVisit.isPending} onClick={() => finishVisit.mutate()}>
                     {finishVisit.isPending ? '提交中…' : '提交病历并结诊'}
                   </button>
+                </div>
+              )}
+              {isLocked && Boolean(selected?.record_id) && (
+                <div className="mt-3 p-3.5 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4] flex flex-col gap-2.5">
+                  <div className="text-xs font-semibold text-[#141d1b]">已锁定病历 · 追加更正说明</div>
+                  <input
+                    className="px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-[#ffffff]"
+                    placeholder="更正原因（如：补充化验回报结果）"
+                    value={amendReason}
+                    onChange={e => setAmendReason(e.target.value)}
+                  />
+                  <textarea
+                    rows={2}
+                    className="px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-[#ffffff]"
+                    placeholder="补充或更正说明内容"
+                    value={amendContent}
+                    onChange={e => setAmendContent(e.target.value)}
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      disabled={amendRecord.isPending || !amendReason.trim() || !amendContent.trim()}
+                      onClick={() => amendRecord.mutate()}
+                    >
+                      {amendRecord.isPending ? '提交中…' : '追加更正说明'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

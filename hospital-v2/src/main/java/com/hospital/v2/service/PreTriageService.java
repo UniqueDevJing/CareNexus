@@ -280,17 +280,24 @@ public class PreTriageService {
 
     private boolean hasSafetyResponse(long sessionId, List<String> statements, String supplemental, String all) {
         if (SAFETY_RESPONSE.matcher(all).find()) return true;
-        String latest = supplemental == null || supplemental.isBlank()
-                ? (statements.isEmpty() ? "" : statements.get(statements.size() - 1)) : supplemental.trim();
-        if (!SHORT_SAFETY_ANSWER.matcher(latest).matches()) return false;
         List<Map<String, Object>> rows = history(sessionId);
-        for (int i = rows.size() - 1; i >= 0; i--) {
-            Map<String, Object> row = rows.get(i);
-            if ("assistant".equalsIgnoreCase(String.valueOf(row.get("role")))) {
-                return SAFETY_QUESTION.matcher(String.valueOf(row.getOrDefault("content", ""))).find();
+        boolean askedSafety = false;
+        for (Map<String, Object> row : rows) {
+            String role = String.valueOf(row.get("role"));
+            String content = String.valueOf(row.getOrDefault("content", "")).trim();
+            if ("assistant".equalsIgnoreCase(role)) {
+                if (SAFETY_QUESTION.matcher(content).find()) {
+                    askedSafety = true;
+                }
+            } else if ("user".equalsIgnoreCase(role) && askedSafety) {
+                if (SHORT_SAFETY_ANSWER.matcher(content).matches() || SAFETY_RESPONSE.matcher(content).find()) {
+                    return true;
+                }
             }
         }
-        return false;
+        String latest = supplemental == null || supplemental.isBlank()
+                ? (statements.isEmpty() ? "" : statements.get(statements.size() - 1)) : supplemental.trim();
+        return askedSafety && SHORT_SAFETY_ANSWER.matcher(latest).matches();
     }
 
     public List<Map<String, Object>> history(long sessionId) {
@@ -312,11 +319,26 @@ public class PreTriageService {
     }
 
     private void refreshMemorySummary(long sessionId) {
+        List<Map<String, Object>> facts = db.query(
+                "SELECT f.fact_key, f.fact_value, f.polarity FROM care_case_fact f "
+                        + "JOIN pre_triage_session s ON s.episode_id=f.episode_id "
+                        + "WHERE s.id=:s AND f.status IN ('EXTRACTED','CONFIRMED') ORDER BY f.id",
+                Map.of("s", sessionId));
         List<Map<String, Object>> rows = db.query(
                 "SELECT content FROM pre_triage_message WHERE session_id=:s AND role='user' ORDER BY id",
                 Map.of("s", sessionId));
-        if (rows.isEmpty()) return;
+        if (facts.isEmpty() && rows.isEmpty()) return;
         StringBuilder summary = new StringBuilder("本次就诊已记录：");
+        if (!facts.isEmpty()) {
+            summary.append("[结构化事实] ");
+            for (int i = 0; i < facts.size(); i++) {
+                Map<String, Object> f = facts.get(i);
+                if (i > 0) summary.append("、");
+                if ("NEGATIVE".equalsIgnoreCase(String.valueOf(f.get("polarity")))) summary.append("否认");
+                summary.append(f.get("fact_key")).append("=").append(f.get("fact_value"));
+            }
+            summary.append("；");
+        }
         int start = Math.max(0, rows.size() - 4);
         for (int i = start; i < rows.size(); i++) {
             String item = String.valueOf(rows.get(i).getOrDefault("content", "")).trim();

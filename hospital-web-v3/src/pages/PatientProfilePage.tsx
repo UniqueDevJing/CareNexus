@@ -286,7 +286,7 @@ export function PatientProfilePage() {
             })}
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 pb-8">
             {current && (
               <Panel>
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#e2dfd7]">

@@ -455,6 +455,53 @@ public class PatientController {
         return Result.ok(result);
     }
 
+    /** 患者自助取消未就诊预约并释放号源（已支付挂号费退回账户余额）。 */
+    @PostMapping("/registration/cancel")
+    @Transactional
+    public Result<?> cancelRegistration(@RequestParam long registrationId,
+                                        @AuthenticationPrincipal AuthPrincipal principal) {
+        Map<String, Object> reg = db.queryOne(
+                "SELECT r.id, r.patient_id, r.schedule_id, r.status, r.payment_status, pp.user_id "
+                        + "FROM registration r JOIN patient_profile pp ON pp.id=r.patient_id "
+                        + "WHERE r.id=:id FOR UPDATE",
+                Map.of("id", registrationId));
+        if (reg == null) throw new BizException("挂号单不存在");
+        if (!"admin".equals(principal.role()) && !Long.valueOf(principal.userId()).equals(((Number) reg.get("user_id")).longValue())) {
+            throw new BizException("无权取消其他患者的预约");
+        }
+        String status = String.valueOf(reg.getOrDefault("status", ""));
+        if ("DONE".equals(status) || "CHECKED_IN".equals(status)) {
+            throw new BizException("已到院签到或已接诊的挂号单无法自助取消，请联系门诊服务台");
+        }
+        if ("CANCEL".equals(status) || "CANCELLED".equals(status) || "EXPIRED".equals(status)) {
+            throw new BizException("该挂号单已取消或已过期");
+        }
+        long ownPatientId = ((Number) reg.get("patient_id")).longValue();
+        int updated = db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id AND status IN ('AWAITING_PAYMENT','PAID')",
+                Map.of("id", registrationId));
+        if (updated == 0) throw new BizException("挂号单状态已变更，请刷新后重试");
+        if (reg.get("schedule_id") != null) {
+            db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) WHERE id=:id",
+                    Map.of("id", reg.get("schedule_id")));
+        }
+        if ("PAID".equals(String.valueOf(reg.get("payment_status")))) {
+            Map<String, Object> bill = db.queryOne(
+                    "SELECT id, amount FROM bill WHERE ref_type='REGISTRATION' AND ref_id=:id AND status='PAID' LIMIT 1",
+                    Map.of("id", registrationId));
+            if (bill != null && bill.get("amount") instanceof BigDecimal amt && amt.compareTo(BigDecimal.ZERO) > 0) {
+                db.update("UPDATE patient_profile SET balance=balance+:amt WHERE id=:pid",
+                        Map.of("amt", amt, "pid", ownPatientId));
+                db.update("UPDATE bill SET status='REFUNDED' WHERE id=:id", Map.of("id", bill.get("id")));
+            }
+            db.update("UPDATE registration SET payment_status='REFUNDED' WHERE id=:id", Map.of("id", registrationId));
+        } else {
+            db.update("UPDATE bill SET status='CANCELLED' WHERE ref_type='REGISTRATION' AND ref_id=:id AND status='UNPAID'",
+                    Map.of("id", registrationId));
+        }
+        audit(principal, "PATIENT_CANCEL_REGISTRATION", "registration:" + registrationId, "patient=" + ownPatientId);
+        return Result.ok(Map.of("registration_id", registrationId, "status", "CANCELLED"));
+    }
+
     /** 到院签到：预约只能先进入 CHECKED_IN，不能由患者或医生直接跳到完成。 */
     @PostMapping("/registration/check-in")
     @Transactional
