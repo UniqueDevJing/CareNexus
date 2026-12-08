@@ -41,7 +41,7 @@ services:
       LLM_EMBEDDING_MODEL: ${LLM_EMBEDDING_MODEL:-text-embedding-v3}
       # Demo data is opt-in. Production remains fail-closed on an empty volume.
       HOSPITAL_SEED_DEMO_DATA: ${HOSPITAL_SEED_DEMO_DATA:-false}
-      HOSPITAL_SEED_DEMO_SCHEDULES: ${HOSPITAL_SEED_DEMO_SCHEDULES:-false}
+      HOSPITAL_SEED_DEMO_SCHEDULES: ${HOSPITAL_SEED_DEMO_SCHEDULES:-true}
     expose:
       - "18092"
     healthcheck:
