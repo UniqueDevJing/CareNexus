@@ -1,5 +1,6 @@
 package com.hospital.v2.config;
 
+import com.hospital.v2.service.ScheduleAvailabilityPolicy;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -39,10 +40,12 @@ public final class ScheduleAvailabilityInitializer implements ApplicationRunner 
         for (Map<String, Object> doctor : doctors) {
             long doctorId = ((Number) doctor.get("id")).longValue();
             long departmentId = ((Number) doctor.get("department_id")).longValue();
-            Integer available = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM doctor_schedule WHERE doctor_id=? AND status=1 "
-                            + "AND remain_num>0 AND work_date>=?", Integer.class, doctorId, today);
-            if (available != null && available > 0) continue;
+            List<Map<String, Object>> candidates = jdbc.queryForList(
+                    "SELECT work_date, period FROM doctor_schedule WHERE doctor_id=? AND status=1 "
+                            + "AND remain_num>0 AND work_date>=?", doctorId, today);
+            boolean hasBookable = candidates.stream()
+                    .anyMatch(row -> ScheduleAvailabilityPolicy.isBookable(row.get("work_date"), row.get("period")));
+            if (hasBookable) continue;
             for (int offset = 0; offset < 7; offset++) {
                 LocalDate date = from.plusDays(offset);
                 addIfMissing(doctorId, departmentId, date, "AM");
