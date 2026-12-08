@@ -352,11 +352,11 @@ public class PatientController {
                 "SELECT id, session_id, patient_id, red_flag, status, registered FROM triage_suggestion WHERE id=:id",
                 Map.of("id", request.suggestionId()));
         if (sug == null) throw new BizException("分诊建议不存在");
-        int redFlag = Integer.parseInt(String.valueOf(sug.getOrDefault("red_flag", 0)));
+        int redFlag = asFlag(sug.get("red_flag"));
         if (redFlag == 1) {
             throw new BizException("当前命中高危红旗征象，禁止自助绕过安全边界，请立即前往急诊或联系医护");
         }
-        if (Integer.parseInt(String.valueOf(sug.getOrDefault("registered", 0))) == 1) {
+        if (asFlag(sug.get("registered")) == 1) {
             throw new BizException("该分诊建议已完成挂号");
         }
         String status = String.valueOf(sug.getOrDefault("status", ""));
@@ -386,7 +386,7 @@ public class PatientController {
         }
 
         List<Map<String, Object>> availDocs = db.query(
-                "SELECT DISTINCT d.id FROM doctor d JOIN doctor_schedule s ON s.doctor_id=d.id "
+                "SELECT d.id FROM doctor d JOIN doctor_schedule s ON s.doctor_id=d.id "
                         + "WHERE d.department_id=:dept AND s.status=1 AND s.remain_num>0 "
                         + "AND s.work_date >= :today ORDER BY s.work_date, d.id LIMIT 1",
                 Map.of("dept", request.departmentId(),
@@ -411,9 +411,16 @@ public class PatientController {
         return Result.ok(Map.of(
                 "suggestion_id", request.suggestionId(),
                 "department_id", request.departmentId(),
-                "department_name", dept.get("name"),
+                "department_name", String.valueOf(dept.get("name")),
                 "doctor_id", doctorId,
                 "status", "CONFIRMED"));
+    }
+
+    private static int asFlag(Object value) {
+        if (value instanceof Boolean b) return b ? 1 : 0;
+        if (value instanceof Number n) return n.intValue() == 1 ? 1 : 0;
+        String s = String.valueOf(value);
+        return ("1".equals(s) || "true".equalsIgnoreCase(s)) ? 1 : 0;
     }
 
     @GetMapping("/available-slots")
