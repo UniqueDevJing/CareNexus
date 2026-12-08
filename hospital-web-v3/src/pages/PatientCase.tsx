@@ -319,6 +319,32 @@ export function PatientCase() {
         : suggestion?.status === 'CONFIRMED' ? '暂无可预约号源'
           : '生成分诊与挂号建议'
   const reviewPending = Boolean(suggestion) && ['PENDING', 'NEED_MORE_INFO'].includes(asText(suggestion?.status))
+  const [selfDeptId, setSelfDeptId] = useState('')
+  const departments = useQuery({
+    queryKey: ['patient-departments'],
+    enabled: reviewPending && !redFlag && !booking,
+    queryFn: () => api.get<Row[]>('/patient/departments')
+  })
+  const departmentRows = asRows(departments.data)
+  const resolvedSelfDeptId = selfDeptId
+    || (suggestion?.department_id ? String(suggestion.department_id) : '')
+    || (departmentRows[0]?.id ? String(departmentRows[0].id) : '')
+
+  const selfConfirm = useMutation({
+    mutationFn: () => api.post<Row>('/patient/triage/self-confirm', {
+      suggestionId: asNumber(suggestion?.suggestion_id),
+      departmentId: Number(resolvedSelfDeptId),
+      patientId: activePatientId || undefined
+    }),
+    onSuccess: value => {
+      setSuggestion(previous => previous ? { ...previous, ...value, status: 'CONFIRMED', can_register: true } : value)
+      client.invalidateQueries({ queryKey: ['patient-history', sessionId] })
+      client.invalidateQueries({ queryKey: ['patient-slots'] })
+      client.invalidateQueries({ queryKey: ['patient-episode'] })
+      client.invalidateQueries({ queryKey: ['patient-session'] })
+    }
+  })
+
   const reviewRole = reviewerRoleLabel(suggestion?.reviewer_role, reviewPending)
   const reviewStatusText = reviewStatusCopy(suggestion?.status)
   const stepIndex = currentJourneyIndex(asText(episode.data?.status, ''), Boolean(suggestion), Boolean(booking))
@@ -665,7 +691,9 @@ export function PatientCase() {
                 <div><span>处理时间</span><strong>{suggestion.review_time ? dateText(suggestion.review_time) : '等待处理'}</strong></div>
               </div>
               {reviewPending && !suggestion.reviewer && (
-                <div className="review-waiting-note">等待分流护士或临床复核人员处理，处理结果会自动同步到这里。</div>
+                <div className="review-waiting-note">
+                  已同步至分流护士复核队列；若暂无人值守，您可在下方「自助继续」直接选择科室挂号或补充症状重新分流，无需一直等待。
+                </div>
               )}
               {Boolean(suggestion.review_note) && (
                 <div className="review-feedback"><span>临床反馈</span><p>{asText(suggestion.review_note)}</p></div>
@@ -778,9 +806,56 @@ export function PatientCase() {
               </QueryState>
             )}
             {suggestion && !booking && !canBook && !redFlag && (
-              <p className="next-action-copy">
-                {suggestion.status === 'CONFIRMED' ? '当前时段没有可提交的号源，请稍后刷新或联系服务台。' : '分流建议正在等待人工确认，确认后才会显示可预约号源。'}
-              </p>
+              reviewPending ? (
+                <div className="flex flex-col gap-3">
+                  <p className="next-action-copy">
+                    当前正在等待临床复核；若后台暂无人值守，您可以直接自助选择科室查看号源，或补充症状后重新智能分流。
+                  </p>
+                  {selfConfirm.isError && (
+                    <div className="action-error" role="alert">
+                      <AlertCircle size={16} />
+                      <span>{errorText(selfConfirm.error, '自助确认科室失败，请更换科室后重试。')}</span>
+                    </div>
+                  )}
+                  <label className="input-field">
+                    <span>自助选择就诊科室</span>
+                    <select
+                      value={resolvedSelfDeptId}
+                      onChange={event => setSelfDeptId(event.target.value)}
+                      disabled={departments.isLoading || selfConfirm.isPending}
+                    >
+                      {departmentRows.map(dept => (
+                        <option key={String(dept.id)} value={String(dept.id)}>
+                          {asText(dept.name)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="button button--primary button--full"
+                    disabled={!resolvedSelfDeptId || selfConfirm.isPending}
+                    onClick={() => selfConfirm.mutate()}
+                    aria-busy={selfConfirm.isPending}
+                  >
+                    {selfConfirm.isPending ? '正在确认科室...' : '自助确认科室并查看号源'}
+                    <ArrowUpRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--quiet button--full"
+                    disabled={triage.isPending}
+                    onClick={() => triage.mutate()}
+                  >
+                    <RotateCcw size={14} />
+                    {triage.isPending ? '正在重新分流...' : '补充描述后重新智能分流'}
+                  </button>
+                </div>
+              ) : (
+                <p className="next-action-copy">
+                  {suggestion.status === 'CONFIRMED' ? '当前时段没有可提交的号源，请稍后刷新或联系服务台。' : '分流建议正在等待人工确认，确认后才会显示可预约号源。'}
+                </p>
+              )
             )}
           </Panel>
 

@@ -332,6 +332,93 @@ public class PatientController {
         return Result.ok(r.suggestion());
     }
 
+    /** 自助兜底：列出可自主选择的门诊科室（非危急征象且暂无人复核时，患者可自助选科室继续挂号）。 */
+    @GetMapping("/departments")
+    public Result<?> departments() {
+        return Result.ok(db.query(
+                "SELECT id, name, code, min_age, max_age, allowed_gender, location_guide FROM department ORDER BY id",
+                Map.of()));
+    }
+
+    public record SelfConfirmRequest(long suggestionId, long departmentId, Long patientId) {}
+
+    /** 非红旗待复核分诊的患者自助确认通道：避免后台无人值守时患者流程卡死。 */
+    @PostMapping(value = "/triage/self-confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Transactional
+    public Result<?> selfConfirmTriage(@RequestBody SelfConfirmRequest request,
+                                       @AuthenticationPrincipal AuthPrincipal principal) {
+        currentUser.assertPatientOwnsSuggestion(principal, request.suggestionId());
+        Map<String, Object> sug = db.queryOne(
+                "SELECT id, session_id, patient_id, red_flag, status, registered FROM triage_suggestion WHERE id=:id",
+                Map.of("id", request.suggestionId()));
+        if (sug == null) throw new BizException("分诊建议不存在");
+        int redFlag = Integer.parseInt(String.valueOf(sug.getOrDefault("red_flag", 0)));
+        if (redFlag == 1) {
+            throw new BizException("当前命中高危红旗征象，禁止自助绕过安全边界，请立即前往急诊或联系医护");
+        }
+        if (Integer.parseInt(String.valueOf(sug.getOrDefault("registered", 0))) == 1) {
+            throw new BizException("该分诊建议已完成挂号");
+        }
+        String status = String.valueOf(sug.getOrDefault("status", ""));
+        if (!"PENDING".equals(status) && !"NEED_MORE_INFO".equals(status)) {
+            throw new BizException("当前分诊状态无需自助确认");
+        }
+        Map<String, Object> dept = db.queryOne(
+                "SELECT id, name, min_age, max_age, allowed_gender FROM department WHERE id=:id",
+                Map.of("id", request.departmentId()));
+        if (dept == null) throw new BizException("所选科室不存在");
+
+        long ownPatientId = ((Number) sug.get("patient_id")).longValue();
+        long sessionId = ((Number) sug.get("session_id")).longValue();
+        Map<String, Object> patient = db.queryOne("SELECT age, gender FROM patient WHERE id=:id", Map.of("id", ownPatientId));
+        if (patient != null) {
+            Integer age = patient.get("age") instanceof Number n ? n.intValue() : null;
+            String gender = String.valueOf(patient.getOrDefault("gender", ""));
+            int minAge = dept.get("min_age") instanceof Number n ? n.intValue() : 0;
+            int maxAge = dept.get("max_age") instanceof Number n ? n.intValue() : 150;
+            String allowedGender = String.valueOf(dept.getOrDefault("allowed_gender", "ALL"));
+            if ("F".equalsIgnoreCase(allowedGender) && "男".equals(gender)) {
+                throw new BizException("患者性别与所选专科不符，请选择其他科室");
+            }
+            if (age != null && (age < minAge || age > maxAge)) {
+                throw new BizException("患者年龄与所选科室接诊范围不符，请选择合适科室");
+            }
+        }
+
+        List<Map<String, Object>> availDocs = db.query(
+                "SELECT DISTINCT d.id FROM doctor d JOIN schedule s ON s.doctor_id=d.id "
+                        + "WHERE d.department_id=:dept AND s.status='OPEN' AND s.remain_num>0 "
+                        + "AND s.work_date >= :today ORDER BY s.work_date, d.id LIMIT 1",
+                Map.of("dept", request.departmentId(),
+                        "today", LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE)));
+        Long doctorId = availDocs.isEmpty() ? null : ((Number) availDocs.get(0).get("id")).longValue();
+        if (doctorId == null) {
+            List<Map<String, Object>> anyDocs = db.query(
+                    "SELECT id FROM doctor WHERE department_id=:dept ORDER BY id LIMIT 1",
+                    Map.of("dept", request.departmentId()));
+            if (!anyDocs.isEmpty()) doctorId = ((Number) anyDocs.get(0).get("id")).longValue();
+        }
+        if (doctorId == null) throw new BizException("所选科室暂无接诊医生，请选择其他科室");
+
+        db.update("UPDATE triage_suggestion SET department_id=:dept, doctor_id=:doc, status='CONFIRMED', "
+                        + "reviewer='患者自助确认', review_time=NOW(), "
+                        + "review_note='临床复核暂未接单，患者已自助确认就诊科室并继续挂号' WHERE id=:id",
+                Map.of("dept", request.departmentId(), "doc", doctorId, "id", request.suggestionId()));
+        db.update("UPDATE agent_task SET status='DONE', owner='患者自助确认', update_time=NOW() "
+                        + "WHERE suggestion_id=:id AND status IN ('PENDING','CLAIMED','NEED_MORE_INFO')",
+                Map.of("id", request.suggestionId()));
+        episodes.onManualReviewConfirmed(request.suggestionId(), "患者自助确认", principal.userId());
+        preTriage.lock(sessionId, "患者已自助确认科室：" + dept.get("name"));
+        audit(principal, "PATIENT_SELF_CONFIRM", "suggestion:" + request.suggestionId(),
+                "patient=" + ownPatientId + ", department=" + request.departmentId() + ", doctor=" + doctorId);
+        return Result.ok(Map.of(
+                "suggestion_id", request.suggestionId(),
+                "department_id", request.departmentId(),
+                "department_name", dept.get("name"),
+                "doctor_id", doctorId,
+                "status", "CONFIRMED"));
+    }
+
     @GetMapping("/available-slots")
     public Result<?> availableSlots(@RequestParam long suggestionId,
                                     @RequestParam(required = false) Long patientId,

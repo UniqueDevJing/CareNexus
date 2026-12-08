@@ -295,11 +295,24 @@ public class ReActTriageAgent {
             }
         }
 
+        boolean deptVerifiedByTool = !context.departments().isEmpty() && dept != null && context.departments().contains(dept);
         Map<String, Object> docRow = doc == null ? null : db.queryOne(
                 "SELECT id, name, department_id FROM doctor WHERE id=:id", Map.of("id", doc));
         if (doc == null || docRow == null || dept == null || !deptEquals(docRow, dept)) {
-            invalidSelection = true;
-            doc = null;
+            if (!redFlag && !demographicViolation && deptVerifiedByTool) {
+                long autoDoc = firstAvailableDoctor(dept, patientId == null ? 0L : patientId);
+                if (autoDoc <= 0) autoDoc = firstDoctor(dept);
+                if (autoDoc > 0) {
+                    doc = autoDoc;
+                    invalidSelection = false;
+                } else {
+                    invalidSelection = true;
+                    doc = null;
+                }
+            } else {
+                invalidSelection = true;
+                doc = null;
+            }
         }
         String date = doc == null ? null : nearestAvailableDate(doc, patientId == null ? 0L : patientId);
         if (date == null && dept != null) {
@@ -315,10 +328,10 @@ public class ReActTriageAgent {
 
         boolean missingToolEvidence = !redFlag && !demographicViolation && (!context.toolCallSeen()
                 || context.fatalToolFailure() || !context.knowledgeRetrieved()
-                || context.departments().isEmpty() || context.doctors().isEmpty());
+                || context.departments().isEmpty() || (context.doctors().isEmpty() && !deptVerifiedByTool));
         if (!redFlag && !demographicViolation && context.toolCallSeen()
                 && (dept == null || doc == null || !context.departments().contains(dept)
-                || !context.doctors().contains(doc))) {
+                || (!context.doctors().isEmpty() && !context.doctors().contains(doc) && !deptVerifiedByTool))) {
             invalidSelection = true;
         }
         if (missingToolEvidence) {
