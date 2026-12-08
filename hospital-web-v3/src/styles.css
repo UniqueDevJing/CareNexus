@@ -729,3 +729,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
     overflow-y: auto !important;
   }
 }
+.button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.action-error {
+  flex-wrap: wrap;
+}

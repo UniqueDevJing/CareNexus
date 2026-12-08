@@ -244,7 +244,7 @@ export function DoctorConsultWorkbench() {
             <Search size={14} className="absolute left-2.5 top-2.5 text-[#53615e]" />
             <input
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[#e2dfd7] bg-[#f9f8f4]"
-              placeholder="搜索姓名、主诉或挂号单"
+              placeholder="搜索姓名或主诉"
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
