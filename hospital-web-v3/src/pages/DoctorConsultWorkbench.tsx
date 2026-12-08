@@ -4,9 +4,12 @@ import {
   AlertTriangle, Check, ClipboardList, FileText, Pill,
   RefreshCw, Search, ShieldAlert, Sparkles, Stethoscope, TestTube
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { asBoolean, asNumber, asRows, asText, dateText, humanStatus, periodText, registrationStatus, type Row } from '../lib/types'
-import { EmptyState, PageHeader, Panel, QueryState, StatusPill } from '../components/Primitives'
+import { EmptyState, PageHeader, QueryState, StatusPill } from '../components/Primitives'
+import { EvidenceCapsules } from '../components/clinical/EvidenceCapsules'
+import { Badge } from '../components/ui/badge'
 
 export function DoctorConsultWorkbench() {
   const client = useQueryClient()
@@ -114,8 +117,10 @@ export function DoctorConsultWorkbench() {
     mutationFn: () => api.post('/doctor/registration/done', undefined, { registrationId: activeRegId }),
     onSuccess: () => {
       setActionNotice('病历已提交并完成本次接诊。')
+      toast.success('病历已锁定归档，本次接诊已完成')
       client.invalidateQueries({ queryKey: ['doctor', 'registrations'] })
-    }
+    },
+    onError: err => toast.error((err as Error)?.message || '提交结诊失败')
   })
 
   const createExam = useMutation({
@@ -128,8 +133,10 @@ export function DoctorConsultWorkbench() {
     onSuccess: () => {
       setExamName('')
       setActionNotice('检查申请已开立并生成待缴费账单。')
+      toast.success('检查申请已开立')
       client.invalidateQueries({ queryKey: ['doctor', 'exams', activeRegId] })
-    }
+    },
+    onError: err => toast.error((err as Error)?.message || '开立检查失败')
   })
 
   const createRx = useMutation({
@@ -154,8 +161,10 @@ export function DoctorConsultWorkbench() {
       setSelectedDrug(null)
       setDrugQuery('')
       setActionNotice('处方已开立，已通过成分级过敏校验并生成待缴费账单。')
+      toast.success('处方已开立并通过过敏交叉校验')
       client.invalidateQueries({ queryKey: ['doctor', 'rx', activeRegId] })
-    }
+    },
+    onError: err => toast.error((err as Error)?.message || '处方开立被拦截')
   })
 
   const resolveTask = useMutation({
@@ -163,6 +172,7 @@ export function DoctorConsultWorkbench() {
       api.post('/doctor/agent-tasks/resolve', payload),
     onSuccess: () => {
       setActionNotice('临床接管任务已处理。')
+      toast.success('临床接管任务已处理')
       client.invalidateQueries({ queryKey: ['doctor', 'agent-tasks'] })
     }
   })
@@ -327,27 +337,13 @@ export function DoctorConsultWorkbench() {
                     </button>
                   )}
                 </div>
-                {factRows.length ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {factRows.map((f, i) => {
-                      const isNeg = asText(f.polarity) === 'NEGATIVE'
-                      return (
-                        <span
-                          key={i}
-                          className={`text-xs px-2.5 py-1 rounded-md border ${
-                            isNeg
-                              ? 'bg-[#e9f7f0]/60 border-[#0b6e44]/20 text-[#0b6e44]'
-                              : 'bg-[#ffffff] border-[#e2dfd7] text-[#141d1b]'
-                          }`}
-                        >
-                          {isNeg ? '阴性：' : ''}{asText(f.normalized_value || f.fact_value)}
-                        </span>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs text-[#53615e]">暂无结构化预问诊事实。</p>
-                )}
+                <EvidenceCapsules
+                  facts={factRows}
+                  onQuote={!isLocked ? snippet => {
+                    setPresentIllness(prev => prev ? `${prev}；${snippet}` : snippet)
+                    toast.success('已引用该条证据到现病史')
+                  } : undefined}
+                />
               </div>
 
               <div>
@@ -433,7 +429,45 @@ export function DoctorConsultWorkbench() {
           )}
 
           {activeTab === 'record' && selected && (
-            <div className="flex flex-col gap-3">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FCFCFA] p-4 shadow-2xs flex flex-col gap-3">
+              {/* 拟物电子病历单据抬头 */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-dashed border-[#CBD5E1]">
+                <div>
+                  <span className="text-[11px] font-medium text-[#64748B]">CareNexus 门诊电子病历单</span>
+                  <div className="text-sm font-semibold text-[#0F172A]">
+                    {asText(selected.department)} · {asText(selected.patient_name)}
+                  </div>
+                </div>
+                <Badge variant={isLocked ? 'success' : 'teal'}>
+                  {isLocked ? '已签名锁定' : '病历草稿'}
+                </Badge>
+              </div>
+
+              {!isLocked && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-[#64748B]">快捷模板：</span>
+                  {[
+                    { label: '消化溃疡', exam: '建议完善 C13 呼气试验及电子胃镜检查', dx: '十二指肠溃疡待查', tx: '抑酸护胃对症治疗，清淡规律饮食，2周后复诊' },
+                    { label: '上感发热', exam: '查血常规 + CRP，排除下呼吸道感染', dx: '急性上呼吸道感染', tx: '多饮水注意休息，对症退热止咳，症状加重随时复诊' },
+                    { label: '急性胃肠炎', exam: '查大便常规 + 电解质，评估脱水情况', dx: '急性胃肠炎', tx: '口服补液盐防脱水，清淡流食，必要时复诊' }
+                  ].map(tpl => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => {
+                        if (!assistantExam.trim()) setAssistantExam(tpl.exam)
+                        setDiagnosis(tpl.dx)
+                        setTreatment(tpl.tx)
+                        toast.info(`已套用「${tpl.label}」门诊模板`)
+                      }}
+                      className="rounded-md border border-[#CBD5E1] bg-white px-2 py-0.5 text-[11px] text-[#475569] hover:border-[#0B5D66] hover:text-[#0B5D66] transition-colors"
+                    >
+                      + {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <label className="input-field">
                 <span>① 主诉（已基于结构化事实预填）</span>
                 <input disabled={isLocked} value={chiefComplaint} onChange={e => setChiefComplaint(e.target.value)} />

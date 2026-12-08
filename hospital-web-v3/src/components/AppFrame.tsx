@@ -66,8 +66,8 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
 
   if (isPatient) {
     return (
-      <div className="min-h-screen bg-[#f6f5f0] text-[#141d1b] flex flex-col">
-        <header className="sticky top-0 z-30 bg-[#ffffff]/95 backdrop-blur border-b border-[#e2dfd7]">
+      <div className="min-h-screen bg-[#FAFAF8] text-[#0F172A] flex flex-col">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0]">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-6 min-w-0">
               <Link className="brand shrink-0" to="/patient/case">
@@ -86,10 +86,10 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
                       key={item.path}
                       to={item.path}
                       aria-current={active ? 'page' : undefined}
-                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-medium transition-colors ${
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-medium transition-all ${
                         active
-                          ? 'bg-[#0f5c63] text-white shadow-xs'
-                          : 'text-[#414d4a] hover:bg-[#efede6] hover:text-[#141d1b]'
+                          ? 'bg-[#0B5D66] text-white shadow-xs'
+                          : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                       }`}
                     >
                       <Icon size={16} />
@@ -106,7 +106,7 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
                   <button
                     type="button"
                     onClick={() => setFamilyOpen(v => !v)}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#e5f1f2] text-[#0b474d] text-xs sm:text-sm font-medium border border-[#0f5c63]/20 hover:bg-[#d2e7ea] transition-colors"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F0FDFA] text-[#0B5D66] text-xs sm:text-sm font-medium border border-[#99F6E4] hover:bg-[#CCFBF1] transition-colors"
                     aria-label="切换就诊人"
                   >
                     <UserRound size={14} />
@@ -114,8 +114,8 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
                     <ChevronDown size={13} />
                   </button>
                   {familyOpen && (
-                    <div className="absolute right-0 mt-2 w-60 rounded-xl bg-[#ffffff] border border-[#e2dfd7] shadow-lg p-2 z-50">
-                      <div className="px-2.5 py-1.5 text-[11px] font-medium text-[#53615e]">切换当前就诊人</div>
+                    <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white border border-[#E2E8F0] shadow-lg p-2 z-50">
+                      <div className="px-2.5 py-1.5 text-[11px] font-medium text-[#64748B]">切换当前就诊人</div>
                       {profiles.map(member => {
                         const id = asNumber(member.id)
                         const selected = id === asNumber(activeProfile?.id)
@@ -132,18 +132,18 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
                               queryClient.invalidateQueries({ queryKey: ['patient-facts'] })
                             }}
                             className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-sm transition-colors ${
-                              selected ? 'bg-[#e5f1f2] text-[#0b474d] font-semibold' : 'hover:bg-[#f6f5f0] text-[#141d1b]'
+                              selected ? 'bg-[#F0FDFA] text-[#0B5D66] font-semibold' : 'hover:bg-[#F8FAFC] text-[#0F172A]'
                             }`}
                           >
                             <span>{asText(member.name)}</span>
-                            <span className="text-xs text-[#53615e]">{member.age ? `${member.age}岁` : ''}</span>
+                            <span className="text-xs text-[#64748B]">{member.age ? `${member.age}岁` : ''}</span>
                           </button>
                         )
                       })}
                       <Link
                         to="/patient/profile"
                         onClick={() => setFamilyOpen(false)}
-                        className="block mt-1 pt-1.5 border-t border-[#e2dfd7] px-2.5 py-1.5 text-xs text-[#0f5c63] font-medium hover:underline"
+                        className="block mt-1 pt-1.5 border-t border-[#E2E8F0] px-2.5 py-1.5 text-xs text-[#0B5D66] font-medium hover:underline"
                       >
                         + 管理家庭就诊人与过敏史
                       </Link>
@@ -178,7 +178,7 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
             </div>
           </div>
 
-          <nav className="flex md:hidden border-t border-[#e2dfd7] px-3 py-1.5 gap-1 overflow-x-auto" aria-label="移动端患者导航">
+          <nav className="flex md:hidden border-t border-[#E2E8F0] px-3 py-1.5 gap-1 overflow-x-auto" aria-label="移动端患者导航">
             {workspace.nav.map(item => {
               const Icon = item.icon
               const active = location.pathname.startsWith(item.path)
@@ -187,7 +187,7 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
                   key={item.path}
                   to={item.path}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap ${
-                    active ? 'bg-[#0f5c63] text-white' : 'text-[#414d4a]'
+                    active ? 'bg-[#0B5D66] text-white' : 'text-[#475569]'
                   }`}
                 >
                   <Icon size={14} />
