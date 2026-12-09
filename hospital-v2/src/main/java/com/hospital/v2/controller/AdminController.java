@@ -459,22 +459,37 @@ public class AdminController {
         return Result.ok();
     }
 
-    /** 连通性测试：用请求里的模型参数实际调用一次对话接口，返回耗时与回复。 */
+    /** 连通性测试：支持 CHAT 与 EMBEDDING 模型，支持传 id 或直接传 base_url/model 参数。 */
     @PostMapping("/ai-models/test")
-    public Result<?> modelTest(@RequestBody Map<String, Object> body) {
+    public Result<?> modelTest(@RequestBody(required = false) Map<String, Object> body) {
         long t0 = System.currentTimeMillis();
         try {
-            String baseUrl = String.valueOf(body.getOrDefault("base_url", "https://dashscope.aliyuncs.com/compatible-mode/v1"));
+            Map<String, Object> payload = body == null ? Map.of() : new LinkedHashMap<>(body);
+            if (payload.get("id") instanceof Number idNum && (payload.get("model") == null || String.valueOf(payload.get("model")).isBlank())) {
+                Map<String, Object> row = db.queryOne("SELECT base_url, model, purpose FROM ai_model_config WHERE id=:id",
+                        Map.of("id", idNum.longValue()));
+                if (row != null) payload.putAll(row);
+            }
+            String baseUrl = String.valueOf(payload.getOrDefault("base_url", "https://dashscope.aliyuncs.com/compatible-mode/v1"));
+            if (baseUrl.isBlank()) baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1";
             validateProviderUrl(baseUrl);
-            String model = String.valueOf(body.getOrDefault("model", "qwen-flash"));
+            String model = String.valueOf(payload.getOrDefault("model", "qwen-flash"));
+            String purpose = String.valueOf(payload.getOrDefault("purpose", "CHAT"));
             String apiKey = System.getenv("LLM_API_KEY");
             if (apiKey == null || apiKey.isBlank()) apiKey = System.getenv("DASHSCOPE_API_KEY");
             if (apiKey == null || apiKey.isBlank()) {
                 return Result.ok(Map.of("ok", false, "ms", 0, "reply", "未配置 API Key（环境变量 LLM_API_KEY）"));
             }
+            if ("EMBEDDING".equalsIgnoreCase(purpose)) {
+                dev.langchain4j.model.embedding.EmbeddingModel emb = dev.langchain4j.model.openai.OpenAiEmbeddingModel.builder()
+                        .baseUrl(baseUrl).apiKey(apiKey).modelName(model)
+                        .timeout(java.time.Duration.ofSeconds(10)).build();
+                int dim = emb.embed("连通性探测").content().vector().length;
+                return Result.ok(Map.of("ok", true, "ms", (int) (System.currentTimeMillis() - t0), "reply", "向量维度 " + dim));
+            }
             dev.langchain4j.model.chat.ChatModel probe = dev.langchain4j.model.openai.OpenAiChatModel.builder()
                     .baseUrl(baseUrl).apiKey(apiKey).modelName(model).temperature(0.0)
-                    .build();
+                    .timeout(java.time.Duration.ofSeconds(10)).build();
             String reply = probe.chat(dev.langchain4j.model.chat.request.ChatRequest.builder()
                     .messages(List.of(dev.langchain4j.data.message.SystemMessage.from("你是连通性探针"),
                             dev.langchain4j.data.message.UserMessage.from("请只回复两个字：正常")))
