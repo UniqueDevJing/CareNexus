@@ -145,14 +145,14 @@ public class ToolCenter {
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("kw", likePattern(term));
             List<Map<String, Object>> rows = db.query(
-                    "SELECT id, name, code, description, location_guide FROM department WHERE (name LIKE :kw ESCAPE '\\' OR code LIKE :kw ESCAPE '\\')", p);
+                    "SELECT id, name, code, description, location_guide FROM department WHERE (name LIKE :kw ESCAPE '!' OR code LIKE :kw ESCAPE '!')", p);
             if (!rows.isEmpty()) {
                 return JsonUtils.toJson(Map.of("count", rows.size(), "matched_by", "department_name", "departments", rows));
             }
             List<Map<String, Object>> mapped = db.query(
                     "SELECT d.id, d.name, d.code, d.description, d.location_guide, m.symptom_keyword, m.weight "
                             + "FROM symptom_department_map m JOIN department d ON d.id=m.department_id "
-                            + "WHERE m.symptom_keyword LIKE :kw ESCAPE '\\' ORDER BY m.weight DESC", p);
+                            + "WHERE m.symptom_keyword LIKE :kw ESCAPE '!' ORDER BY m.weight DESC", p);
             if (!mapped.isEmpty()) {
                 return JsonUtils.toJson(Map.of("count", mapped.size(), "matched_by", "symptom_map", "departments", mapped));
             }
@@ -248,11 +248,11 @@ public class ToolCenter {
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("kw", likePattern(term));
             for (Map<String, Object> t : db.query(
-                    "SELECT id, name, department_id, description FROM symptom_tag WHERE (name LIKE :kw ESCAPE '\\' OR description LIKE :kw ESCAPE '\\')", p)) {
+                    "SELECT id, name, department_id, description FROM symptom_tag WHERE (name LIKE :kw ESCAPE '!' OR description LIKE :kw ESCAPE '!')", p)) {
                 if (seenTagIds.add(t.get("id"))) allTags.add(t);
             }
             allMaps.addAll(db.query(
-                    "SELECT symptom_keyword, department_id, weight FROM symptom_department_map WHERE symptom_keyword LIKE :kw ESCAPE '\\'", p));
+                    "SELECT symptom_keyword, department_id, weight FROM symptom_department_map WHERE symptom_keyword LIKE :kw ESCAPE '!'", p));
         }
         return JsonUtils.toJson(Map.of("tags", allTags, "deptHints", allMaps));
     }
@@ -356,7 +356,8 @@ public class ToolCenter {
 
     private String likePattern(String value) {
         String raw = value == null ? "" : value.trim();
-        return "%" + raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        // 使用 '!' 作为 LIKE 转义符：MySQL 默认把反斜杠当字符串转义，ESCAPE '\' 会吞掉后续占位符并导致参数个数不符。
+        return "%" + raw.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     private Boolean asEnabled(Object value) {

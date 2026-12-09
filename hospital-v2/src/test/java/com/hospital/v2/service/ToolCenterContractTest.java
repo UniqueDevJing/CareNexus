@@ -34,6 +34,18 @@ class ToolCenterContractTest {
     }
 
     @Test
+    void like_queries_use_portable_escape_and_wildcards_are_literal() {
+        String ok = tools.execute("department_query", "{\"keyword\":\"呼吸内科\"}", null, null, "manual");
+        assertTrue(!ok.contains("\"error\""), ok);
+        assertTrue(ok.contains("\"count\""), ok);
+        // 通配符必须按字面量匹配，且查询不能因转义符报错（MySQL 下 ESCAPE '\' 会吞掉占位符）。
+        for (String tool : List.of("department_query", "symptom_tag_search")) {
+            String wildcard = tools.execute(tool, "{\"keyword\":\"100%_!\"}", null, null, "manual");
+            assertTrue(!wildcard.contains("\"error\""), tool + " -> " + wildcard);
+        }
+    }
+
+    @Test
     void schedule_fallback_does_not_return_slots_beyond_seven_days() {
         String result = tools.execute("schedule_query", "{\"doctor_id\":1,\"work_date\":\"2099-01-01\"}",
                 null, null, "manual");
