@@ -27,9 +27,31 @@ public final class ScheduleAvailabilityInitializer implements ApplicationRunner 
         this.props = props;
     }
 
+    private static final String DEMO_BCRYPT_123456 =
+            "$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq";
+
     @Override
     public void run(ApplicationArguments args) {
+        ensureDemoRoleAccounts();
         ensureFutureDemoSchedules();
+    }
+
+    /** 兼容升级前初始化的演示库：补齐六角色体验账号（frontdesk / clinical / ops / nurse），不覆盖已有账号密码。 */
+    private void ensureDemoRoleAccounts() {
+        if (!props.getSchedule().isSeedDemo()) return;
+        List<String[]> accounts = List.of(
+                new String[]{"nurse", "导诊护士", "nurse", "13900000004"},
+                new String[]{"frontdesk", "门诊服务台", "receptionist", "13900000005"},
+                new String[]{"clinical", "临床负责人", "clinical_lead", "13900000006"},
+                new String[]{"ops", "平台运营", "ops_admin", "13900000007"}
+        );
+        for (String[] acc : accounts) {
+            Integer exists = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM user_account WHERE username=?", Integer.class, acc[0]);
+            if (exists != null && exists > 0) continue;
+            jdbc.update("INSERT INTO user_account (username, password, real_name, role, phone) VALUES (?, ?, ?, ?, ?)",
+                    acc[0], DEMO_BCRYPT_123456, acc[1], acc[2], acc[3]);
+        }
     }
 
     private void ensureFutureDemoSchedules() {
