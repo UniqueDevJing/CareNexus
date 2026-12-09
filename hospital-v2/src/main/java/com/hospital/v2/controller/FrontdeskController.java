@@ -34,9 +34,13 @@ public class FrontdeskController {
     public Result<?> requests() {
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
         return Result.ok(db.query("SELECT r.id registration_id, r.work_date, r.period, r.status, r.payment_status, "
+                + "e.status episode_status, "
                 + "r.create_time, p.name patient_name, p.gender, p.age, dep.name department_name, doc.name doctor_name "
                 + "FROM registration r LEFT JOIN patient_profile p ON p.id=r.patient_id "
                 + "LEFT JOIN department dep ON dep.id=r.department_id LEFT JOIN doctor doc ON doc.id=r.doctor_id "
+                + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                + "LEFT JOIN pre_triage_session ps ON ps.id=s.session_id "
+                + "LEFT JOIN care_episode e ON e.id=ps.episode_id "
                 + "ORDER BY CASE WHEN r.status IN ('CANCEL','CANCELLED') THEN 3 WHEN r.work_date<:today THEN 2 ELSE 0 END, "
                 + "r.work_date, r.period, r.id DESC LIMIT 100", Map.of("today", today)));
     }
