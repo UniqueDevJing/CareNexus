@@ -129,6 +129,16 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const requests = useQuery({ queryKey: [mode, 'queue'], queryFn: () => mode === 'frontdesk' ? api.get<Row[]>('/frontdesk/requests') : mode === 'triage' ? api.get<Row[]>('/triage/inbox') : api.get<Row[]>('/doctor/registrations'), refetchInterval: 20000, refetchIntervalInBackground: false })
   const schedule = useQuery({ queryKey: ['frontdesk-schedule'], enabled: mode === 'frontdesk', queryFn: () => api.get<Row[]>('/frontdesk/schedule') })
   const schedulePolicy = useQuery({ queryKey: ['frontdesk-schedule-policy'], enabled: mode === 'frontdesk', queryFn: () => api.get<Row>('/frontdesk/schedule/policy') })
+  const scheduleLoad = useQuery({ queryKey: ['frontdesk-schedule-load'], enabled: mode === 'frontdesk' && workspaceTab === 'schedule', queryFn: () => api.get<Row[]>('/frontdesk/schedule/load') })
+  const addFrontdeskQuota = useMutation({
+    mutationFn: (scheduleId: number) => api.post('/frontdesk/schedule/add-quota', undefined, { scheduleId, delta: 5 }),
+    onSuccess: () => {
+      toast.success('已开启 +5 弹性加号，并顺位唤醒候补队列')
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule'] })
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule-load'] })
+    },
+    onError: err => toast.error(actionErrorText(err))
+  })
   const agentTasks = useQuery({ queryKey: ['doctor-agent-tasks'], enabled: mode === 'doctor', queryFn: () => api.get<Row[]>('/doctor/agent-tasks') })
   const pharmacy = useQuery({ queryKey: ['nurse-pharmacy-queue'], enabled: mode === 'triage', queryFn: () => api.get<Row[]>('/nurse/pharmacy/queue') })
   const examQueue = useQuery({ queryKey: ['nurse-exam-queue'], enabled: mode === 'triage', queryFn: () => api.get<Row[]>('/nurse/exam-orders/queue') })
@@ -313,9 +323,29 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
             </div>
           </div>
           {Array.isArray(schedulePolicy.data?.rules) && (
-            <ul className="px-6 pb-5 space-y-1.5 text-xs text-[#414d4a] list-disc list-inside">
+            <ul className="px-6 pb-4 space-y-1.5 text-xs text-[#414d4a] list-disc list-inside">
               {(schedulePolicy.data.rules as string[]).map((rule, idx) => <li key={idx}>{rule}</li>)}
             </ul>
+          )}
+          {asRows(scheduleLoad.data).length > 0 && (
+            <div className="px-6 pb-5">
+              <div className="text-xs font-semibold text-[#141d1b] mb-2">全院科室近 7 日供需负荷与候补积压</div>
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                {asRows(scheduleLoad.data).slice(0, 12).map(dept => {
+                  const total = asNumber(dept.total_quota, 0)
+                  const booked = asNumber(dept.booked_count, 0)
+                  const waitCnt = asNumber(dept.waitlist_count, 0)
+                  const pct = total > 0 ? Math.round((booked / total) * 100) : 0
+                  return (
+                    <div key={String(dept.department_id)} className={`p-2.5 rounded-lg border text-xs ${waitCnt > 0 || pct >= 80 ? 'border-[#d97706]/40 bg-[#fffbeb]' : 'border-[#e2dfd7] bg-white'}`}>
+                      <div className="font-semibold text-[#141d1b] truncate">{asText(dept.department_name)}</div>
+                      <div className="text-[11px] text-[#53615e] mt-0.5 tabular-nums">已约 {booked}/{total} ({pct}%)</div>
+                      <div className={`text-[11px] mt-0.5 tabular-nums ${waitCnt > 0 ? 'text-[#b45309] font-medium' : 'text-[#53615e]'}`}>候补 {waitCnt} 人</div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
           )}
         </Panel>
         <Panel>
@@ -352,13 +382,19 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                           return (
                             <td key={d} className="py-2 px-2 align-top space-y-1 tabular-nums">
                               {cell?.am ? (
-                                <div className="px-2 py-0.5 rounded bg-[#e9f7f0] text-[#0b6e44] text-[11px] font-medium">
-                                  上午 余 {asText(cell.am.remain_num)}/{asText(cell.am.total_num, '20')}
+                                <div className="flex items-center justify-between gap-1 px-2 py-0.5 rounded bg-[#e9f7f0] text-[#0b6e44] text-[11px] font-medium">
+                                  <span>上午 {asText(cell.am.remain_num)}/{asText(cell.am.total_num, '20')}</span>
+                                  {asNumber(cell.am.total_num) < 35 && (
+                                    <button type="button" className="underline hover:text-[#084c30]" disabled={addFrontdeskQuota.isPending} onClick={() => addFrontdeskQuota.mutate(asNumber(cell.am!.schedule_id))} title="弹性加号 +5">+5</button>
+                                  )}
                                 </div>
                               ) : <div className="text-[11px] text-[#94a3b8]">上午 —</div>}
                               {cell?.pm ? (
-                                <div className="px-2 py-0.5 rounded bg-[#e5f1f2] text-[#0f5c63] text-[11px] font-medium">
-                                  下午 余 {asText(cell.pm.remain_num)}/{asText(cell.pm.total_num, '20')}
+                                <div className="flex items-center justify-between gap-1 px-2 py-0.5 rounded bg-[#e5f1f2] text-[#0f5c63] text-[11px] font-medium">
+                                  <span>下午 {asText(cell.pm.remain_num)}/{asText(cell.pm.total_num, '20')}</span>
+                                  {asNumber(cell.pm.total_num) < 35 && (
+                                    <button type="button" className="underline hover:text-[#0b4247]" disabled={addFrontdeskQuota.isPending} onClick={() => addFrontdeskQuota.mutate(asNumber(cell.pm!.schedule_id))} title="弹性加号 +5">+5</button>
+                                  )}
                                 </div>
                               ) : <div className="text-[11px] text-[#94a3b8]">下午 —</div>}
                             </td>

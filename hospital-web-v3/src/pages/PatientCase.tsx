@@ -148,6 +148,15 @@ export function PatientCase() {
     enabled: canBook,
     queryFn: () => api.get<Row[]>('/patient/available-slots', { suggestionId: suggestion?.suggestion_id })
   })
+  const waitlistQuery = useQuery({
+    queryKey: ['patient-waitlist', activePatientId],
+    queryFn: () => api.get<Row[]>('/patient/waitlist', patientParam)
+  })
+  const [waitDate, setWaitDate] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 1)
+    return d.toISOString().slice(0, 10)
+  })
+  const [waitPeriod, setWaitPeriod] = useState<'AM' | 'PM'>('AM')
 
   useEffect(() => {
     setMessages([])
@@ -309,6 +318,34 @@ export function PatientCase() {
     onError: () => {
       setSelectedSlot(null)
       client.invalidateQueries({ queryKey: ['patient-slots'] })
+    }
+  })
+
+  const joinWaitlist = useMutation({
+    mutationFn: () => api.post<Row>('/patient/waitlist/join', {
+      patientId: activePatientId || undefined,
+      suggestionId: suggestion?.suggestion_id,
+      departmentId: asNumber(suggestion?.department_id),
+      doctorId: suggestion?.doctor_id ? asNumber(suggestion.doctor_id) : undefined,
+      workDate: waitDate,
+      period: waitPeriod,
+      priority: asText(suggestion?.urgency_level) === 'URGENT_TODAY' ? 2 : 1
+    }),
+    onSuccess: () => {
+      toast.success('已加入智能候补队列，退号或加号时将自动顺位通知')
+      client.invalidateQueries({ queryKey: ['patient-waitlist'] })
+    },
+    onError: err => toast.error(errorText(err, '加入候补失败'))
+  })
+
+  const cancelWaitlist = useMutation({
+    mutationFn: (waitlistId: number) => api.post('/patient/waitlist/cancel', undefined, {
+      waitlistId,
+      ...(patientParam || {})
+    }),
+    onSuccess: () => {
+      toast.success('已取消候补')
+      client.invalidateQueries({ queryKey: ['patient-waitlist'] })
     }
   })
 
@@ -811,10 +848,38 @@ export function PatientCase() {
                   <EmptyState
                     icon={<Clock3 size={18} />}
                     title="暂无可用号源"
-                    description="分流路径已生成，但当前没有可提交的号源。请稍后刷新或联系服务台。"
+                    description="当前时段号源已满，可下方登记智能候补队列，有退号或弹性加号时将自动顺位通知。"
                   />
                 )}
               </QueryState>
+            )}
+            {canBook && Boolean(suggestion?.department_id) && (
+              <div className="mt-3 p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4] space-y-2 text-xs">
+                <div className="font-semibold text-[#141d1b]">心仪时段号源紧张？登记智能候补或错峰</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="date" className="px-2 py-1 rounded border border-[#e2dfd7] bg-white" value={waitDate} onChange={e => setWaitDate(e.target.value)} />
+                  <select className="px-2 py-1 rounded border border-[#e2dfd7] bg-white" value={waitPeriod} onChange={e => setWaitPeriod(e.target.value as 'AM' | 'PM')}>
+                    <option value="AM">上午 (AM)</option>
+                    <option value="PM">下午 (PM · 推荐错峰)</option>
+                  </select>
+                  <button type="button" className="button button--quiet" disabled={joinWaitlist.isPending} onClick={() => joinWaitlist.mutate()}>
+                    {joinWaitlist.isPending ? '登记中…' : '加入候补队列'}
+                  </button>
+                </div>
+                {asRows(waitlistQuery.data).filter(w => ['WAITING', 'PROMOTED'].includes(asText(w.status))).map(w => (
+                  <div key={String(w.id)} className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#e2dfd7]">
+                    <span>
+                      {asText(w.department_name)} · {dateText(w.work_date)} {periodText(w.period)} ·{' '}
+                      <strong className={w.status === 'PROMOTED' ? 'text-[#0b6e44]' : 'text-[#b45309]'}>
+                        {w.status === 'PROMOTED' ? '已释放余号，请选号预约' : '候补排队中'}
+                      </strong>
+                    </span>
+                    <button type="button" className="text-[11px] underline text-[#53615e]" onClick={() => cancelWaitlist.mutate(asNumber(w.id))}>
+                      取消候补
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
             {suggestion && !booking && !canBook && !redFlag && (
               reviewPending ? (

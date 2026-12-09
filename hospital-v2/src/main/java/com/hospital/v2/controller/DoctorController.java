@@ -9,6 +9,7 @@ import com.hospital.v2.security.CurrentUserService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 /** 医生端：门诊接诊（查看挂到自己名下的患者）+ 病历七段结构化书写（草稿/提交）。 */
@@ -21,16 +22,18 @@ public class DoctorController {
     private final com.hospital.v2.service.CareEpisodeService episodes;
     private final ManualReviewService manualReviews;
     private final com.hospital.v2.dao.Db db;
+    private final com.hospital.v2.service.WaitlistService waitlist;
 
     public DoctorController(MedicalRecordService records, CurrentUserService currentUser, ClinicalOrderService orders,
                             com.hospital.v2.service.CareEpisodeService episodes, ManualReviewService manualReviews,
-                            com.hospital.v2.dao.Db db) {
+                            com.hospital.v2.dao.Db db, com.hospital.v2.service.WaitlistService waitlist) {
         this.records = records;
         this.currentUser = currentUser;
         this.orders = orders;
         this.episodes = episodes;
         this.manualReviews = manualReviews;
         this.db = db;
+        this.waitlist = waitlist;
     }
 
     /** Agent 临床接管队列：医生处理高风险、低置信度和信息冲突任务。 */
@@ -137,5 +140,83 @@ public class DoctorController {
                                    @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertDoctorOwnsRegistration(principal, registrationId);
         return Result.ok(orders.doctorPrescriptions(registrationId, currentUser.doctorId(principal, null)));
+    }
+
+    /** 医生本人未来 7 日排班与同科同时段候补人数。 */
+    @GetMapping("/schedules")
+    public Result<?> mySchedules(@AuthenticationPrincipal AuthPrincipal principal) {
+        long doctorId = currentUser.doctorId(principal, null);
+        String today = java.time.LocalDate.now(com.hospital.v2.service.ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
+        return Result.ok(db.query(
+                "SELECT s.id, s.doctor_id, s.department_id, dep.name AS department_name, s.work_date, s.period, "
+                        + "s.total_num, s.remain_num, s.status, "
+                        + "(SELECT COUNT(*) FROM schedule_waitlist w WHERE w.department_id=s.department_id "
+                        + " AND w.work_date=s.work_date AND w.period=s.period AND w.status='WAITING') AS waitlist_count "
+                        + "FROM doctor_schedule s JOIN department dep ON dep.id=s.department_id "
+                        + "WHERE s.doctor_id=:doc AND s.work_date>=:today ORDER BY s.work_date, s.period LIMIT 30",
+                Map.of("doc", doctorId, "today", today)));
+    }
+
+    /** 医生临诊加号（应对突发高峰，单时段上限 35 号，自动唤醒候补患者）。 */
+    @PostMapping("/schedules/add-quota")
+    @org.springframework.transaction.annotation.Transactional
+    public Result<?> doctorAddQuota(@RequestParam long scheduleId,
+                                    @RequestParam(defaultValue = "5") int delta,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        if (delta < 1 || delta > 5) throw new com.hospital.v2.common.BizException("医生单次加号数量为 1~5 号");
+        long doctorId = currentUser.doctorId(principal, null);
+        Map<String, Object> sched = db.queryOne(
+                "SELECT id, doctor_id, department_id, work_date, period, total_num FROM doctor_schedule WHERE id=:id FOR UPDATE",
+                Map.of("id", scheduleId));
+        if (sched == null || ((Number) sched.get("doctor_id")).longValue() != doctorId) {
+            throw new com.hospital.v2.common.BizException("仅可调整本人名下的排班号源");
+        }
+        int nextTotal = ((Number) sched.get("total_num")).intValue() + delta;
+        if (nextTotal > com.hospital.v2.service.ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA) {
+            throw new com.hospital.v2.common.BizException("已达单时段接诊安全上限 "
+                    + com.hospital.v2.service.ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA + " 号");
+        }
+        db.update("UPDATE doctor_schedule SET total_num=total_num+:d, remain_num=remain_num+:d, status=1 WHERE id=:id",
+                Map.of("d", delta, "id", scheduleId));
+        waitlist.promoteNextIfWaiting(((Number) sched.get("department_id")).longValue(),
+                sched.get("work_date"), sched.get("period"));
+        return Result.ok(Map.of("scheduleId", scheduleId, "totalNum", nextTotal));
+    }
+
+    /** 医生突发停诊/请假：关闭该时段可约状态，并向门诊服务台派发已预约患者改约协调任务。 */
+    @PostMapping("/schedules/suspend")
+    @org.springframework.transaction.annotation.Transactional
+    public Result<?> suspendSchedule(@RequestParam long scheduleId,
+                                     @RequestParam(defaultValue = "医生临时急会诊/突发停诊") String reason,
+                                     @AuthenticationPrincipal AuthPrincipal principal) {
+        long doctorId = currentUser.doctorId(principal, null);
+        Map<String, Object> sched = db.queryOne(
+                "SELECT id, doctor_id, department_id, work_date, period FROM doctor_schedule WHERE id=:id FOR UPDATE",
+                Map.of("id", scheduleId));
+        if (sched == null || ((Number) sched.get("doctor_id")).longValue() != doctorId) {
+            throw new com.hospital.v2.common.BizException("仅可操作本人名下的排班");
+        }
+        db.update("UPDATE doctor_schedule SET status=0 WHERE id=:id", Map.of("id", scheduleId));
+        List<Map<String, Object>> affected = db.query(
+                "SELECT r.id AS registration_id, ps.episode_id, p.name AS patient_name "
+                        + "FROM registration r "
+                        + "LEFT JOIN patient_profile p ON p.id=r.patient_id "
+                        + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                        + "LEFT JOIN pre_triage_session ps ON ps.id=s.session_id "
+                        + "WHERE r.schedule_id=:sid AND r.status IN ('AWAITING_PAYMENT','PAID')",
+                Map.of("sid", scheduleId));
+        int taskCount = 0;
+        for (Map<String, Object> reg : affected) {
+            if (reg.get("episode_id") instanceof Number ep) {
+                db.insert("INSERT INTO agent_task(episode_id, task_type, status, priority, title, detail, assigned_role) "
+                                + "VALUES (:ep, 'RESCHEDULE_COORDINATION', 'OPEN', 'HIGH', :title, :detail, 'RECEPTIONIST')",
+                        Map.of("ep", ep.longValue(),
+                                "title", "医生突发停诊协调改约 · " + reg.getOrDefault("patient_name", "患者"),
+                                "detail", "挂号单 #" + reg.get("registration_id") + "（" + sched.get("work_date")
+                                        + " " + sched.get("period") + "）受停诊影响：" + reason));
+                taskCount++;
+            }
+        }
+        return Result.ok(Map.of("scheduleId", scheduleId, "status", 0, "affectedCount", affected.size(), "tasksCreated", taskCount));
     }
 }

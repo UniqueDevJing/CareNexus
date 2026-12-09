@@ -60,6 +60,18 @@ public final class CareEpisodeSchemaInitializer implements ApplicationRunner {
                 + "confirmed_at DATETIME, confirmed_by VARCHAR(64), PRIMARY KEY (id), "
                 + "KEY idx_case_fact_episode (episode_id, status, id), KEY idx_case_fact_patient (patient_id, episode_id)"
                 + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS schedule_waitlist ("
+                + "id BIGINT NOT NULL AUTO_INCREMENT, patient_id BIGINT NOT NULL, "
+                + "suggestion_id BIGINT, department_id BIGINT NOT NULL, doctor_id BIGINT, "
+                + "work_date DATE NOT NULL, period VARCHAR(8) NOT NULL, "
+                + "priority INT NOT NULL DEFAULT 1, status VARCHAR(24) NOT NULL DEFAULT 'WAITING', "
+                + "assigned_registration_id BIGINT, note VARCHAR(255), "
+                + "create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), "
+                + "KEY idx_waitlist_lookup (department_id, work_date, period, status, priority, id), "
+                + "KEY idx_waitlist_patient (patient_id, status)"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         try {
             jdbc.execute("ALTER TABLE agent_task ADD COLUMN assigned_id BIGINT");
         } catch (org.springframework.jdbc.BadSqlGrammarException alreadyExists) {

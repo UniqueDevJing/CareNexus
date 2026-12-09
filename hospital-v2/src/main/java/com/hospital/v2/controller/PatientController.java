@@ -46,6 +46,7 @@ public class PatientController {
     private final com.hospital.v2.service.CareEpisodeService episodes;
     private final com.hospital.v2.service.CareCaseFactService facts;
     private final com.hospital.v2.service.PaymentService payments;
+    private final com.hospital.v2.service.WaitlistService waitlist;
 
     public PatientController(PreTriageService preTriage, ReActTriageAgent agent,
                              RegistrationService registration, MedicalRecordService records,
@@ -54,7 +55,8 @@ public class PatientController {
                              SensitiveDataCrypto crypto, ClinicalOrderService orders,
                              com.hospital.v2.service.CareEpisodeService episodes,
                              com.hospital.v2.service.CareCaseFactService facts,
-                             com.hospital.v2.service.PaymentService payments) {
+                             com.hospital.v2.service.PaymentService payments,
+                             com.hospital.v2.service.WaitlistService waitlist) {
         this.preTriage = preTriage;
         this.agent = agent;
         this.registration = registration;
@@ -67,6 +69,7 @@ public class PatientController {
         this.episodes = episodes;
         this.facts = facts;
         this.payments = payments;
+        this.waitlist = waitlist;
     }
 
     @PostMapping("/session")
@@ -483,6 +486,12 @@ public class PatientController {
         if (reg.get("schedule_id") != null) {
             db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) WHERE id=:id",
                     Map.of("id", reg.get("schedule_id")));
+            Map<String, Object> schedInfo = db.queryOne(
+                    "SELECT department_id, work_date, period FROM doctor_schedule WHERE id=:id",
+                    Map.of("id", reg.get("schedule_id")));
+            if (schedInfo != null && schedInfo.get("department_id") instanceof Number deptNum) {
+                waitlist.promoteNextIfWaiting(deptNum.longValue(), schedInfo.get("work_date"), schedInfo.get("period"));
+            }
         }
         if ("PAID".equals(String.valueOf(reg.get("payment_status")))) {
             Map<String, Object> bill = db.queryOne(
@@ -500,6 +509,38 @@ public class PatientController {
         }
         audit(principal, "PATIENT_CANCEL_REGISTRATION", "registration:" + registrationId, "patient=" + ownPatientId);
         return Result.ok(Map.of("registration_id", registrationId, "status", "CANCELLED"));
+    }
+
+    /** 患者查询本人候补队列状态。 */
+    @GetMapping("/waitlist")
+    public Result<?> listWaitlist(@RequestParam(required = false) Long patientId,
+                                  @AuthenticationPrincipal AuthPrincipal principal) {
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        return Result.ok(waitlist.forPatient(ownPatientId));
+    }
+
+    /** 目标科室/时段满号时加入智能候补队列。 */
+    @PostMapping("/waitlist/join")
+    public Result<?> joinWaitlist(@RequestBody Map<String, Object> body,
+                                  @AuthenticationPrincipal AuthPrincipal principal) {
+        Long patientId = body.get("patientId") instanceof Number n ? n.longValue() : null;
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        Long suggestionId = body.get("suggestionId") instanceof Number n ? n.longValue() : null;
+        long departmentId = Long.parseLong(String.valueOf(body.get("departmentId")));
+        Long doctorId = body.get("doctorId") instanceof Number n ? n.longValue() : null;
+        String workDate = String.valueOf(body.get("workDate"));
+        String period = String.valueOf(body.get("period"));
+        int priority = body.get("priority") instanceof Number n ? n.intValue() : 1;
+        return Result.ok(waitlist.join(ownPatientId, suggestionId, departmentId, doctorId, workDate, period, priority));
+    }
+
+    /** 患者主动取消候补。 */
+    @PostMapping("/waitlist/cancel")
+    public Result<?> cancelWaitlist(@RequestParam long waitlistId,
+                                    @RequestParam(required = false) Long patientId,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        return Result.ok(waitlist.cancel(ownPatientId, waitlistId));
     }
 
     /** 到院签到：预约只能先进入 CHECKED_IN，不能由患者或医生直接跳到完成。 */

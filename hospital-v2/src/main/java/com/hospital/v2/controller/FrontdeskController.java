@@ -24,13 +24,16 @@ public class FrontdeskController {
     private final com.hospital.v2.service.CareEpisodeService episodes;
     private final PaymentService payments;
     private final com.hospital.v2.config.HospitalProps props;
+    private final com.hospital.v2.service.WaitlistService waitlist;
 
     public FrontdeskController(Db db, com.hospital.v2.service.CareEpisodeService episodes,
-                               PaymentService payments, com.hospital.v2.config.HospitalProps props) {
+                               PaymentService payments, com.hospital.v2.config.HospitalProps props,
+                               com.hospital.v2.service.WaitlistService waitlist) {
         this.db = db;
         this.episodes = episodes;
         this.payments = payments;
         this.props = props;
+        this.waitlist = waitlist;
     }
 
     @GetMapping("/requests")
@@ -65,15 +68,50 @@ public class FrontdeskController {
         policy.put("windowDays", 7);
         policy.put("amCutoff", "12:00");
         policy.put("pmCutoff", "18:00");
-        policy.put("defaultQuota", 20);
+        policy.put("defaultQuota", "24/20（热门 AM/PM）· 20/16（常规）");
+        policy.put("maxElasticQuota", ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA);
         policy.put("autoSeedEnabled", props.getSchedule().isSeedDemo());
         policy.put("rules", List.of(
-                "滚动排班窗口：按 Asia/Shanghai 时区维持未来 7 天（T+1 ~ T+7）每日 AM/PM 双时段排班，历史排班自动归档不覆盖。",
-                "时段截单门禁：当日上午（AM）12:00 截止、下午（PM）18:00 截止，过期时段由策略层实时过滤不可约。",
-                "标准配额与并发锁：每位医生每时段默认 20 号源；挂号扣号使用 FOR UPDATE 行级悲观锁串行化防超卖，退号自动回补余号。",
-                "同科智能兜底：若 AI 推荐医生当前余号为 0，系统自动检索同科室其他医生可约号源；演示环境启动时自动补齐空缺排班。"
+                "按供需热度差异化配额：呼吸/心内/消化/神内等高峰科室上午核定 24 号、下午 20 号；其余科室上午 20 号、下午 16 号。",
+                "四级溢出疏导（如上午 50 人抢 20 号）：① 同日同科其他医生分流 → ② 引导同日/近 3 日下午错峰 → ③ 一键加入智能候补队列 → ④ 医生/服务台弹性加号（单时段上限 35 号）自动顺位唤醒候补。",
+                "并发锁与截单门禁：当日 AM 12:00 / PM 18:00 自动截单；扣号采用 FOR UPDATE 行级悲观锁，退号立即回补余号并通知候补队列。",
+                "突发停诊应急保护：医生端一键报备突发停诊后，自动锁定该班次并向服务台派发改约协调任务，保障已挂号患者不遗漏。"
         ));
         return Result.ok(policy);
+    }
+
+    /** 各科室号源饱和度与候补积压汇总，用于服务台主动扩容与错峰引导。 */
+    @GetMapping("/schedule/load")
+    public Result<?> scheduleLoad() {
+        return Result.ok(waitlist.departmentLoadSummary());
+    }
+
+    /** 弹性加号：服务台应对早/午高峰积压，单时段安全上限 MAX_ELASTIC_TOTAL_QUOTA（35 号）。 */
+    @PostMapping("/schedule/add-quota")
+    @Transactional
+    public Result<?> addQuota(@RequestParam long scheduleId,
+                              @RequestParam(defaultValue = "5") int delta,
+                              @AuthenticationPrincipal AuthPrincipal principal) {
+        if (delta < 1 || delta > 10) throw new BizException("单次加号数量须在 1~10 之间");
+        Map<String, Object> sched = db.queryOne(
+                "SELECT id, department_id, work_date, period, total_num, remain_num, status "
+                        + "FROM doctor_schedule WHERE id=:id FOR UPDATE",
+                Map.of("id", scheduleId));
+        if (sched == null) throw new BizException("排班记录不存在");
+        int total = ((Number) sched.get("total_num")).intValue();
+        int nextTotal = total + delta;
+        if (nextTotal > ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA) {
+            throw new BizException("单时段总号源已达安全上限 " + ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA + "，请改为协调同科其他医生或错峰时段");
+        }
+        db.update("UPDATE doctor_schedule SET total_num=total_num+:d, remain_num=remain_num+:d, status=1 WHERE id=:id",
+                Map.of("d", delta, "id", scheduleId));
+        waitlist.promoteNextIfWaiting(((Number) sched.get("department_id")).longValue(),
+                sched.get("work_date"), sched.get("period"));
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:op,:act,:tgt,:det)",
+                Map.of("op", principal == null ? "frontdesk" : principal.username(),
+                        "act", "FRONTDESK_ADD_QUOTA", "tgt", "schedule:" + scheduleId,
+                        "det", "弹性加号 +" + delta + "（调整后上限 " + nextTotal + "）"));
+        return Result.ok(Map.of("scheduleId", scheduleId, "totalNum", nextTotal));
     }
 
     /**
@@ -148,6 +186,14 @@ public class FrontdeskController {
         if ("UNPAID".equals(billStatus)) {
             db.update("UPDATE bill SET status='CANCELLED' WHERE id=:id AND status='UNPAID'", Map.of("id", bill.get("id")));
             billStatus = "CANCELLED";
+        }
+        if (row.get("schedule_id") != null) {
+            Map<String, Object> schedInfo = db.queryOne(
+                    "SELECT department_id, work_date, period FROM doctor_schedule WHERE id=:id",
+                    Map.of("id", row.get("schedule_id")));
+            if (schedInfo != null && schedInfo.get("department_id") instanceof Number deptNum) {
+                waitlist.promoteNextIfWaiting(deptNum.longValue(), schedInfo.get("work_date"), schedInfo.get("period"));
+            }
         }
         episodes.cancelForRegistration(registrationId, principal == null ? "frontdesk" : principal.role(),
                 principal == null ? null : principal.userId());

@@ -16,6 +16,19 @@ public final class ScheduleAvailabilityPolicy {
     public static final ZoneId HOSPITAL_ZONE = ZoneId.of("Asia/Shanghai");
     private static final LocalTime AM_END = LocalTime.NOON;
     private static final LocalTime PM_END = LocalTime.of(18, 0);
+    public static final int MAX_ELASTIC_TOTAL_QUOTA = 35;
+
+    /**
+     * 按科室需求热度与就诊时段差异化核定基础号源配额：
+     * 热门门诊（呼吸/心内/消化/神内，dept 1~4）上午高峰核定 24 号、下午 20 号；
+     * 其余科室上午 20 号、下午 16 号，避免一刀切造成早高峰拥堵与下午闲置。
+     */
+    public static int defaultQuotaFor(long departmentId, String period) {
+        boolean highDemandDept = departmentId >= 1 && departmentId <= 4;
+        boolean isAm = "AM".equalsIgnoreCase(String.valueOf(period).trim());
+        if (highDemandDept) return isAm ? 24 : 20;
+        return isAm ? 20 : 16;
+    }
 
     private ScheduleAvailabilityPolicy() {}
 

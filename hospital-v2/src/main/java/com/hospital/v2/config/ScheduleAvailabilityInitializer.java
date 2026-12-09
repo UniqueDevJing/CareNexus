@@ -81,9 +81,10 @@ public final class ScheduleAvailabilityInitializer implements ApplicationRunner 
                 "SELECT COUNT(*) FROM doctor_schedule WHERE doctor_id=? AND work_date=? AND period=?",
                 Integer.class, doctorId, date, period);
         if (exists != null && exists > 0) return;
+        int quota = ScheduleAvailabilityPolicy.defaultQuotaFor(departmentId, period);
         jdbc.update("INSERT INTO doctor_schedule "
                         + "(doctor_id, department_id, work_date, period, total_num, remain_num, status) "
-                        + "VALUES (?, ?, ?, ?, 20, 20, 1)",
-                doctorId, departmentId, date, period);
+                        + "VALUES (?, ?, ?, ?, ?, ?, 1)",
+                doctorId, departmentId, date, period, quota, quota);
     }
 }
