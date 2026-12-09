@@ -395,8 +395,8 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                   return (
                     <div key={String(dept.department_id)} className={`p-2.5 rounded-lg border text-xs ${waitCnt > 0 || pct >= 80 ? 'border-[#d97706]/40 bg-[#fffbeb]' : 'border-[#e2dfd7] bg-white'}`}>
                       <div className="font-semibold text-[#141d1b] truncate">{asText(dept.department_name)}</div>
-                      <div className="text-[11px] text-[#53615e] mt-0.5 tabular-nums">已约 {booked}/{total} ({pct}%)</div>
-                      <div className={`text-[11px] mt-0.5 tabular-nums ${waitCnt > 0 ? 'text-[#b45309] font-medium' : 'text-[#53615e]'}`}>候补 {waitCnt} 人</div>
+                      <div className="text-[11px] text-[#53615e] mt-0.5 tabular-nums">已约 {booked} / 余 {asText(dept.remain_quota, String(Math.max(0, total - booked)))}（共 {total}）</div>
+                      <div className={`text-[11px] mt-0.5 tabular-nums ${waitCnt > 0 ? 'text-[#b45309] font-medium' : 'text-[#53615e]'}`}>饱和度 {pct}% · 候补 {waitCnt} 人</div>
                     </div>
                   )
                 })}
@@ -459,13 +459,13 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                             const suspended = asNumber(shift.status, 1) === 0
                             return (
                               <div className={`p-1.5 rounded ${suspended ? 'bg-[#fef2f1] text-[#b42318]' : `${toneBg} ${toneText}`} text-[11px]`}>
-                                <div className="flex items-center justify-between gap-1 font-medium">
-                                  <span>{label} {suspended ? '停诊' : `${asText(shift.remain_num)}/${asText(shift.total_num, '20')}`}</span>
-                                  <span className="flex items-center gap-1.5">
+                                <div className="flex items-center justify-between gap-1.5 font-medium whitespace-nowrap">
+                                  <span>{label} {suspended ? '停诊' : `余${asText(shift.remain_num)}/${asText(shift.total_num, '20')}`}</span>
+                                  <span className="flex items-center gap-1.5 shrink-0">
                                     {!suspended && asNumber(shift.total_num) < 35 && (
-                                      <button type="button" className="underline" disabled={addFrontdeskQuota.isPending} onClick={() => addFrontdeskQuota.mutate(sid)} title="弹性加号 +5">+5</button>
+                                      <button type="button" className="underline whitespace-nowrap" disabled={addFrontdeskQuota.isPending} onClick={() => addFrontdeskQuota.mutate(sid)} title="弹性加号 +5">+5</button>
                                     )}
-                                    <button type="button" className="underline" onClick={() => setEditingCell(isEditing ? null : { id: sid, totalNum: asText(shift.total_num, '20'), status: asNumber(shift.status, 1) })}>
+                                    <button type="button" className="underline whitespace-nowrap" onClick={() => setEditingCell(isEditing ? null : { id: sid, totalNum: asText(shift.total_num, '20'), status: asNumber(shift.status, 1) })}>
                                       {isEditing ? '收起' : '编辑'}
                                     </button>
                                   </span>
@@ -473,8 +473,8 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                                 {!suspended && subSlots.length > 0 && (
                                   <div className="flex flex-wrap gap-1 mt-1">
                                     {subSlots.map(w => (
-                                      <span key={String(w.window)} className="text-[10px] px-1 rounded bg-white/70">
-                                        {asText(w.window).slice(0, 5)}({asText(w.remain)})
+                                      <span key={String(w.window)} className="text-[10px] px-1 rounded bg-white/70 whitespace-nowrap">
+                                        {asText(w.window).slice(0, 5)} 余{asText(w.remain)}
                                       </span>
                                     ))}
                                   </div>
