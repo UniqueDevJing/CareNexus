@@ -361,31 +361,31 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
         <Panel>
           <SectionHeading eyebrow="排班设计安排逻辑" title="门诊排班与号源调度规则" meta="实时读取服务端排班策略（ScheduleAvailabilityPolicy & Initializer）。" />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 px-6 pb-4">
-            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
-              <div className="text-xs text-[#53615e]">滚动排班窗口</div>
-              <div className="text-base font-semibold text-[#141d1b] mt-0.5">未来 {asText(schedulePolicy.data?.windowDays, '7')} 天（AM/PM）</div>
+            <div className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+              <div className="text-xs text-[var(--subtle)]">滚动排班窗口</div>
+              <div className="text-base font-semibold text-[var(--text)] mt-0.5">未来 {asText(schedulePolicy.data?.windowDays, '7')} 天（AM/PM）</div>
             </div>
-            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
-              <div className="text-xs text-[#53615e]">当日截单门禁</div>
-              <div className="text-base font-semibold text-[#141d1b] mt-0.5">上午 {asText(schedulePolicy.data?.amCutoff, '12:00')} · 下午 {asText(schedulePolicy.data?.pmCutoff, '18:00')}</div>
+            <div className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+              <div className="text-xs text-[var(--subtle)]">当日截单门禁</div>
+              <div className="text-base font-semibold text-[var(--text)] mt-0.5">上午 {asText(schedulePolicy.data?.amCutoff, '12:00')} · 下午 {asText(schedulePolicy.data?.pmCutoff, '18:00')}</div>
             </div>
-            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
-              <div className="text-xs text-[#53615e]">单时段标准号源</div>
-              <div className="text-base font-semibold text-[#141d1b] mt-0.5">{asText(schedulePolicy.data?.defaultQuota, '20')} 号 / 医生 / 时段</div>
+            <div className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+              <div className="text-xs text-[var(--subtle)]">单时段标准号源</div>
+              <div className="text-base font-semibold text-[var(--text)] mt-0.5">{asText(schedulePolicy.data?.defaultQuota, '20')} 号 / 医生 / 时段</div>
             </div>
-            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
-              <div className="text-xs text-[#53615e]">防超卖与同科兜底</div>
-              <div className="text-base font-semibold text-[#141d1b] mt-0.5">FOR UPDATE 锁 · 自动补班</div>
+            <div className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+              <div className="text-xs text-[var(--subtle)]">防超卖与同科兜底</div>
+              <div className="text-base font-semibold text-[var(--text)] mt-0.5">FOR UPDATE 锁 · 自动补班</div>
             </div>
           </div>
           {Array.isArray(schedulePolicy.data?.rules) && (
-            <ul className="px-6 pb-4 space-y-1.5 text-xs text-[#414d4a] list-disc list-inside">
+            <ul className="px-6 pb-4 space-y-1.5 text-xs text-[var(--muted)] list-disc list-inside">
               {(schedulePolicy.data.rules as string[]).map((rule, idx) => <li key={idx}>{rule}</li>)}
             </ul>
           )}
           {asRows(scheduleLoad.data).length > 0 && (
             <div className="px-6 pb-5">
-              <div className="text-xs font-semibold text-[#141d1b] mb-2">全院科室近 7 日供需负荷与候补积压</div>
+              <div className="text-xs font-semibold text-[var(--text)] mb-2">全院科室近 7 日供需负荷与候补积压</div>
               <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
                 {asRows(scheduleLoad.data).slice(0, 12).map(dept => {
                   const total = asNumber(dept.total_quota, 0)
@@ -393,10 +393,10 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                   const waitCnt = asNumber(dept.waitlist_count, 0)
                   const pct = total > 0 ? Math.round((booked / total) * 100) : 0
                   return (
-                    <div key={String(dept.department_id)} className={`p-2.5 rounded-lg border text-xs ${waitCnt > 0 || pct >= 80 ? 'border-[#d97706]/40 bg-[#fffbeb]' : 'border-[#e2dfd7] bg-white'}`}>
-                      <div className="font-semibold text-[#141d1b] truncate">{asText(dept.department_name)}</div>
-                      <div className="text-[11px] text-[#53615e] mt-0.5 tabular-nums">已约 {booked} / 余 {asText(dept.remain_quota, String(Math.max(0, total - booked)))}（共 {total}）</div>
-                      <div className={`text-[11px] mt-0.5 tabular-nums ${waitCnt > 0 ? 'text-[#b45309] font-medium' : 'text-[#53615e]'}`}>饱和度 {pct}% · 候补 {waitCnt} 人</div>
+                    <div key={String(dept.department_id)} className={`p-2.5 rounded-lg border text-xs ${waitCnt > 0 || pct >= 80 ? 'border-[#d97706]/40 bg-[#fffbeb]' : 'border-[var(--line)] bg-white'}`}>
+                      <div className="font-semibold text-[var(--text)] truncate">{asText(dept.department_name)}</div>
+                      <div className="text-[11px] text-[var(--subtle)] mt-0.5 tabular-nums">已约 {booked} / 余 {asText(dept.remain_quota, String(Math.max(0, total - booked)))}（共 {total}）</div>
+                      <div className={`text-[11px] mt-0.5 tabular-nums ${waitCnt > 0 ? 'text-[#b45309] font-medium' : 'text-[var(--subtle)]'}`}>饱和度 {pct}% · 候补 {waitCnt} 人</div>
                     </div>
                   )
                 })}
@@ -407,7 +407,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
         <Panel>
           <SectionHeading eyebrow="科室医生排班矩阵" title="科室医生 7 日排班表" meta={`覆盖 ${scheduleDepts.length} 个科室 · ${scheduleDoctors.length} 位出诊医生`} />
           <div className="flex flex-wrap items-center gap-3 px-6 pb-3">
-            <select className="px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-white" value={scheduleDept} onChange={e => setScheduleDept(e.target.value)} aria-label="筛选排班科室">
+            <select className="px-3 py-2 text-xs rounded-lg border border-[var(--line)] bg-white" value={scheduleDept} onChange={e => setScheduleDept(e.target.value)} aria-label="筛选排班科室">
               <option value="">全部科室 ({scheduleDepts.length})</option>
               {scheduleDepts.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
@@ -416,18 +416,18 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
               <input value={scheduleSearch} onChange={e => setScheduleSearch(e.target.value)} placeholder="搜索医生姓名或科室" />
             </label>
           </div>
-          <div className="mx-6 mb-4 p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4] flex flex-wrap items-center gap-2 text-xs">
-            <strong className="text-[#141d1b]">新增临时排班：</strong>
-            <select className="px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={newShiftDocId} onChange={e => setNewShiftDocId(e.target.value)}>
+          <div className="mx-6 mb-4 p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)] flex flex-wrap items-center gap-2 text-xs">
+            <strong className="text-[var(--text)]">新增临时排班：</strong>
+            <select className="px-2.5 py-1.5 rounded border border-[var(--line)] bg-white" value={newShiftDocId} onChange={e => setNewShiftDocId(e.target.value)}>
               <option value="">选择医生</option>
               {asRows(frontdeskDoctors.data).map(d => <option key={String(d.id)} value={String(d.id)}>{asText(d.department_name)} · {asText(d.name)}</option>)}
             </select>
-            <input type="date" className="px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={newShiftDate} onChange={e => setNewShiftDate(e.target.value)} />
-            <select className="px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={newShiftPeriod} onChange={e => setNewShiftPeriod(e.target.value as 'AM' | 'PM')}>
+            <input type="date" className="px-2.5 py-1.5 rounded border border-[var(--line)] bg-white" value={newShiftDate} onChange={e => setNewShiftDate(e.target.value)} />
+            <select className="px-2.5 py-1.5 rounded border border-[var(--line)] bg-white" value={newShiftPeriod} onChange={e => setNewShiftPeriod(e.target.value as 'AM' | 'PM')}>
               <option value="AM">上午 (08:00-12:00)</option>
               <option value="PM">下午 (13:30-17:30)</option>
             </select>
-            <input className="w-20 px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" inputMode="numeric" value={newShiftQuota} onChange={e => setNewShiftQuota(e.target.value)} placeholder="号源数" />
+            <input className="w-20 px-2.5 py-1.5 rounded border border-[var(--line)] bg-white" inputMode="numeric" value={newShiftQuota} onChange={e => setNewShiftQuota(e.target.value)} placeholder="号源数" />
             <button type="button" className="button button--primary" disabled={!newShiftDocId || createFrontdeskSchedule.isPending} onClick={() => createFrontdeskSchedule.mutate()}>
               {createFrontdeskSchedule.isPending ? '创建中…' : '创建排班'}
             </button>
@@ -436,18 +436,18 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
             {scheduleDoctors.length ? (
               <div className="overflow-x-auto max-h-[460px] overflow-y-auto px-6 pb-6">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead className="sticky top-0 bg-[#f9f8f4] z-10 border-b border-[#e2dfd7]">
+                  <thead className="sticky top-0 bg-[var(--surface-sunk)] z-10 border-b border-[var(--line)]">
                     <tr>
-                      <th className="py-2.5 px-3 font-semibold text-[#141d1b] min-w-[140px]">科室 / 医生</th>
-                      {scheduleDates.map(d => <th key={d} className="py-2.5 px-2 font-semibold text-[#141d1b] min-w-[116px] tabular-nums">{dateText(d)}</th>)}
+                      <th className="py-2.5 px-3 font-semibold text-[var(--text)] min-w-[140px]">科室 / 医生</th>
+                      {scheduleDates.map(d => <th key={d} className="py-2.5 px-2 font-semibold text-[var(--text)] min-w-[116px] tabular-nums">{dateText(d)}</th>)}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#efede6]">
                     {scheduleDoctors.map(doc => (
-                      <tr key={`${doc.doctor_id}-${doc.department_name}`} className="hover:bg-[#f9f8f4]/70">
+                      <tr key={`${doc.doctor_id}-${doc.department_name}`} className="hover:bg-[var(--surface-sunk)]/70">
                         <td className="py-2.5 px-3 align-top">
-                          <div className="font-semibold text-[#141d1b]">{doc.doctor_name}</div>
-                          <div className="text-[11px] text-[#53615e]">{doc.department_name} · {doc.title}</div>
+                          <div className="font-semibold text-[var(--text)]">{doc.doctor_name}</div>
+                          <div className="text-[11px] text-[var(--subtle)]">{doc.department_name} · {doc.title}</div>
                         </td>
                         {scheduleDates.map(d => {
                           const cell = doc.slots[d]
@@ -458,7 +458,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                             const subSlots = Array.isArray(shift.time_slots) ? shift.time_slots as Row[] : []
                             const suspended = asNumber(shift.status, 1) === 0
                             return (
-                              <div className={`p-1.5 rounded ${suspended ? 'bg-[#fef2f1] text-[#b42318]' : `${toneBg} ${toneText}`} text-[11px]`}>
+                              <div className={`p-1.5 rounded ${suspended ? 'bg-[#fef2f1] text-[var(--danger)]' : `${toneBg} ${toneText}`} text-[11px]`}>
                                 <div className="flex items-center justify-between gap-1.5 font-medium whitespace-nowrap">
                                   <span>{label} {suspended ? '停诊' : `余${asText(shift.remain_num)}/${asText(shift.total_num, '20')}`}</span>
                                   <span className="flex items-center gap-1.5 shrink-0">
@@ -482,7 +482,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                                 {isEditing && editingCell && (
                                   <div className="mt-1.5 pt-1.5 border-t border-black/10 flex flex-wrap items-center gap-1">
                                     <input className="w-12 px-1 py-0.5 rounded border border-[#cbd5e1] bg-white text-[#0f172a]" inputMode="numeric" value={editingCell.totalNum} onChange={e => setEditingCell({ ...editingCell, totalNum: e.target.value })} />
-                                    <button type="button" className="px-1.5 py-0.5 rounded bg-[#0f5c63] text-white" disabled={updateFrontdeskSchedule.isPending} onClick={() => updateFrontdeskSchedule.mutate({ scheduleId: sid, totalNum: Number(editingCell.totalNum || 20), status: editingCell.status })}>保存</button>
+                                    <button type="button" className="px-1.5 py-0.5 rounded bg-[var(--action)] text-white" disabled={updateFrontdeskSchedule.isPending} onClick={() => updateFrontdeskSchedule.mutate({ scheduleId: sid, totalNum: Number(editingCell.totalNum || 20), status: editingCell.status })}>保存</button>
                                     <button type="button" className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] text-[#0f172a]" disabled={updateFrontdeskSchedule.isPending} onClick={() => updateFrontdeskSchedule.mutate({ scheduleId: sid, totalNum: Number(editingCell.totalNum || 20), status: editingCell.status === 1 ? 0 : 1 })}>
                                       {editingCell.status === 1 ? '停诊' : '恢复'}
                                     </button>
@@ -493,8 +493,8 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                           }
                           return (
                             <td key={d} className="py-2 px-2 align-top space-y-1 tabular-nums">
-                              {renderShift(cell?.am, '上午', 'bg-[#e9f7f0]', 'text-[#0b6e44]')}
-                              {renderShift(cell?.pm, '下午', 'bg-[#e5f1f2]', 'text-[#0f5c63]')}
+                              {renderShift(cell?.am, '上午', 'bg-[#e9f7f0]', 'text-[var(--success)]')}
+                              {renderShift(cell?.pm, '下午', 'bg-[#e5f1f2]', 'text-[var(--action)]')}
                             </td>
                           )
                         })}
@@ -543,7 +543,7 @@ function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQ
       {mode === 'doctor' && recordWritable && !draftReady && <p className="detail-action-note">先保存病历草稿，再完成接诊。</p>}
       {mode === 'triage' && !triageActionable && <p className="detail-action-note">这条建议已发出补充问题，需等待患者回复后才会重新进入可处理状态。</p>}
       {mode === 'triage' && triageActionable && riskRow && (
-        <div className="p-2.5 rounded-lg bg-[#fef2f1] border border-[#b42318]/20 text-xs text-[#991b1b] space-y-1.5">
+        <div className="p-2.5 rounded-lg bg-[#fef2f1] border border-[var(--danger)]/20 text-xs text-[#991b1b] space-y-1.5">
           <div>命中红旗危急征象：不可直接确认普通门诊；请确认急诊分流或填写备注后转人工医生接管。</div>
           {!reviewNote.trim() && (
             <button type="button" className="underline font-medium" onClick={() => setReviewNote('高风险症状已核对，立即转急诊/人工医生接管。')}>
@@ -553,9 +553,9 @@ function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQ
         </div>
       )}
       {mode === 'frontdesk' && !closedRegistrationStatuses.includes(registrationState) && (
-        <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4] space-y-2 mb-2 text-xs">
-          <div className="font-semibold text-[#141d1b]">改约换号（调整医生或时段）</div>
-          <select className="w-full px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={rescheduleTargetId} onChange={e => setRescheduleTargetId(e.target.value)}>
+        <div className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)] space-y-2 mb-2 text-xs">
+          <div className="font-semibold text-[var(--text)]">改约换号（调整医生或时段）</div>
+          <select className="w-full px-2.5 py-1.5 rounded border border-[var(--line)] bg-white" value={rescheduleTargetId} onChange={e => setRescheduleTargetId(e.target.value)}>
             <option value="">选择可约目标排班…</option>
             {scheduleRows.filter(s => asNumber(s.status, 1) === 1 && asNumber(s.remain_num) > 0).slice(0, 40).map(s => (
               <option key={String(s.schedule_id)} value={String(s.schedule_id)}>

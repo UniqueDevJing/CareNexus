@@ -91,41 +91,41 @@ function Evidence({ data, review, confirmingDoc, setConfirmingDoc }: { data: Row
     <Panel>
       <SectionHeading eyebrow="RAG 知识检索引擎" title="循证知识库实时检索与录入" meta="仅已通过来源核验或临床审核的指南片段可被 RAG 召回。" />
       <div className="px-6 pb-5 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-        <div className="space-y-2.5 p-3.5 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
-          <div className="font-semibold text-[#141d1b]">测试 RAG 混合检索召回</div>
+        <div className="space-y-2.5 p-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+          <div className="font-semibold text-[var(--text)]">测试 RAG 混合检索召回</div>
           <div className="flex gap-2">
-            <input className="flex-1 px-3 py-1.5 rounded-lg border border-[#e2dfd7] bg-white" value={ragQuery} onChange={e => setRagQuery(e.target.value)} placeholder="输入主诉或临床关键词（如：胸痛、头痛、哮喘）" />
+            <input className="flex-1 px-3 py-1.5 rounded-lg border border-[var(--line)] bg-white" value={ragQuery} onChange={e => setRagQuery(e.target.value)} placeholder="输入主诉或临床关键词（如：胸痛、头痛、哮喘）" />
             <button type="button" className="button button--primary" disabled={!ragQuery.trim() || testRag.isPending} onClick={() => testRag.mutate()}>
               {testRag.isPending ? '检索中…' : '检索测试'}
             </button>
           </div>
-          {ragError && <div className="text-[#b42318]">{ragError}</div>}
+          {ragError && <div className="text-[var(--danger)]">{ragError}</div>}
           {ragResults && (
             <div className="max-h-44 overflow-y-auto space-y-2 pt-1">
               {ragResults.length ? ragResults.map((hit, idx) => (
-                <div key={idx} className="p-2 rounded-lg bg-white border border-[#e2dfd7]">
-                  <div className="flex justify-between gap-2 font-semibold text-[#0f5c63]">
+                <div key={idx} className="p-2 rounded-lg bg-white border border-[var(--line)]">
+                  <div className="flex justify-between gap-2 font-semibold text-[var(--action)]">
                     <span>{asText(hit.source_title, '指南片段')}</span>
                     <span>score {asText(hit.score)}</span>
                   </div>
-                  <p className="text-[#414d4a] mt-1">{asText(hit.content)}</p>
+                  <p className="text-[var(--muted)] mt-1">{asText(hit.content)}</p>
                 </div>
-              )) : <div className="text-[#53615e]">未命中已审核通过的知识片段。</div>}
+              )) : <div className="text-[var(--subtle)]">未命中已审核通过的知识片段。</div>}
             </div>
           )}
         </div>
-        <div className="space-y-2 p-3.5 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
-          <div className="font-semibold text-[#141d1b]">录入新指南摘要（入库后需审核才进入 RAG）</div>
+        <div className="space-y-2 p-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+          <div className="font-semibold text-[var(--text)]">录入新指南摘要（入库后需审核才进入 RAG）</div>
           <div className="flex gap-2">
-            <select className="px-2.5 py-1.5 rounded-lg border border-[#e2dfd7] bg-white" value={newBaseId} onChange={e => setNewBaseId(e.target.value)}>
+            <select className="px-2.5 py-1.5 rounded-lg border border-[var(--line)] bg-white" value={newBaseId} onChange={e => setNewBaseId(e.target.value)}>
               {baseRows.map(b => <option key={String(b.id)} value={String(b.id)}>{asText(b.name)}</option>)}
             </select>
-            <input className="flex-1 px-3 py-1.5 rounded-lg border border-[#e2dfd7] bg-white" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="指南标题（如：2026 偏头痛急诊评估共识）" />
+            <input className="flex-1 px-3 py-1.5 rounded-lg border border-[var(--line)] bg-white" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="指南标题（如：2026 偏头痛急诊评估共识）" />
           </div>
-          <textarea rows={2} className="w-full px-3 py-1.5 rounded-lg border border-[#e2dfd7] bg-white" value={newContent} onChange={e => setNewContent(e.target.value)} placeholder="指南核心摘要正文（自动按 400 字切片并向量化）" />
+          <textarea rows={2} className="w-full px-3 py-1.5 rounded-lg border border-[var(--line)] bg-white" value={newContent} onChange={e => setNewContent(e.target.value)} placeholder="指南核心摘要正文（自动按 400 字切片并向量化）" />
           <div className="flex items-center justify-between">
-            {addDoc.isSuccess && <span className="text-[#0b6e44]">已入库为待审核文档</span>}
-            {addDoc.isError && <span className="text-[#b42318]">录入失败</span>}
+            {addDoc.isSuccess && <span className="text-[var(--success)]">已入库为待审核文档</span>}
+            {addDoc.isError && <span className="text-[var(--danger)]">录入失败</span>}
             <button type="button" className="button button--quiet ml-auto" disabled={!newTitle.trim() || !newContent.trim() || addDoc.isPending} onClick={() => addDoc.mutate()}>
               {addDoc.isPending ? '入库中…' : '录入知识库'}
             </button>

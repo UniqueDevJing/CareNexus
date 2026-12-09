@@ -46,12 +46,12 @@ function AuthShell({ children }: { children: ReactNode }) {
           <span className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 grid place-items-center font-bold text-white">C</span>
           <div>
             <strong className="text-lg tracking-tight block">CareNexus</strong>
-            <span className="text-xs text-[#b8cac4]">智能导诊与全周期就医协同平台</span>
+            <span className="text-xs text-[var(--brand-on-dark-2)]">智能导诊与全周期就医协同平台</span>
           </div>
         </div>
 
         <div className="my-auto py-8 max-w-lg">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-[#b8cac4] mb-5">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-[var(--brand-on-dark-2)] mb-5">
             <Sparkles size={13} />
             临床安全护栏 · 全周期就医证据链
           </span>
@@ -60,13 +60,13 @@ function AuthShell({ children }: { children: ReactNode }) {
             <br />
             都有清晰的下一步。
           </h1>
-          <p className="mt-4 text-sm leading-relaxed text-[#b8cac4]">
+          <p className="mt-4 text-sm leading-relaxed text-[var(--brand-on-dark-2)]">
             患者口语描述、阴阳症状事实账本、红旗急诊拦截、精准分诊挂号与医生三栏协同接诊，沿着同一条可追溯的就医事件闭环推进。
           </p>
 
           {/* 悬浮玻璃态能力预览卡 */}
           <div className="mt-8 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-5 shadow-2xl space-y-3">
-            <div className="flex items-center justify-between text-xs text-[#b8cac4] pb-2 border-b border-white/10">
+            <div className="flex items-center justify-between text-xs text-[var(--brand-on-dark-2)] pb-2 border-b border-white/10">
               <span>就医智能体协同视图</span>
               <span className="px-2 py-0.5 rounded-full bg-[#e9f7f0]/20 text-[#e9f7f0]">安全边界受控</span>
             </div>
@@ -105,8 +105,8 @@ function AuthShell({ children }: { children: ReactNode }) {
 function Brand() {
   return (
     <div className="flex items-center gap-2.5 mb-6 lg:hidden">
-      <span className="w-8 h-8 rounded-lg bg-[#e5f1f2] text-[#0f5c63] font-bold grid place-items-center">C</span>
-      <strong className="text-base text-[#141d1b]">CareNexus</strong>
+      <span className="w-8 h-8 rounded-lg bg-[#e5f1f2] text-[var(--action)] font-bold grid place-items-center">C</span>
+      <strong className="text-base text-[var(--text)]">CareNexus</strong>
     </div>
   )
 }
@@ -139,9 +139,9 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
     <AuthShell>
       <Brand />
       <div className="mb-6">
-        <span className="text-xs font-semibold text-[#0f5c63] tracking-wider uppercase">工作台登录</span>
-        <h2 className="text-2xl font-semibold text-[#141d1b] mt-1">进入你的工作台</h2>
-        <p className="text-xs text-[#53615e] mt-1.5 leading-relaxed">
+        <span className="text-xs font-semibold text-[var(--action)] tracking-wider uppercase">工作台登录</span>
+        <h2 className="text-2xl font-semibold text-[var(--text)] mt-1">进入你的工作台</h2>
+        <p className="text-xs text-[var(--subtle)] mt-1.5 leading-relaxed">
           请使用账号登录，系统会按角色自动加载对应的患者、医护或治理工作区。
         </p>
       </div>
@@ -149,7 +149,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
       {/* 演示环境快捷填入标签（仅开发或显式启用演示标志时展示） */}
       {showDemoAccounts && (
         <div className="mb-5">
-          <span className="block text-[11px] text-[#53615e] mb-2">演示账号快捷填入（默认密码 123456）</span>
+          <span className="block text-[11px] text-[var(--subtle)] mb-2">演示账号快捷填入（默认密码 123456）</span>
           <div className="flex flex-wrap gap-1.5">
             {demoAccounts.map(acc => (
               <button
@@ -158,8 +158,8 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
                 onClick={() => { setUsername(acc.username); setPassword('123456') }}
                 className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
                   username === acc.username
-                    ? 'bg-[#0f5c63] text-white border-[#0f5c63]'
-                    : 'bg-[#f9f8f4] text-[#414d4a] border-black/10 hover:border-[#0f5c63] hover:text-[#0f5c63]'
+                    ? 'bg-[var(--action)] text-white border-[var(--action)]'
+                    : 'bg-[var(--surface-sunk)] text-[var(--muted)] border-black/10 hover:border-[var(--action)] hover:text-[var(--action)]'
                 }`}
               >
                 {acc.label} ({acc.username})
@@ -189,8 +189,8 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
           {loading ? '正在验证账号…' : '登录工作台'}
         </button>
       </form>
-      <p className="text-xs text-[#53615e] mt-5 text-center">
-        还没有患者账号？<Link className="text-[#0f5c63] font-medium hover:underline" to="/register">注册患者账号</Link>
+      <p className="text-xs text-[var(--subtle)] mt-5 text-center">
+        还没有患者账号？<Link className="text-[var(--action)] font-medium hover:underline" to="/register">注册患者账号</Link>
       </p>
     </AuthShell>
   )
@@ -233,9 +233,9 @@ export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void 
     <AuthShell>
       <Brand />
       <div className="mb-5">
-        <span className="text-xs font-semibold text-[#0f5c63] tracking-wider uppercase">患者注册</span>
-        <h2 className="text-2xl font-semibold text-[#141d1b] mt-1">注册患者账号</h2>
-        <p className="text-xs text-[#53615e] mt-1">注册后直接进入个人导诊与健康档案工作台。</p>
+        <span className="text-xs font-semibold text-[var(--action)] tracking-wider uppercase">患者注册</span>
+        <h2 className="text-2xl font-semibold text-[var(--text)] mt-1">注册患者账号</h2>
+        <p className="text-xs text-[var(--subtle)] mt-1">注册后直接进入个人导诊与健康档案工作台。</p>
       </div>
       <form onSubmit={submit}>
         <label className="input-field"><span>账号</span><div className="input-with-icon"><KeyRound size={16} /><input value={form.username} onChange={event => update('username')(event.target.value)} autoComplete="username" required placeholder="4-32 位字母、数字或下划线" /></div></label>
@@ -252,8 +252,8 @@ export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void 
         {error && <div className="form-error mb-3" role="alert">{error}</div>}
         <button className="button button--primary button--login" disabled={loading}>{loading ? '正在创建账号…' : '注册并进入工作台'}</button>
       </form>
-      <p className="text-xs text-[#53615e] mt-4 text-center">
-        已有账号？<Link className="text-[#0f5c63] font-medium hover:underline" to="/login">返回登录</Link>
+      <p className="text-xs text-[var(--subtle)] mt-4 text-center">
+        已有账号？<Link className="text-[var(--action)] font-medium hover:underline" to="/login">返回登录</Link>
       </p>
     </AuthShell>
   )

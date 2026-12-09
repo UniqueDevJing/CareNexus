@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { ApiError } from '../lib/api'
 import { asText } from '../lib/types'
+import { Skeleton } from './ui/skeleton'
 
 export function PageHeader({ eyebrow, title, description, actions }: { eyebrow: string; title: string; description: string; actions?: ReactNode }) {
   return <header className="page-header"><div className="page-header-copy">{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="page-header-actions">{actions}</div>}</header>
@@ -25,7 +26,20 @@ export function Panel({ children, className = '' }: { children: ReactNode; class
 }
 
 export function QueryState<T>({ query, onRetry, children }: { query: UseQueryResult<T>; onRetry?: () => void; children: ReactNode }) {
-  if (query.isPending) return <div className="query-state" role="status" aria-live="polite"><LoaderCircle className="spin" size={20} /><span>正在读取业务数据</span></div>
+  if (query.isPending) {
+    return (
+      <div className="query-state flex-col items-stretch gap-2.5" role="status" aria-live="polite">
+        <div className="flex items-center gap-2 text-xs text-[var(--subtle)]">
+          <LoaderCircle className="spin" size={16} />
+          <span>正在读取业务数据</span>
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-4 w-full" />
+        </div>
+      </div>
+    )
+  }
   if (query.isError) {
     const forbidden = query.error instanceof ApiError && query.error.status === 403
     return <div className="query-state query-state--error" role="alert"><AlertCircle size={20} /><div><strong>{forbidden ? '当前角色无权访问这部分数据' : '数据暂时无法读取'}</strong><span>{query.error instanceof Error ? query.error.message : '请稍后重试'}</span></div>{onRetry && <button type="button" className="button button--quiet" onClick={onRetry}><RefreshCw size={15} />重试</button>}</div>
