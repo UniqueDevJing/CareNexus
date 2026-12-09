@@ -149,7 +149,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .breadcrumb strong { color: var(--text); font-weight: 600; }
 .breadcrumb i { color: var(--line-strong); font-style: normal; }
 .toolbar-note { margin-left: auto; color: var(--subtle); font-size: 11px; }
-.page-stack { width: 100%; max-width: 1520px; margin: 0 auto; padding: 38px clamp(24px, 4vw, 60px) 84px; animation: room-enter var(--dur-base) var(--ease-enter) both; }
+.page-stack { width: 100%; max-width: 1520px; margin: 0 auto; padding: 24px clamp(20px, 3vw, 48px) 48px; animation: room-enter var(--dur-base) var(--ease-enter) both; }
 
 /* ---------- Page chrome ---------- */
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
@@ -376,7 +376,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .queue-panel { border-color: var(--line-strong); }
 .detail-scrim { display: none; }
 .queue-tools { display: grid; gap: 10px; padding: 0 24px 18px; }
-.queue-list { display: grid; border-top: 1px solid var(--line); }
+.queue-list { display: grid; border-top: 1px solid var(--line); max-height: 520px; overflow-y: auto; }
 .queue-item { display: grid; grid-template-columns: 8px minmax(0, 1fr) minmax(112px, .34fr); gap: 12px; align-items: start; width: 100%; min-height: 118px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; }
 .queue-item:hover { background: var(--surface-muted); }
 .queue-item.is-selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
@@ -453,7 +453,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .governance-chain b { color: var(--subtle); font-weight: 500; }
 .governance-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: 16px; align-items: start; }
 .governance-relation-panel { padding-bottom: 24px; }
-.governance-list, .evidence-list, .ops-list { gap: 0; padding: 0 24px 24px; }
+.governance-list, .evidence-list, .ops-list { gap: 0; padding: 0 24px 24px; max-height: 480px; overflow-y: auto; }
 .governance-row, .evidence-row, .ops-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .governance-row { align-items: flex-start; }
 .governance-row--rule, .governance-row--symptom, .governance-row--review { grid-template-columns: auto minmax(0, 1fr); }
@@ -513,7 +513,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .ops-copy > span, .ops-detail > span, .ops-detail small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .ops-row-title .status-pill { flex: 0 0 auto; }
 .ops-detail { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
-.ops-audit-list, .ops-account-list { display: grid; gap: 0; padding: 0 24px 24px; }
+.ops-audit-list, .ops-account-list { display: grid; gap: 0; padding: 0 24px 24px; max-height: 500px; overflow-y: auto; }
+.ops-runs-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+@media (max-width: 1024px) { .ops-runs-split { grid-template-columns: 1fr; } }
 .ops-audit-row { display: grid; grid-template-columns: minmax(100px, .7fr) minmax(130px, .85fr) minmax(130px, 1fr) minmax(130px, 1fr) minmax(180px, 1.5fr); gap: 14px; align-items: start; padding: 14px 0; border-top: 1px solid var(--line); }
 .ops-audit-field, .ops-audit-result { display: grid; gap: 5px; min-width: 0; }
 .ops-audit-field span, .ops-audit-result span { color: var(--subtle); font-size: var(--fs-xs); }

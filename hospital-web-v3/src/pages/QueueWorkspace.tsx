@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, ClipboardCheck, Clock3, FileClock, FileText, Filter, PackageCheck, RefreshCw, Search, UserRound, X } from 'lucide-react'
+import { AlertTriangle, Calendar, Check, ClipboardCheck, Clock3, FileClock, FileText, Filter, PackageCheck, RefreshCw, Search, UserRound, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { asBoolean, asNumber, asRows, asText, dateText, humanStatus, parseServerTime, periodText, registrationStatus, type Row } from '../lib/types'
@@ -120,10 +120,15 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const [overrideDeptId, setOverrideDeptId] = useState('')
   const [overrideDoctorId, setOverrideDoctorId] = useState('')
   const [examResultDraft, setExamResultDraft] = useState<Record<string, string>>({})
+  const [workspaceTab, setWorkspaceTab] = useState<'queue' | 'schedule' | 'pharmacy' | 'exams' | 'tasks'>('queue')
+  const [scheduleDept, setScheduleDept] = useState('')
+  const [scheduleSearch, setScheduleSearch] = useState('')
+  useEffect(() => { setWorkspaceTab('queue') }, [mode])
   const search = params.get('q') || ''
   const filter = params.get('status') || '全部'
   const requests = useQuery({ queryKey: [mode, 'queue'], queryFn: () => mode === 'frontdesk' ? api.get<Row[]>('/frontdesk/requests') : mode === 'triage' ? api.get<Row[]>('/triage/inbox') : api.get<Row[]>('/doctor/registrations'), refetchInterval: 20000, refetchIntervalInBackground: false })
   const schedule = useQuery({ queryKey: ['frontdesk-schedule'], enabled: mode === 'frontdesk', queryFn: () => api.get<Row[]>('/frontdesk/schedule') })
+  const schedulePolicy = useQuery({ queryKey: ['frontdesk-schedule-policy'], enabled: mode === 'frontdesk', queryFn: () => api.get<Row>('/frontdesk/schedule/policy') })
   const agentTasks = useQuery({ queryKey: ['doctor-agent-tasks'], enabled: mode === 'doctor', queryFn: () => api.get<Row[]>('/doctor/agent-tasks') })
   const pharmacy = useQuery({ queryKey: ['nurse-pharmacy-queue'], enabled: mode === 'triage', queryFn: () => api.get<Row[]>('/nurse/pharmacy/queue') })
   const examQueue = useQuery({ queryKey: ['nurse-exam-queue'], enabled: mode === 'triage', queryFn: () => api.get<Row[]>('/nurse/exam-orders/queue') })
@@ -178,11 +183,64 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
     setParams(next)
   }
 
+  const scheduleRows = asRows(schedule.data)
+  const scheduleDepts = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const r of scheduleRows) {
+      const name = asText(r.department_name, '')
+      if (name) map.set(name, name)
+    }
+    return [...map.keys()]
+  }, [scheduleRows])
+  const scheduleDates = useMemo(() => [...new Set(scheduleRows.map(r => asText(r.work_date, '')).filter(Boolean))].sort().slice(0, 7), [scheduleRows])
+  const scheduleDoctors = useMemo(() => {
+    const map = new Map<string, { doctor_id: string; doctor_name: string; title: string; department_name: string; slots: Record<string, { am?: Row; pm?: Row }> }>()
+    for (const r of scheduleRows) {
+      const dept = asText(r.department_name, '')
+      const docName = asText(r.doctor_name, '')
+      if (scheduleDept && dept !== scheduleDept) continue
+      if (scheduleSearch && !`${docName} ${dept}`.toLowerCase().includes(scheduleSearch.toLowerCase())) continue
+      const key = `${r.doctor_id}-${dept}`
+      if (!map.has(key)) map.set(key, { doctor_id: String(r.doctor_id), doctor_name: docName, title: asText(r.title, '医师'), department_name: dept, slots: {} })
+      const entry = map.get(key)!
+      const d = asText(r.work_date, '')
+      if (!entry.slots[d]) entry.slots[d] = {}
+      if (String(r.period).toUpperCase() === 'AM') entry.slots[d].am = r
+      else entry.slots[d].pm = r
+    }
+    return [...map.values()]
+  }, [scheduleRows, scheduleDept, scheduleSearch])
+
   return <div className="page-stack">
     <PageHeader eyebrow="" title={config.title} description={config.description} actions={<button type="button" className="button button--quiet" onClick={() => requests.refetch()} disabled={requests.isFetching} aria-busy={requests.isFetching}><RefreshCw size={15} />{requests.isFetching ? '刷新中' : '刷新队列'}</button>} />
     <div className="queue-context-strip"><strong>{filteredRows.length} 条当前记录</strong><span>数据来源：{config.source}</span><span>操作边界：{config.boundary}</span></div>
+    <div className="flex flex-wrap items-center gap-2 mb-3">
+      <button type="button" className={`button ${workspaceTab === 'queue' ? 'button--primary' : 'button--quiet'}`} onClick={() => setWorkspaceTab('queue')}>
+        {config.queueTitle} ({sourceRows.length})
+      </button>
+      {mode === 'frontdesk' && (
+        <button type="button" className={`button ${workspaceTab === 'schedule' ? 'button--primary' : 'button--quiet'}`} onClick={() => setWorkspaceTab('schedule')}>
+          <Calendar size={15} />科室医生排班表 ({scheduleDoctors.length || scheduleRows.length})
+        </button>
+      )}
+      {mode === 'triage' && (
+        <>
+          <button type="button" className={`button ${workspaceTab === 'pharmacy' ? 'button--primary' : 'button--quiet'}`} onClick={() => setWorkspaceTab('pharmacy')}>
+            <PackageCheck size={15} />待发药处方 ({asRows(pharmacy.data).length})
+          </button>
+          <button type="button" className={`button ${workspaceTab === 'exams' ? 'button--primary' : 'button--quiet'}`} onClick={() => setWorkspaceTab('exams')}>
+            <FileText size={15} />待回填检查 ({asRows(examQueue.data).length})
+          </button>
+        </>
+      )}
+      {mode === 'doctor' && (
+        <button type="button" className={`button ${workspaceTab === 'tasks' ? 'button--primary' : 'button--quiet'}`} onClick={() => setWorkspaceTab('tasks')}>
+          Agent 交接 ({asRows(agentTasks.data).length})
+        </button>
+      )}
+    </div>
     {mode === 'triage' && triageNotice && <div className="notice notice--success" role="status"><Check size={16} /><span>{triageNotice}</span><button type="button" className="button button--quiet" onClick={() => setTriageNotice('')}>知道了</button></div>}
-    <div className="space-y-4">
+    {workspaceTab === 'queue' && <div className="space-y-4">
       <Panel className="queue-panel">
         <SectionHeading eyebrow="工作队列" title={config.queueTitle} meta={<span>{sourceRows.length} 条原始记录</span>} />
         <div className="queue-tools">
@@ -231,11 +289,94 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
           )}
         </SheetContent>
       </Sheet>
-    </div>
-    {mode === 'frontdesk' && <Panel className="secondary-board"><SectionHeading eyebrow="近期排班" title="近期号源" meta="只显示可被服务台处理的排班信息。" /><QueryState query={schedule}>{asRows(schedule.data).length ? <div className="schedule-grid">{asRows(schedule.data).slice(0, 12).map(row => <div className="schedule-card" key={String(row.schedule_id)}><strong>{asText(row.department_name)}</strong><span>{asText(row.doctor_name)} · {dateText(row.work_date)} {periodText(row.period)}</span><StatusPill value={`余 ${asText(row.remain_num)}`} tone="positive" /></div>)}</div> : <EmptyState title="暂无近期号源" description="排班接口当前没有返回可用数据。" />}</QueryState></Panel>}
-    {mode === 'doctor' && <Panel className="secondary-board"><SectionHeading eyebrow="智能体交接" title="Agent 交接任务" meta="任务只提供上下文，不替医生做结论。" /><div className="handoff-list">{asRows(agentTasks.data).slice(0, 4).map(task => <div key={String(task.id || task.task_id)}><span>{asText(task.title, asText(task.task_type))}</span><StatusPill value={humanStatus(task.status)} /></div>)}{!asRows(agentTasks.data).length && <EmptyState title="暂无 Agent 交接任务" description="当前没有需要医生接管的任务。" />}</div></Panel>}
-    {mode === 'triage' && <Panel className="secondary-board"><SectionHeading eyebrow="药房发药" title="待发药处方" meta="只显示已支付且未完成发药的处方。" /><QueryState query={pharmacy} onRetry={() => pharmacy.refetch()}>{asRows(pharmacy.data).length ? <div className="handoff-list">{asRows(pharmacy.data).map(row => <div key={String(row.prescription_id)}><span><strong>{asText(row.patient_name, '未命名患者')}</strong><small>{asText(row.doctor_name, '医生未提供')} · {asText(row.prescription_id)}</small></span><button type="button" className="button button--quiet" disabled={dispense.isPending} onClick={() => dispense.mutate(asNumber(row.prescription_id))}><PackageCheck size={15} />发药</button></div>)}</div> : <EmptyState icon={<PackageCheck size={18} />} title="暂无待发药处方" description="支付完成的处方会自动进入这里。" />}</QueryState></Panel>}
-{mode === 'triage' && <Panel className="secondary-board"><SectionHeading eyebrow="检查回填" title="待回填检查结果" meta="只包含已支付且仍可录入结果的检查单。" /><QueryState query={examQueue} onRetry={() => examQueue.refetch()}>{asRows(examQueue.data).length ? <div className="handoff-list">{asRows(examQueue.data).map(row => { const id = asNumber(row.exam_id); const draft = examResultDraft[String(id)] || ''; return <div className="exam-result-row" key={String(row.exam_id)}><span><strong>{asText(row.patient_name, '未命名患者')} · {asText(row.item_name)}</strong><small>{asText(row.department_name, '未匹配科室')} · {asText(row.doctor_name, '医生未提供')} · ¥{asText(row.fee, '0.00')} · {humanStatus(row.status)}</small></span><label className="input-field"><span>检查结果</span><input value={draft} onChange={event => setExamResultDraft(previous => ({ ...previous, [String(id)]: event.target.value }))} placeholder="填写可回看的检查结论" /></label><button type="button" className="button button--quiet" disabled={recordExamResult.isPending || !draft.trim()} onClick={() => recordExamResult.mutate(id)}>{recordExamResult.isPending ? '回填中' : '回填结果'}</button></div> })}</div> : <EmptyState icon={<FileText size={18} />} title="暂无待回填检查" description="已支付且尚未出结果的检查单会自动进入这里。" />}</QueryState>{recordExamResult.isError && <div className="action-error" role="alert"><AlertTriangle size={16} /><span>{actionErrorText(recordExamResult.error)}</span></div>}</Panel>}
+    </div>}
+    {mode === 'frontdesk' && workspaceTab === 'schedule' && (
+      <div className="space-y-4">
+        <Panel>
+          <SectionHeading eyebrow="排班设计安排逻辑" title="门诊排班与号源调度规则" meta="实时读取服务端排班策略（ScheduleAvailabilityPolicy & Initializer）。" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 px-6 pb-4">
+            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
+              <div className="text-xs text-[#53615e]">滚动排班窗口</div>
+              <div className="text-base font-semibold text-[#141d1b] mt-0.5">未来 {asText(schedulePolicy.data?.windowDays, '7')} 天（AM/PM）</div>
+            </div>
+            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
+              <div className="text-xs text-[#53615e]">当日截单门禁</div>
+              <div className="text-base font-semibold text-[#141d1b] mt-0.5">上午 {asText(schedulePolicy.data?.amCutoff, '12:00')} · 下午 {asText(schedulePolicy.data?.pmCutoff, '18:00')}</div>
+            </div>
+            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
+              <div className="text-xs text-[#53615e]">单时段标准号源</div>
+              <div className="text-base font-semibold text-[#141d1b] mt-0.5">{asText(schedulePolicy.data?.defaultQuota, '20')} 号 / 医生 / 时段</div>
+            </div>
+            <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4]">
+              <div className="text-xs text-[#53615e]">防超卖与同科兜底</div>
+              <div className="text-base font-semibold text-[#141d1b] mt-0.5">FOR UPDATE 锁 · 自动补班</div>
+            </div>
+          </div>
+          {Array.isArray(schedulePolicy.data?.rules) && (
+            <ul className="px-6 pb-5 space-y-1.5 text-xs text-[#414d4a] list-disc list-inside">
+              {(schedulePolicy.data.rules as string[]).map((rule, idx) => <li key={idx}>{rule}</li>)}
+            </ul>
+          )}
+        </Panel>
+        <Panel>
+          <SectionHeading eyebrow="科室医生排班矩阵" title="科室医生 7 日排班表" meta={`覆盖 ${scheduleDepts.length} 个科室 · ${scheduleDoctors.length} 位出诊医生`} />
+          <div className="flex flex-wrap items-center gap-3 px-6 pb-4">
+            <select className="px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-white" value={scheduleDept} onChange={e => setScheduleDept(e.target.value)} aria-label="筛选排班科室">
+              <option value="">全部科室 ({scheduleDepts.length})</option>
+              {scheduleDepts.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+            <label className="search-box max-w-xs">
+              <Search size={15} />
+              <input value={scheduleSearch} onChange={e => setScheduleSearch(e.target.value)} placeholder="搜索医生姓名或科室" />
+            </label>
+          </div>
+          <QueryState query={schedule}>
+            {scheduleDoctors.length ? (
+              <div className="overflow-x-auto max-h-[460px] overflow-y-auto px-6 pb-6">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 bg-[#f9f8f4] z-10 border-b border-[#e2dfd7]">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold text-[#141d1b] min-w-[140px]">科室 / 医生</th>
+                      {scheduleDates.map(d => <th key={d} className="py-2.5 px-2 font-semibold text-[#141d1b] min-w-[116px] tabular-nums">{dateText(d)}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#efede6]">
+                    {scheduleDoctors.map(doc => (
+                      <tr key={`${doc.doctor_id}-${doc.department_name}`} className="hover:bg-[#f9f8f4]/70">
+                        <td className="py-2.5 px-3 align-top">
+                          <div className="font-semibold text-[#141d1b]">{doc.doctor_name}</div>
+                          <div className="text-[11px] text-[#53615e]">{doc.department_name} · {doc.title}</div>
+                        </td>
+                        {scheduleDates.map(d => {
+                          const cell = doc.slots[d]
+                          return (
+                            <td key={d} className="py-2 px-2 align-top space-y-1 tabular-nums">
+                              {cell?.am ? (
+                                <div className="px-2 py-0.5 rounded bg-[#e9f7f0] text-[#0b6e44] text-[11px] font-medium">
+                                  上午 余 {asText(cell.am.remain_num)}/{asText(cell.am.total_num, '20')}
+                                </div>
+                              ) : <div className="text-[11px] text-[#94a3b8]">上午 —</div>}
+                              {cell?.pm ? (
+                                <div className="px-2 py-0.5 rounded bg-[#e5f1f2] text-[#0f5c63] text-[11px] font-medium">
+                                  下午 余 {asText(cell.pm.remain_num)}/{asText(cell.pm.total_num, '20')}
+                                </div>
+                              ) : <div className="text-[11px] text-[#94a3b8]">下午 —</div>}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <EmptyState title="暂无匹配排班" description="请切换科室或清空医生搜索条件。" />}
+          </QueryState>
+        </Panel>
+      </div>
+    )}
+    {mode === 'doctor' && workspaceTab === 'tasks' && <Panel className="secondary-board"><SectionHeading eyebrow="智能体交接" title="Agent 交接任务" meta="任务只提供上下文，不替医生做结论。" /><div className="handoff-list">{asRows(agentTasks.data).slice(0, 12).map(task => <div key={String(task.id || task.task_id)}><span>{asText(task.title, asText(task.task_type))}</span><StatusPill value={humanStatus(task.status)} /></div>)}{!asRows(agentTasks.data).length && <EmptyState title="暂无 Agent 交接任务" description="当前没有需要医生接管的任务。" />}</div></Panel>}
+    {mode === 'triage' && workspaceTab === 'pharmacy' && <Panel className="secondary-board"><SectionHeading eyebrow="药房发药" title="待发药处方" meta="只显示已支付且未完成发药的处方。" /><QueryState query={pharmacy} onRetry={() => pharmacy.refetch()}>{asRows(pharmacy.data).length ? <div className="handoff-list">{asRows(pharmacy.data).map(row => <div key={String(row.prescription_id)}><span><strong>{asText(row.patient_name, '未命名患者')}</strong><small>{asText(row.doctor_name, '医生未提供')} · {asText(row.prescription_id)}</small></span><button type="button" className="button button--quiet" disabled={dispense.isPending} onClick={() => dispense.mutate(asNumber(row.prescription_id))}><PackageCheck size={15} />发药</button></div>)}</div> : <EmptyState icon={<PackageCheck size={18} />} title="暂无待发药处方" description="支付完成的处方会自动进入这里。" />}</QueryState></Panel>}
+    {mode === 'triage' && workspaceTab === 'exams' && <Panel className="secondary-board"><SectionHeading eyebrow="检查回填" title="待回填检查结果" meta="只包含已支付且仍可录入结果的检查单。" /><QueryState query={examQueue} onRetry={() => examQueue.refetch()}>{asRows(examQueue.data).length ? <div className="handoff-list">{asRows(examQueue.data).map(row => { const id = asNumber(row.exam_id); const draft = examResultDraft[String(id)] || ''; return <div className="exam-result-row" key={String(row.exam_id)}><span><strong>{asText(row.patient_name, '未命名患者')} · {asText(row.item_name)}</strong><small>{asText(row.department_name, '未匹配科室')} · {asText(row.doctor_name, '医生未提供')} · ¥{asText(row.fee, '0.00')} · {humanStatus(row.status)}</small></span><label className="input-field"><span>检查结果</span><input value={draft} onChange={event => setExamResultDraft(previous => ({ ...previous, [String(id)]: event.target.value }))} placeholder="填写可回看的检查结论" /></label><button type="button" className="button button--quiet" disabled={recordExamResult.isPending || !draft.trim()} onClick={() => recordExamResult.mutate(id)}>{recordExamResult.isPending ? '回填中' : '回填结果'}</button></div> })}</div> : <EmptyState icon={<FileText size={18} />} title="暂无待回填检查" description="已支付且尚未出结果的检查单会自动进入这里。" />}</QueryState>{recordExamResult.isError && <div className="action-error" role="alert"><AlertTriangle size={16} /><span>{actionErrorText(recordExamResult.error)}</span></div>}</Panel>}
   </div>
 }
 

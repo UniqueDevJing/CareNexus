@@ -23,11 +23,14 @@ public class FrontdeskController {
     private final Db db;
     private final com.hospital.v2.service.CareEpisodeService episodes;
     private final PaymentService payments;
+    private final com.hospital.v2.config.HospitalProps props;
 
-    public FrontdeskController(Db db, com.hospital.v2.service.CareEpisodeService episodes, PaymentService payments) {
+    public FrontdeskController(Db db, com.hospital.v2.service.CareEpisodeService episodes,
+                               PaymentService payments, com.hospital.v2.config.HospitalProps props) {
         this.db = db;
         this.episodes = episodes;
         this.payments = payments;
+        this.props = props;
     }
 
     @GetMapping("/requests")
@@ -49,10 +52,28 @@ public class FrontdeskController {
     public Result<?> schedule() {
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
         List<Map<String, Object>> rows = db.query("SELECT s.id schedule_id, s.work_date, s.period, s.total_num, s.remain_num, s.status, "
-                + "d.id doctor_id, d.name doctor_name, d.title, dep.name department_name "
+                + "d.id doctor_id, d.name doctor_name, d.title, dep.id department_id, dep.name department_name "
                 + "FROM doctor_schedule s JOIN doctor d ON d.id=s.doctor_id JOIN department dep ON dep.id=s.department_id "
-                + "WHERE s.work_date>=:today ORDER BY s.work_date, s.period, dep.id LIMIT 120", Map.of("today", today));
+                + "WHERE s.work_date>=:today ORDER BY dep.id, d.id, s.work_date, s.period LIMIT 1000", Map.of("today", today));
         return Result.ok(ScheduleAvailabilityPolicy.filter(rows));
+    }
+
+    @GetMapping("/schedule/policy")
+    public Result<?> schedulePolicy() {
+        Map<String, Object> policy = new LinkedHashMap<>();
+        policy.put("timezone", ScheduleAvailabilityPolicy.HOSPITAL_ZONE.getId());
+        policy.put("windowDays", 7);
+        policy.put("amCutoff", "12:00");
+        policy.put("pmCutoff", "18:00");
+        policy.put("defaultQuota", 20);
+        policy.put("autoSeedEnabled", props.getSchedule().isSeedDemo());
+        policy.put("rules", List.of(
+                "滚动排班窗口：按 Asia/Shanghai 时区维持未来 7 天（T+1 ~ T+7）每日 AM/PM 双时段排班，历史排班自动归档不覆盖。",
+                "时段截单门禁：当日上午（AM）12:00 截止、下午（PM）18:00 截止，过期时段由策略层实时过滤不可约。",
+                "标准配额与并发锁：每位医生每时段默认 20 号源；挂号扣号使用 FOR UPDATE 行级悲观锁串行化防超卖，退号自动回补余号。",
+                "同科智能兜底：若 AI 推荐医生当前余号为 0，系统自动检索同科室其他医生可约号源；演示环境启动时自动补齐空缺排班。"
+        ));
+        return Result.ok(policy);
     }
 
     /**
