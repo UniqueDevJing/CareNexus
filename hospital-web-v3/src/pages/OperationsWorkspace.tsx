@@ -77,7 +77,15 @@ function Access({ data, isAdmin }: { data: unknown; isAdmin: boolean }) {
   const doctors = useQuery({ queryKey: ['admin-doctors'], enabled: isAdmin, queryFn: () => api.get<Row[]>('/admin/doctors') })
   const aiModels = useQuery({ queryKey: ['admin-ai-models'], enabled: isAdmin, queryFn: () => api.get<Row[]>('/admin/ai-models') })
   const tools = useQuery({ queryKey: ['admin-tools'], enabled: isAdmin, queryFn: () => api.get<Row[]>('/admin/tools') })
-  const revenue = useQuery({ queryKey: ['admin-revenue'], enabled: isAdmin, queryFn: () => api.get<Row>('/admin/revenue', { period: 'day' }) })
+  const revenue = useQuery({
+    queryKey: ['admin-revenue'],
+    enabled: isAdmin,
+    queryFn: () => api.get<Row>('/admin/revenue', {
+      period: 'daily',
+      start: '2026-01-01',
+      end: new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+    })
+  })
   const [doctorId, setDoctorId] = useState('')
   const [userId, setUserId] = useState('')
   const [toolTestResult, setToolTestResult] = useState('')
