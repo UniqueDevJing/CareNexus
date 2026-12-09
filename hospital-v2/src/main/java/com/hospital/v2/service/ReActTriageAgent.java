@@ -200,6 +200,19 @@ public class ReActTriageAgent {
             Map<String, Object> verified = buildVerified(runId, sessionId, patientId, finalJson, null, t0, steps,
                     new VerificationContext(candidateDepartments, candidateDoctors, fatalFailure, toolCallSeen,
                             knowledgeRetrieved, prefetched.patientProfile()));
+            if (!prefetched.knowledgeHits().isEmpty()) {
+                List<Map<String, Object>> citations = new ArrayList<>();
+                for (Map<String, Object> hit : prefetched.knowledgeHits()) {
+                    Map<String, Object> c = new LinkedHashMap<>();
+                    c.put("title", hit.getOrDefault("source_title", hit.getOrDefault("title", "循证指南")));
+                    c.put("organization", hit.getOrDefault("source_organization", ""));
+                    c.put("score", hit.getOrDefault("score", 0));
+                    String txt = String.valueOf(hit.getOrDefault("content", ""));
+                    c.put("excerpt", txt.length() > 140 ? txt.substring(0, 140) + "…" : txt);
+                    citations.add(c);
+                }
+                verified.put("knowledge_citations", citations);
+            }
             return new TriageResult(runId, verified, steps);
         } catch (RuntimeException e) {
             db.update("UPDATE agent_run SET status='FAILED', steps=:steps, cost_ms=:cost WHERE id=:id",

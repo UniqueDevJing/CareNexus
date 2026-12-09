@@ -750,6 +750,19 @@ export function PatientCase() {
                 <span>分流依据</span>
                 <p>{asText(suggestion.reason, '系统未返回可回看的依据，已保留人工复核边界。')}</p>
               </div>
+              {Array.isArray(suggestion.knowledge_citations) && suggestion.knowledge_citations.length > 0 && (
+                <div className="mt-2.5 p-2.5 rounded-lg border border-[#e2dfd7] bg-[#f9f8f4] space-y-1.5 text-xs">
+                  <div className="font-semibold text-[#0f5c63]">循证医学指南引用（RAG 知识库召回）</div>
+                  {(suggestion.knowledge_citations as Row[]).map((c, idx) => (
+                    <div key={idx} className="text-[11px] text-[#414d4a]">
+                      <strong>《{asText(c.title)}》</strong>
+                      {Boolean(c.organization) && <span> · {asText(c.organization)}</span>}
+                      {Boolean(c.score) && <span className="text-[#0b6e44]">（匹配度 {asText(c.score)}）</span>}
+                      {Boolean(c.excerpt) && <p className="text-[#53615e] mt-0.5">{asText(c.excerpt)}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
               {Boolean(suggestion.manual_question) && (
                 <div className="review-question">
                   <span>人工需要你补充</span>
