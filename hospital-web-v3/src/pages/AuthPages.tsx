@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, KeyRound, LockKeyhole, ShieldCheck, Sparkles, Stethoscope, UserRound } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, Sparkles, Stethoscope, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { canonicalRole, workspaceFor } from '../app/workspaces'
 import type { User } from '../lib/types'
@@ -35,27 +35,32 @@ function toUser(data: AuthPayload): User {
   }
 }
 
-function AuthShell({ children }: { children: ReactNode }) {
+function AuthShell({ mode, children }: { mode: 'login' | 'register'; children: ReactNode }) {
   return (
-    <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC]">
+    <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[var(--bg)]">
       <section
-        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#F8FAFC] relative overflow-hidden auth-brand-panel"
+        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-10 xl:p-14 text-[var(--surface-sunk)] relative overflow-hidden auth-brand-panel"
         aria-label="CareNexus 产品说明"
       >
-        <div className="flex items-center gap-3">
-          <span className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 grid place-items-center font-bold text-white">C</span>
-          <div>
-            <strong className="text-lg tracking-tight block">CareNexus</strong>
-            <span className="text-xs text-[var(--brand-on-dark-2)]">智能导诊与全周期就医协同平台</span>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 grid place-items-center font-bold text-white shadow-sm">C</span>
+            <div>
+              <strong className="text-lg tracking-tight block text-white">CareNexus</strong>
+              <span className="text-xs text-[var(--brand-on-dark-2)]">智能导诊与全周期就医协同平台</span>
+            </div>
           </div>
+          <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] text-[var(--brand-on-dark-2)]">
+            六端临床协同
+          </span>
         </div>
 
-        <div className="my-auto py-8 max-w-lg">
+        <div className="my-auto py-8 max-w-xl">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-[var(--brand-on-dark-2)] mb-5">
             <Sparkles size={13} />
             临床安全护栏 · 全周期就医证据链
           </span>
-          <h1 className="text-4xl font-semibold tracking-tight leading-tight text-white">
+          <h1 className="text-4xl xl:text-[42px] font-semibold tracking-tight leading-[1.18] text-white">
             让每一次就医，
             <br />
             都有清晰的下一步。
@@ -64,22 +69,28 @@ function AuthShell({ children }: { children: ReactNode }) {
             患者口语描述、阴阳症状事实账本、红旗急诊拦截、精准分诊挂号与医生三栏协同接诊，沿着同一条可追溯的就医事件闭环推进。
           </p>
 
+          <div className="mt-6 flex flex-wrap gap-2 text-[11px] text-[var(--brand-on-dark-2)]">
+            <span className="px-2.5 py-1 rounded-lg bg-white/8 border border-white/12">RBAC 六角色隔离</span>
+            <span className="px-2.5 py-1 rounded-lg bg-white/8 border border-white/12">循证医学 RAG 检索</span>
+            <span className="px-2.5 py-1 rounded-lg bg-white/8 border border-white/12">7 日分时段智能排班</span>
+          </div>
+
           {/* 悬浮玻璃态能力预览卡 */}
-          <div className="mt-8 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-5 shadow-2xl space-y-3">
-            <div className="flex items-center justify-between text-xs text-[var(--brand-on-dark-2)] pb-2 border-b border-white/10">
-              <span>就医智能体协同视图</span>
-              <span className="px-2 py-0.5 rounded-full bg-[#e9f7f0]/20 text-[#e9f7f0]">安全边界受控</span>
+          <div className="mt-7 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between text-xs text-[var(--brand-on-dark-2)] pb-2.5 border-b border-white/10">
+              <span className="font-medium text-white">就医智能体协同视图</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--success-soft)]/20 text-[var(--success-soft)]">安全边界受控</span>
             </div>
             <div className="grid grid-cols-1 gap-2.5 text-xs">
-              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5">
+              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5 border border-white/5">
                 <CheckCircle2 size={15} className="text-emerald-300 shrink-0" />
                 <span><strong className="text-white">预问诊与事实账本：</strong>口语自动归一化，阳性/阴性症状患者核对</span>
               </div>
-              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5">
+              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5 border border-white/5">
                 <ShieldCheck size={15} className="text-amber-300 shrink-0" />
                 <span><strong className="text-white">确定性医疗护栏：</strong>孕产/儿童年龄越界拦截，红旗急症 100% 转急诊</span>
               </div>
-              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5">
+              <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5 border border-white/5">
                 <Stethoscope size={15} className="text-cyan-300 shrink-0" />
                 <span><strong className="text-white">医生三栏接诊台：</strong>一键生成现病史草稿、药品目录检索与过敏阻断</span>
               </div>
@@ -87,14 +98,41 @@ function AuthShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <div className="text-xs text-[#87a099] flex items-center justify-between border-t border-white/10 pt-5">
+        <div className="text-xs text-[var(--brand-on-dark-3)] flex items-center justify-between border-t border-white/10 pt-5">
           <span>不同角色进入各自独立授权的工作空间</span>
           <span>数据加密存储 · 辅助导诊不替代诊断</span>
         </div>
       </section>
 
-      <section className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-black/8 p-7 sm:p-9 shadow-lg">
+      <section className="lg:col-span-6 flex items-center justify-center p-5 sm:p-8 lg:p-10">
+        <div className="w-full max-w-[440px] bg-white rounded-2xl border border-[var(--line)] p-6 sm:p-8 shadow-[var(--shadow-lg)]">
+          <Brand />
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--surface-muted)] border border-[var(--line)] mb-6" role="tablist" aria-label="认证方式切换">
+            <Link
+              to="/login"
+              role="tab"
+              aria-selected={mode === 'login'}
+              className={`text-center py-2 rounded-lg text-xs font-medium transition-all ${
+                mode === 'login'
+                  ? 'bg-white text-[var(--text)] shadow-xs'
+                  : 'text-[var(--subtle)] hover:text-[var(--text)]'
+              }`}
+            >
+              工作台登录
+            </Link>
+            <Link
+              to="/register"
+              role="tab"
+              aria-selected={mode === 'register'}
+              className={`text-center py-2 rounded-lg text-xs font-medium transition-all ${
+                mode === 'register'
+                  ? 'bg-white text-[var(--text)] shadow-xs'
+                  : 'text-[var(--subtle)] hover:text-[var(--text)]'
+              }`}
+            >
+              注册患者账号
+            </Link>
+          </div>
           {children}
         </div>
       </section>
@@ -104,9 +142,14 @@ function AuthShell({ children }: { children: ReactNode }) {
 
 function Brand() {
   return (
-    <div className="flex items-center gap-2.5 mb-6 lg:hidden">
-      <span className="w-8 h-8 rounded-lg bg-[#e5f1f2] text-[var(--action)] font-bold grid place-items-center">C</span>
-      <strong className="text-base text-[var(--text)]">CareNexus</strong>
+    <div className="flex items-center justify-between gap-2.5 mb-5 pb-4 border-b border-[var(--line)] lg:hidden">
+      <div className="flex items-center gap-2.5">
+        <span className="w-8 h-8 rounded-lg bg-[var(--action-soft)] text-[var(--action)] border border-[var(--line)] font-bold grid place-items-center">C</span>
+        <div>
+          <strong className="text-sm text-[var(--text)] block leading-tight">CareNexus</strong>
+          <span className="text-[11px] text-[var(--subtle)]">智能导诊与全周期就医平台</span>
+        </div>
+      </div>
     </div>
   )
 }
@@ -116,6 +159,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
   const queryClient = useQueryClient()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -136,12 +180,10 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
   }
 
   return (
-    <AuthShell>
-      <Brand />
-      <div className="mb-6">
-        <span className="text-xs font-semibold text-[var(--action)] tracking-wider uppercase">工作台登录</span>
-        <h2 className="text-2xl font-semibold text-[var(--text)] mt-1">进入你的工作台</h2>
-        <p className="text-xs text-[var(--subtle)] mt-1.5 leading-relaxed">
+    <AuthShell mode="login">
+      <div className="mb-5">
+        <h2 className="text-xl font-semibold text-[var(--text)]">进入你的工作台</h2>
+        <p className="text-xs text-[var(--subtle)] mt-1 leading-relaxed">
           请使用账号登录，系统会按角色自动加载对应的患者、医护或治理工作区。
         </p>
       </div>
@@ -177,13 +219,16 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
             <input value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required placeholder="请输入账号" />
           </div>
         </label>
-        <label className="input-field">
-          <span>密码</span>
-          <div className="input-with-icon">
+        <div className="input-field">
+          <label htmlFor="login-password">密码</label>
+          <div className="input-with-icon relative">
             <LockKeyhole size={16} />
-            <input value={password} onChange={event => setPassword(event.target.value)} type="password" autoComplete="current-password" required placeholder="请输入密码" />
+            <input id="login-password" value={password} onChange={event => setPassword(event.target.value)} type={showPassword ? 'text' : 'password'} autoComplete="current-password" required placeholder="请输入密码" className="pr-9" />
+            <button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? '切换为掩码' : '切换为明文'} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--subtle)] hover:text-[var(--text)] p-1">
+              {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
           </div>
-        </label>
+        </div>
         {error && <div className="form-error mb-3" role="alert">{error}</div>}
         <button className="button button--primary button--login" disabled={loading}>
           {loading ? '正在验证账号…' : '登录工作台'}
@@ -230,11 +275,9 @@ export function RegisterPage({ onSignedIn }: { onSignedIn: (user: User) => void 
   }
 
   return (
-    <AuthShell>
-      <Brand />
+    <AuthShell mode="register">
       <div className="mb-5">
-        <span className="text-xs font-semibold text-[var(--action)] tracking-wider uppercase">患者注册</span>
-        <h2 className="text-2xl font-semibold text-[var(--text)] mt-1">注册患者账号</h2>
+        <h2 className="text-xl font-semibold text-[var(--text)]">注册患者账号</h2>
         <p className="text-xs text-[var(--subtle)] mt-1">注册后直接进入个人导诊与健康档案工作台。</p>
       </div>
       <form onSubmit={submit}>

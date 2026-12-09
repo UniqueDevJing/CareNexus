@@ -2,9 +2,9 @@
 
 # CareNexus
 
-### 基于 LangChain4j + Spring Boot 3.5 + React 19 的门诊智能分诊与六端临床协同系统
+### 基于 LangChain4j 1.15 + Spring Boot 3.5 + React 19 的门诊智能分诊与六端临床协同系统
 
-把患者自然语言预问诊、结构化证据账本、风险分层、预约支付、医生三栏接诊与诊后随访串成一条**状态可追溯、边界确定、人机协同**的医疗工作台。
+把患者自然语言预问诊、循证医学 RAG 检索、结构化证据账本、7 日分时段排班与候补唤醒、模拟 HIS/FHIR R4 与支付沙箱、医生三栏接诊与诊后随访串成一条**状态可追溯、边界确定、人机协同**的医疗工作台。
 
 <p>
   <a href="http://114.215.186.113/CareNexus/"><strong>在线体验入口 →</strong></a>
@@ -175,12 +175,14 @@ CareNexus/
 │       └── security/                     # JWT 鉴权、对象级归属校验、登录限流、AES-256-GCM 加密
 ├── hospital-web-v3/                      # React 19 + TypeScript + Tailwind CSS 4 生产前端
 │   ├── src/pages/
-│   │   ├── PatientCase.tsx               # 患者智能预问诊、事实账本与 Status Hero 就医进展
+│   │   ├── PatientCase.tsx               # 患者智能预问诊、事实账本与分时段选号/候补
+│   │   ├── patient/PatientProgressPage.tsx # Status Hero 就医进展、沙箱支付与病历追踪
 │   │   ├── PatientProfilePage.tsx        # 家庭就诊人切换与健康档案维护
 │   │   ├── DoctorConsultWorkbench.tsx    # 医生三栏接诊台、处方过敏拦截与已锁病历更正
-│   │   ├── QueueWorkspace.tsx            # 分流护士改派与门诊服务台到院签到工作台
-│   │   ├── GovernanceWorkspace.tsx       # 临床治理台（规则、术语与知识来源审核）
-│   │   └── OperationsWorkspace.tsx       # 平台运营台（KPI、Agent 时间线与审计日志）
+│   │   ├── doctor/                       # 医生端 7 日出诊排班与高危复核接管子面板
+│   │   ├── QueueWorkspace.tsx            # 分流护士人工确认/改派与服务台精细化排班矩阵
+│   │   ├── GovernanceWorkspace.tsx       # 临床治理台（规则、术语与循证知识库审核）
+│   │   └── OperationsWorkspace.tsx       # 平台运营台（KPI、HIS/FHIR 网关、AI 模型与 MCP 工具中心）
 │   └── tests/frontend-rebuild.spec.ts    # 28 条桌面/移动端 Playwright E2E 回归测试
 ├── deploy/                               # Docker Compose、Nginx 与部署脚本
 ├── docs/                                 # 架构演进文档与演示媒体资源（docs/assets/）
