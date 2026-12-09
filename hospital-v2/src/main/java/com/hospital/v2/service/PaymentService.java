@@ -5,10 +5,16 @@ import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -16,11 +22,13 @@ import java.util.Map;
 
 /**
  * 账单与支付结算：只把“已落账”的资金变化标记为成功，余额扣减、流水和业务状态在同一事务内完成。
- * 外部微信/支付宝/银行卡的真实签名回调尚未接入；未接入前必须拒绝第三方支付，不能信任客户端 tradeNo。
+ * 外部微信/支付宝/医保提供 HMAC-SHA256 验签沙箱模拟网关；直连 payBill 仍拒绝未验签的第三方渠道。
  */
 @Service
 public class PaymentService {
-    private static final List<String> CHANNELS = List.of("CASH", "WECHAT", "ALIPAY", "CARD", "BALANCE");
+    private static final List<String> CHANNELS = List.of("CASH", "WECHAT", "ALIPAY", "CARD", "BALANCE", "MEDICAL_INSURANCE");
+    private static final List<String> SANDBOX_CHANNELS = List.of("WECHAT", "ALIPAY", "MEDICAL_INSURANCE");
+    private static final byte[] SANDBOX_HMAC_KEY = "carenexus-sandbox-gateway-hmac-2026".getBytes(StandardCharsets.UTF_8);
     private final Db db;
     private final CareEpisodeService episodes;
     private final PaymentWindow window;
@@ -97,6 +105,69 @@ public class PaymentService {
                     "bill", billId, "remark", "支付" + bill.get("bill_type")));
         }
 
+        settlePaidBill(bill, billId, patientId, amount, method, tradeNo, operator, "PAYMENT_SUCCESS");
+    }
+
+    /** 创建微信/支付宝/医保模拟沙箱预支付单，并由服务端签发 HMAC-SHA256 防篡改签名。 */
+    public Map<String, Object> createSandboxOrder(long billId, long patientId, String channel) {
+        String method = text(channel).toUpperCase(Locale.ROOT);
+        if (!SANDBOX_CHANNELS.contains(method)) {
+            throw new BizException("不支持的模拟支付网关渠道：" + method);
+        }
+        Map<String, Object> bill = db.queryOne(
+                "SELECT id,patient_id,bill_type,amount,status,description FROM bill WHERE id=:id AND patient_id=:patient",
+                Map.of("id", billId, "patient", patientId));
+        if (bill == null) throw new BizException("账单不存在或不属于当前患者");
+        if (!"UNPAID".equals(String.valueOf(bill.get("status")))) throw new BizException("账单当前不可支付");
+        BigDecimal amount = decimal(bill.get("amount"));
+        if (amount.signum() <= 0) throw new BizException("账单金额无效");
+
+        String tradeNo = "SANDBOX-" + method + "-" + billId + "-" + System.currentTimeMillis();
+        String signature = signSandbox(billId, patientId, method, tradeNo);
+        BigDecimal insuranceFund = "MEDICAL_INSURANCE".equals(method)
+                ? amount.multiply(new BigDecimal("0.70")).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal selfPay = amount.subtract(insuranceFund);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("billId", billId);
+        out.put("channel", method);
+        out.put("tradeNo", tradeNo);
+        out.put("signature", signature);
+        out.put("totalAmount", amount);
+        out.put("insuranceFundAmount", insuranceFund);
+        out.put("selfPayAmount", selfPay);
+        out.put("gatewayMode", "SANDBOX_SIMULATION");
+        out.put("description", bill.get("description"));
+        return out;
+    }
+
+    /** 验签确认模拟网关回调：校验 HMAC-SHA256 签名后在同一事务内落账。 */
+    @Transactional
+    public void confirmSandboxNotify(long billId, long patientId, String channel,
+                                     String tradeNo, String signature, String operator) {
+        String method = text(channel).toUpperCase(Locale.ROOT);
+        if (!SANDBOX_CHANNELS.contains(method)) throw new BizException("不支持的模拟支付网关渠道");
+        String expected = signSandbox(billId, patientId, method, text(tradeNo));
+        if (text(tradeNo).isBlank() || text(signature).isBlank()
+                || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                text(signature).getBytes(StandardCharsets.UTF_8))) {
+            throw new BizException("模拟支付网关验签失败，已拒绝入账");
+        }
+        Map<String, Object> bill = db.queryOne(
+                "SELECT id,patient_id,bill_type,source_id,amount,status FROM bill "
+                        + "WHERE id=:id AND patient_id=:patient FOR UPDATE",
+                Map.of("id", billId, "patient", patientId));
+        if (bill == null) throw new BizException("账单不存在或不属于当前患者");
+        if (!"UNPAID".equals(String.valueOf(bill.get("status")))) throw new BizException("账单当前不可支付");
+        BigDecimal amount = decimal(bill.get("amount"));
+        if (amount.signum() <= 0) throw new BizException("账单金额无效");
+
+        settlePaidBill(bill, billId, patientId, amount, method, tradeNo, operator, "SANDBOX_PAY_SUCCESS");
+    }
+
+    private void settlePaidBill(Map<String, Object> bill, long billId, long patientId, BigDecimal amount,
+                                String method, String tradeNo, String operator, String auditAction) {
         Map<String, Object> payment = new LinkedHashMap<>();
         payment.put("bill", billId); payment.put("patient", patientId); payment.put("amount", amount);
         payment.put("channel", method); payment.put("trade", text(tradeNo).isBlank() ? null : text(tradeNo));
@@ -112,8 +183,19 @@ public class PaymentService {
                     Map.of("id", bill.get("source_id"), "patient", patientId));
             if (registrationUpdated == 0) throw new BizException("该预约已取消或过期，不能支付");
         }
-        audit(text(operator).isBlank() ? "patient:" + patientId : operator, "PAYMENT_SUCCESS", "bill:" + billId,
-                "patient=" + patientId + ", type=" + bill.get("bill_type") + ", amount=" + amount);
+        audit(text(operator).isBlank() ? "patient:" + patientId : operator, auditAction, "bill:" + billId,
+                "channel=" + method + ", patient=" + patientId + ", type=" + bill.get("bill_type") + ", amount=" + amount);
+    }
+
+    private static String signSandbox(long billId, long patientId, String channel, String tradeNo) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(SANDBOX_HMAC_KEY, "HmacSHA256"));
+            String payload = billId + "|" + patientId + "|" + channel + "|" + tradeNo;
+            return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException("网关签名计算失败", e);
+        }
     }
 
     @Transactional

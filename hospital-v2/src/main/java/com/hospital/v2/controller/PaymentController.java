@@ -57,6 +57,32 @@ public class PaymentController {
         return Result.ok(payments.getBillDetail(billId, patientId));
     }
 
+    /** 微信/支付宝/医保模拟沙箱：生成服务端签名的预支付单。 */
+    @PostMapping("/sandbox/create")
+    public Result<?> sandboxCreate(@RequestBody Map<String, Object> body,
+                                   @AuthenticationPrincipal AuthPrincipal principal) {
+        long billId = requiredLong(body.get("billId"), "billId");
+        Long requested = body.get("patientId") == null ? null : Long.valueOf(String.valueOf(body.get("patientId")));
+        long patientId = currentUser.patientId(principal, requested);
+        String channel = String.valueOf(body.getOrDefault("channel", ""));
+        return Result.ok(payments.createSandboxOrder(billId, patientId, channel));
+    }
+
+    /** 微信/支付宝/医保模拟沙箱：验签回调完成结算。 */
+    @PostMapping("/sandbox/notify")
+    public Result<?> sandboxNotify(@RequestBody Map<String, Object> body,
+                                   @AuthenticationPrincipal AuthPrincipal principal) {
+        long billId = requiredLong(body.get("billId"), "billId");
+        Long requested = body.get("patientId") == null ? null : Long.valueOf(String.valueOf(body.get("patientId")));
+        long patientId = currentUser.patientId(principal, requested);
+        String channel = String.valueOf(body.getOrDefault("channel", ""));
+        String tradeNo = String.valueOf(body.getOrDefault("tradeNo", ""));
+        String signature = String.valueOf(body.getOrDefault("signature", ""));
+        payments.confirmSandboxNotify(billId, patientId, channel, tradeNo, signature,
+                principal == null ? "patient:" + patientId : principal.username());
+        return Result.ok(payments.getBillDetail(billId, patientId));
+    }
+
     private long requiredLong(Object value, String field) {
         try { return Long.parseLong(String.valueOf(value)); }
         catch (Exception e) { throw new BizException("缺少有效的 " + field); }

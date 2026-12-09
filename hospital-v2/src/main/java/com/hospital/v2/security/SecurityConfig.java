@@ -29,6 +29,7 @@ public class SecurityConfig {
                         // 运营角色只允许访问只读 /api/ops；模型、规则、排班、退款等写操作必须由 ADMIN 执行。
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/ops/**").hasAnyRole("ADMIN", "OPS_ADMIN")
+                        .requestMatchers("/api/fhir/**").hasAnyRole("ADMIN", "OPS_ADMIN", "RECEPTIONIST", "DOCTOR")
                         .requestMatchers("/api/nurse/**", "/api/triage/**").hasAnyRole("NURSE", "TRIAGE_NURSE")
                         .requestMatchers("/api/frontdesk/**").hasAnyRole("RECEPTIONIST", "ADMIN", "OPS_ADMIN")
                         .requestMatchers("/api/clinical/**").hasAnyRole("CLINICAL_LEAD", "ADMIN", "OPS_ADMIN")

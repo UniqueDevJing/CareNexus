@@ -996,6 +996,36 @@ export function PatientProgress() {
     }
   })
 
+  const sandboxPay = useMutation({
+    mutationFn: async ({ billId, channel }: { billId: number; channel: 'WECHAT' | 'ALIPAY' | 'MEDICAL_INSURANCE' }) => {
+      const order = await api.post<Row>('/patient/payment/sandbox/create', {
+        billId,
+        channel,
+        patientId: activePatientId || undefined
+      })
+      const detail = await api.post<Row>('/patient/payment/sandbox/notify', {
+        billId,
+        channel,
+        tradeNo: order.tradeNo,
+        signature: order.signature,
+        patientId: activePatientId || undefined
+      })
+      return { order, detail, channel }
+    },
+    onSuccess: ({ order, channel }) => {
+      const label = channel === 'MEDICAL_INSURANCE'
+        ? `医保模拟结算成功（统筹 ¥${asText(order.insuranceFundAmount, '0.00')} + 自付 ¥${asText(order.selfPayAmount, '0.00')}）`
+        : `${channel === 'WECHAT' ? '微信沙箱' : '支付宝沙箱'}验签支付成功（流水 ${asText(order.tradeNo)}）`
+      toast.success(label)
+      client.invalidateQueries({ queryKey: ['patient-bills'] })
+      client.invalidateQueries({ queryKey: ['patient-registrations'] })
+      client.invalidateQueries({ queryKey: ['patient-timeline'] })
+      client.invalidateQueries({ queryKey: ['patient-history'] })
+      client.invalidateQueries({ queryKey: ['patient-episode'] })
+    },
+    onError: err => toast.error(errorText(err, '沙箱支付未完成'))
+  })
+
   const checkIn = useMutation({
     mutationFn: (registrationId: number) => api.post<Row>('/patient/registration/check-in', undefined, { registrationId }),
     onSuccess: () => {
@@ -1221,10 +1251,19 @@ export function PatientProgress() {
                         <span>{asText(row.department_name, '业务账单')} · ¥{asText(row.amount, '0.00')}</span>
                         {unpaid && row.payment_deadline !== undefined && <PaymentCountdown deadline={row.payment_deadline} />}
                       </div>
-                      <button type="button" className="button button--quiet" disabled={payBill.isPending || !unpaid} onClick={() => payBill.mutate(asNumber(row.id))}>
-                        <WalletCards size={15} />
-                        {unpaid ? '余额支付' : humanStatus(row.status)}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button type="button" className="button button--quiet" disabled={payBill.isPending || sandboxPay.isPending || !unpaid} onClick={() => payBill.mutate(asNumber(row.id))}>
+                          <WalletCards size={15} />
+                          {unpaid ? '余额支付' : humanStatus(row.status)}
+                        </button>
+                        {unpaid && (
+                          <>
+                            <button type="button" className="button button--quiet" disabled={payBill.isPending || sandboxPay.isPending} onClick={() => sandboxPay.mutate({ billId: asNumber(row.id), channel: 'WECHAT' })}>微信沙箱</button>
+                            <button type="button" className="button button--quiet" disabled={payBill.isPending || sandboxPay.isPending} onClick={() => sandboxPay.mutate({ billId: asNumber(row.id), channel: 'ALIPAY' })}>支付宝沙箱</button>
+                            <button type="button" className="button button--quiet" disabled={payBill.isPending || sandboxPay.isPending} onClick={() => sandboxPay.mutate({ billId: asNumber(row.id), channel: 'MEDICAL_INSURANCE' })}>医保模拟</button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   )
                 })}
@@ -1249,7 +1288,7 @@ export function PatientProgress() {
             </button>
             {recharge.isError && <span className="fact-action-error" role="alert">{errorText(recharge.error, '充值未完成，请检查金额后重试。')}</span>}
           </div>
-          <p className="detail-action-note">当前仅支持账户余额支付，第三方支付需由服务端验签后开放。</p>
+          <p className="detail-action-note">支持账户余额支付，以及微信/支付宝/医保模拟沙箱（HMAC-SHA256 服务端验签结算，非真实资金扣款）。</p>
         </Panel>
       </div>
 

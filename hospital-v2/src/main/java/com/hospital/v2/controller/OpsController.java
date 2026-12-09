@@ -3,6 +3,7 @@ package com.hospital.v2.controller;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.service.DashboardService;
+import com.hospital.v2.service.FhirR4Service;
 import com.hospital.v2.service.UsageService;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,9 +16,10 @@ public class OpsController {
     private final DashboardService dashboard;
     private final UsageService usage;
     private final Db db;
+    private final FhirR4Service fhir;
 
-    public OpsController(DashboardService dashboard, UsageService usage, Db db) {
-        this.dashboard = dashboard; this.usage = usage; this.db = db;
+    public OpsController(DashboardService dashboard, UsageService usage, Db db, FhirR4Service fhir) {
+        this.dashboard = dashboard; this.usage = usage; this.db = db; this.fhir = fhir;
     }
 
     @GetMapping("/overview")
@@ -40,5 +42,10 @@ public class OpsController {
     @GetMapping("/accounts")
     public Result<?> accounts() {
         return Result.ok(db.query("SELECT id, username, real_name, role, create_time FROM user_account ORDER BY id", Map.of()));
+    }
+
+    @GetMapping("/his-gateway")
+    public Result<?> hisGateway() {
+        return Result.ok(fhir.gatewayStatus());
     }
 }
