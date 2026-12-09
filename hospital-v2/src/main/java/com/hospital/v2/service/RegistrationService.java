@@ -63,7 +63,13 @@ public class RegistrationService {
                 Map.of("session", sug.get("session_id")));
         String conversation = messages.stream().map(row -> String.valueOf(row.get("content")))
                 .collect(java.util.stream.Collectors.joining("，"));
-        return preferences.rank(bookable.stream().limit(12).toList(), conversation);
+        List<Map<String, Object>> ranked = preferences.rank(bookable.stream().limit(12).toList(), conversation);
+        for (Map<String, Object> row : ranked) {
+            int total = row.get("total_num") instanceof Number n ? n.intValue() : 20;
+            int remain = row.get("remain_num") instanceof Number n ? n.intValue() : 0;
+            row.put("time_slots", ScheduleAvailabilityPolicy.splitTimeWindows(row.get("period"), total, remain));
+        }
+        return ranked;
     }
 
     @Transactional

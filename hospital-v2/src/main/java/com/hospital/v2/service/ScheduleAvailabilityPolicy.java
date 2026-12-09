@@ -69,4 +69,40 @@ public final class ScheduleAvailabilityPolicy {
                 .filter(row -> isBookable(row.get("work_date"), row.get("period")))
                 .toList();
     }
+
+    /**
+     * 将上午/下午半日排班细分为三甲医院标准 1 小时分时段号源：
+     * 上午：08:00-09:00, 09:00-10:00, 10:00-11:00, 11:00-12:00
+     * 下午：13:30-14:30, 14:30-15:30, 15:30-16:30, 16:30-17:30
+     * 各时段余号之和严格等于当前班次 remainNum，总号源之和严格等于 totalNum。
+     */
+    public static List<Map<String, Object>> splitTimeWindows(Object period, int totalNum, int remainNum) {
+        String[] labels = "AM".equalsIgnoreCase(String.valueOf(period).trim())
+                ? new String[]{"08:00-09:00", "09:00-10:00", "10:00-11:00", "11:00-12:00"}
+                : new String[]{"13:30-14:30", "14:30-15:30", "15:30-16:30", "16:30-17:30"};
+        int safeTotal = Math.max(0, totalNum);
+        int safeRemain = Math.max(0, Math.min(remainNum, safeTotal));
+        int[] totals = new int[4];
+        int base = safeTotal / 4;
+        int rem = safeTotal % 4;
+        for (int i = 0; i < 4; i++) {
+            totals[i] = base + (i < rem ? 1 : 0);
+        }
+        int booked = safeTotal - safeRemain;
+        int[] remains = new int[4];
+        for (int i = 0; i < 4; i++) {
+            int used = Math.min(booked, totals[i]);
+            remains[i] = totals[i] - used;
+            booked -= used;
+        }
+        List<Map<String, Object>> out = new java.util.ArrayList<>(4);
+        for (int i = 0; i < 4; i++) {
+            Map<String, Object> slot = new java.util.LinkedHashMap<>();
+            slot.put("window", labels[i]);
+            slot.put("total", totals[i]);
+            slot.put("remain", remains[i]);
+            out.add(slot);
+        }
+        return out;
+    }
 }

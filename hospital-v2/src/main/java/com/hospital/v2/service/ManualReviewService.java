@@ -44,10 +44,10 @@ public class ManualReviewService {
                         + "LEFT JOIN department dep ON dep.id=s.department_id LEFT JOIN doctor doc ON doc.id=s.doctor_id "
                         + "LEFT JOIN pre_triage_session ps ON ps.id=s.session_id "
                         + "WHERE s.status IN ('PENDING','NEED_MORE_INFO') AND s.registered=0 "
-                        + "ORDER BY CASE WHEN s.red_flag=1 THEN 0 ELSE 1 END, "
+                        + "ORDER BY CASE WHEN s.status='PENDING' THEN 0 ELSE 1 END, "
+                        + "CASE WHEN s.red_flag=1 THEN 0 ELSE 1 END, "
                         + "CASE WHEN s.red_flag=1 THEN COALESCE(s.red_flag_level, 99) ELSE 99 END, "
-                        + "CASE WHEN s.status='PENDING' THEN 0 ELSE 1 END, "
-                        + "s.id ASC LIMIT 200", Map.of()));
+                        + "s.id DESC LIMIT 200", Map.of()));
         for (Map<String, Object> row : rows) {
             Map<String, Object> message = db.queryOne(
                     "SELECT content FROM pre_triage_message WHERE session_id=:s AND role='user' "
@@ -88,7 +88,14 @@ public class ManualReviewService {
 
         if ("CONFIRM".equals(action)) {
             if (Integer.valueOf(String.valueOf(suggestion.getOrDefault("red_flag", 0))) == 1) {
-                throw new BizException("命中风险规则的患者不能直接确认普通预约，请转急诊或人工医生处理");
+                Long targetDept = body.get("departmentId") == null
+                        ? (suggestion.get("department_id") instanceof Number n ? n.longValue() : null)
+                        : parseId(body.get("departmentId"), "科室编号无效");
+                Map<String, Object> emerg = targetDept == null ? null
+                        : db.queryOne("SELECT code FROM department WHERE id=:id", Map.of("id", targetDept));
+                if (emerg == null || !"emerg".equalsIgnoreCase(String.valueOf(emerg.get("code")))) {
+                    throw new BizException("命中风险规则的患者不能确认普通门诊，请选择急诊科或转人工医生处理");
+                }
             }
             long dept = body.get("departmentId") == null
                     ? numberOrFail(suggestion.get("department_id"), "当前建议缺少科室，无法确认")

@@ -821,17 +821,31 @@ export function PatientCase() {
                 {slotRows.length ? (
                   <>
                     <div className="slot-stack">
-                      {slotRows.slice(0, 8).map(slot => (
-                        <button
-                          type="button"
-                          className={`slot-card ${selectedSlot === asNumber(slot.id) ? 'is-selected' : ''}`}
-                          key={String(slot.id)}
-                          onClick={() => setSelectedSlot(asNumber(slot.id))}
-                        >
-                          <span>{slot.doctor_name ? `${asText(slot.doctor_name)} · ` : ''}{dateText(slot.work_date)} · {periodText(slot.period)}</span>
-                          <small>余 {asText(slot.remain_num)}</small>
-                        </button>
-                      ))}
+                      {slotRows.slice(0, 8).map(slot => {
+                        const windows = Array.isArray(slot.time_slots) ? slot.time_slots as Row[] : []
+                        return (
+                          <button
+                            type="button"
+                            className={`slot-card flex-col items-start gap-1 ${selectedSlot === asNumber(slot.id) ? 'is-selected' : ''}`}
+                            key={String(slot.id)}
+                            onClick={() => setSelectedSlot(asNumber(slot.id))}
+                          >
+                            <div className="w-full flex items-center justify-between gap-2">
+                              <span>{slot.doctor_name ? `${asText(slot.doctor_name)} · ` : ''}{dateText(slot.work_date)} · {periodText(slot.period)}</span>
+                              <small>余 {asText(slot.remain_num)}</small>
+                            </div>
+                            {windows.length > 0 && (
+                              <div className="flex flex-wrap gap-1 w-full">
+                                {windows.map(w => (
+                                  <span key={String(w.window)} className={`text-[10px] px-1.5 py-0.5 rounded ${asNumber(w.remain) > 0 ? 'bg-[#e9f7f0] text-[#0b6e44]' : 'bg-[#f1f5f9] text-[#94a3b8] line-through'}`}>
+                                    {asText(w.window)} ({asText(w.remain)})
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </button>
+                        )
+                      })}
                     </div>
                     <button
                       type="button"

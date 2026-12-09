@@ -54,28 +54,54 @@ public class FrontdeskController {
     @GetMapping("/schedule")
     public Result<?> schedule() {
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
-        List<Map<String, Object>> rows = db.query("SELECT s.id schedule_id, s.work_date, s.period, s.total_num, s.remain_num, s.status, "
-                + "d.id doctor_id, d.name doctor_name, d.title, dep.id department_id, dep.name department_name "
-                + "FROM doctor_schedule s JOIN doctor d ON d.id=s.doctor_id JOIN department dep ON dep.id=s.department_id "
-                + "WHERE s.work_date>=:today ORDER BY dep.id, d.id, s.work_date, s.period LIMIT 1000", Map.of("today", today));
-        return Result.ok(ScheduleAvailabilityPolicy.filter(rows));
+        List<Map<String, Object>> rows = ScheduleAvailabilityPolicy.filter(db.query(
+                "SELECT s.id schedule_id, s.work_date, s.period, s.total_num, s.remain_num, s.status, "
+                        + "d.id doctor_id, d.name doctor_name, d.title, dep.id department_id, dep.name department_name "
+                        + "FROM doctor_schedule s JOIN doctor d ON d.id=s.doctor_id JOIN department dep ON dep.id=s.department_id "
+                        + "WHERE s.work_date>=:today ORDER BY dep.id, d.id, s.work_date, s.period LIMIT 1000",
+                Map.of("today", today)));
+        for (Map<String, Object> row : rows) {
+            int total = row.get("total_num") instanceof Number n ? n.intValue() : 20;
+            int remain = row.get("remain_num") instanceof Number n ? n.intValue() : 0;
+            row.put("time_slots", ScheduleAvailabilityPolicy.splitTimeWindows(row.get("period"), total, remain));
+        }
+        return Result.ok(rows);
+    }
+
+    @GetMapping("/doctors")
+    public Result<?> doctors() {
+        return Result.ok(db.query(
+                "SELECT d.id, d.name, d.title, d.department_id, dep.name AS department_name "
+                        + "FROM doctor d JOIN department dep ON dep.id=d.department_id ORDER BY dep.id, d.id",
+                Map.of()));
     }
 
     @GetMapping("/schedule/policy")
     public Result<?> schedulePolicy() {
+        String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
+        Map<String, Object> liveStats = db.queryOne(
+                "SELECT COUNT(*) AS cnt, COALESCE(MIN(total_num), 20) AS min_q, COALESCE(MAX(total_num), 20) AS max_q, "
+                        + "COALESCE(SUM(total_num), 0) AS total_q, COALESCE(SUM(remain_num), 0) AS remain_q "
+                        + "FROM doctor_schedule WHERE work_date>=:today AND status=1",
+                Map.of("today", today));
+        int minQ = liveStats != null && liveStats.get("min_q") instanceof Number n ? n.intValue() : 20;
+        int maxQ = liveStats != null && liveStats.get("max_q") instanceof Number n ? n.intValue() : 20;
+        String quotaRange = minQ == maxQ ? minQ + " 号 / 时段（支持分时段）" : minQ + "~" + maxQ + " 号 / 时段（含加号）";
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("timezone", ScheduleAvailabilityPolicy.HOSPITAL_ZONE.getId());
         policy.put("windowDays", 7);
         policy.put("amCutoff", "12:00");
         policy.put("pmCutoff", "18:00");
-        policy.put("defaultQuota", "24/20（热门 AM/PM）· 20/16（常规）");
+        policy.put("defaultQuota", quotaRange);
+        policy.put("liveTotalQuota", liveStats == null ? 0 : liveStats.get("total_q"));
+        policy.put("liveRemainQuota", liveStats == null ? 0 : liveStats.get("remain_q"));
         policy.put("maxElasticQuota", ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA);
         policy.put("autoSeedEnabled", props.getSchedule().isSeedDemo());
         policy.put("rules", List.of(
-                "按供需热度差异化配额：呼吸/心内/消化/神内等高峰科室上午核定 24 号、下午 20 号；其余科室上午 20 号、下午 16 号。",
-                "四级溢出疏导（如上午 50 人抢 20 号）：① 同日同科其他医生分流 → ② 引导同日/近 3 日下午错峰 → ③ 一键加入智能候补队列 → ④ 医生/服务台弹性加号（单时段上限 35 号）自动顺位唤醒候补。",
-                "并发锁与截单门禁：当日 AM 12:00 / PM 18:00 自动截单；扣号采用 FOR UPDATE 行级悲观锁，退号立即回补余号并通知候补队列。",
-                "突发停诊应急保护：医生端一键报备突发停诊后，自动锁定该班次并向服务台派发改约协调任务，保障已挂号患者不遗漏。"
+                "分时段精细化放号：上午拆分为 08:00-09:00 / 09:00-10:00 / 10:00-11:00 / 11:00-12:00，下午拆分为 13:30-14:30 / 14:30-15:30 / 15:30-16:30 / 16:30-17:30，实时汇总与排班矩阵严格一致。",
+                "供需平衡与四级溢出：① 同日同科医生分流 → ② 引导下午错峰 → ③ 智能候补队列 → ④ 服务台/医生调增号源（上限 35）自动顺位唤醒候补。",
+                "服务台全权调度：支持随时编辑任意排班的总号源数、切换开放/停诊、临时增开班次，以及为已挂号患者办理跨时段/同科改约。",
+                "并发锁与截单门禁：当日 AM 12:00 / PM 18:00 自动截单；扣号采用 FOR UPDATE 行级悲观锁，退号立即回补余号并通知候补。"
         ));
         return Result.ok(policy);
     }
@@ -112,6 +138,119 @@ public class FrontdeskController {
                         "act", "FRONTDESK_ADD_QUOTA", "tgt", "schedule:" + scheduleId,
                         "det", "弹性加号 +" + delta + "（调整后上限 " + nextTotal + "）"));
         return Result.ok(Map.of("scheduleId", scheduleId, "totalNum", nextTotal));
+    }
+
+    /** 服务台直接编辑排班总号源与出诊状态（开放/停诊）。 */
+    @PostMapping("/schedule/update")
+    @Transactional
+    public Result<?> updateSchedule(@RequestBody Map<String, Object> body,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        long scheduleId = Long.parseLong(String.valueOf(body.get("scheduleId")));
+        int totalNum = Integer.parseInt(String.valueOf(body.get("totalNum")));
+        int status = body.get("status") == null ? 1 : Integer.parseInt(String.valueOf(body.get("status")));
+        if (totalNum < 1 || totalNum > ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA) {
+            throw new BizException("总号源数须在 1~" + ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA + " 之间");
+        }
+        Map<String, Object> sched = db.queryOne(
+                "SELECT id, department_id, work_date, period, total_num, remain_num FROM doctor_schedule WHERE id=:id FOR UPDATE",
+                Map.of("id", scheduleId));
+        if (sched == null) throw new BizException("排班记录不存在");
+        int oldTotal = ((Number) sched.get("total_num")).intValue();
+        int oldRemain = ((Number) sched.get("remain_num")).intValue();
+        int booked = Math.max(0, oldTotal - oldRemain);
+        if (totalNum < booked) {
+            throw new BizException("该时段已预约 " + booked + " 人，总号源不能小于已预约人数");
+        }
+        int newRemain = totalNum - booked;
+        db.update("UPDATE doctor_schedule SET total_num=:t, remain_num=:r, status=:s WHERE id=:id",
+                Map.of("t", totalNum, "r", newRemain, "s", status == 0 ? 0 : 1, "id", scheduleId));
+        if (status == 1 && newRemain > oldRemain) {
+            waitlist.promoteNextIfWaiting(((Number) sched.get("department_id")).longValue(),
+                    sched.get("work_date"), sched.get("period"));
+        }
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:op,:act,:tgt,:det)",
+                Map.of("op", principal == null ? "frontdesk" : principal.username(),
+                        "act", "FRONTDESK_UPDATE_SCHEDULE", "tgt", "schedule:" + scheduleId,
+                        "det", "调整排班：总号源=" + totalNum + "，余号=" + newRemain + "，状态=" + (status == 0 ? "停诊" : "开放")));
+        return Result.ok(Map.of("scheduleId", scheduleId, "totalNum", totalNum, "remainNum", newRemain, "status", status == 0 ? 0 : 1));
+    }
+
+    /** 服务台为医生新增临时排班（或覆盖已有空班次）。 */
+    @PostMapping("/schedule/create")
+    @Transactional
+    public Result<?> createSchedule(@RequestBody Map<String, Object> body,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        long doctorId = Long.parseLong(String.valueOf(body.get("doctorId")));
+        String workDate = String.valueOf(body.get("workDate"));
+        String period = String.valueOf(body.getOrDefault("period", "AM")).toUpperCase(java.util.Locale.ROOT);
+        int totalNum = Integer.parseInt(String.valueOf(body.getOrDefault("totalNum", 20)));
+        if (!List.of("AM", "PM").contains(period)) throw new BizException("时段仅支持 AM 或 PM");
+        if (totalNum < 1 || totalNum > ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA) {
+            throw new BizException("号源数须在 1~" + ScheduleAvailabilityPolicy.MAX_ELASTIC_TOTAL_QUOTA + " 之间");
+        }
+        if (!ScheduleAvailabilityPolicy.isBookable(workDate, period)) {
+            throw new BizException("不能创建已过截单时间的历史排班");
+        }
+        Map<String, Object> doc = db.queryOne("SELECT id, department_id, name FROM doctor WHERE id=:id", Map.of("id", doctorId));
+        if (doc == null) throw new BizException("医生不存在");
+        long deptId = ((Number) doc.get("department_id")).longValue();
+        Map<String, Object> existing = db.queryOne(
+                "SELECT id FROM doctor_schedule WHERE doctor_id=:doc AND work_date=:date AND period=:period",
+                Map.of("doc", doctorId, "date", workDate, "period", period));
+        if (existing != null) throw new BizException("该医生在 " + workDate + " " + period + " 已有排班，请直接编辑原排班");
+        long id = db.insert(
+                "INSERT INTO doctor_schedule(doctor_id, department_id, work_date, period, total_num, remain_num, status) "
+                        + "VALUES (:doc, :dept, :date, :period, :t, :t, 1)",
+                Map.of("doc", doctorId, "dept", deptId, "date", workDate, "period", period, "t", totalNum));
+        waitlist.promoteNextIfWaiting(deptId, workDate, period);
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:op,:act,:tgt,:det)",
+                Map.of("op", principal == null ? "frontdesk" : principal.username(),
+                        "act", "FRONTDESK_CREATE_SCHEDULE", "tgt", "schedule:" + id,
+                        "det", "新增排班：" + doc.get("name") + " " + workDate + " " + period + "（" + totalNum + "号）"));
+        return Result.ok(Map.of("scheduleId", id));
+    }
+
+    /** 服务台为患者改约换号（原子释放旧号源并锁定新号源）。 */
+    @PostMapping("/registration/reschedule")
+    @Transactional
+    public Result<?> reschedule(@RequestParam long registrationId,
+                                @RequestParam long targetScheduleId,
+                                @AuthenticationPrincipal AuthPrincipal principal) {
+        Map<String, Object> reg = db.queryOne(
+                "SELECT id, patient_id, schedule_id, department_id, work_date, period, status FROM registration WHERE id=:id FOR UPDATE",
+                Map.of("id", registrationId));
+        if (reg == null) throw new BizException("挂号单不存在");
+        String status = String.valueOf(reg.get("status"));
+        if (!List.of("AWAITING_PAYMENT", "PAID").contains(status)) {
+            throw new BizException("仅待支付或已预约待签到状态可改约");
+        }
+        Map<String, Object> target = db.queryOne(
+                "SELECT id, doctor_id, department_id, work_date, period, remain_num, status FROM doctor_schedule WHERE id=:id FOR UPDATE",
+                Map.of("id", targetScheduleId));
+        if (target == null || ((Number) target.get("status")).intValue() != 1
+                || ((Number) target.get("remain_num")).intValue() <= 0
+                || !ScheduleAvailabilityPolicy.isBookable(target.get("work_date"), target.get("period"))) {
+            throw new BizException("目标排班已停诊、满号或已过截止时间");
+        }
+        int dec = db.update("UPDATE doctor_schedule SET remain_num=remain_num-1 WHERE id=:id AND remain_num>0 AND status=1",
+                Map.of("id", targetScheduleId));
+        if (dec == 0) throw new BizException("目标排班余号不足，请重新选择");
+        if (reg.get("schedule_id") != null) {
+            long oldSchedId = ((Number) reg.get("schedule_id")).longValue();
+            db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) WHERE id=:id",
+                    Map.of("id", oldSchedId));
+            waitlist.promoteNextIfWaiting(((Number) reg.get("department_id")).longValue(),
+                    reg.get("work_date"), reg.get("period"));
+        }
+        db.update("UPDATE registration SET department_id=:dept, doctor_id=:doc, schedule_id=:sid, work_date=:wd, period=:p WHERE id=:id",
+                Map.of("dept", target.get("department_id"), "doc", target.get("doctor_id"),
+                        "sid", targetScheduleId, "wd", target.get("work_date"), "p", target.get("period"),
+                        "id", registrationId));
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:op,:act,:tgt,:det)",
+                Map.of("op", principal == null ? "frontdesk" : principal.username(),
+                        "act", "FRONTDESK_RESCHEDULE", "tgt", "registration:" + registrationId,
+                        "det", "改约至排班 #" + targetScheduleId + "（" + target.get("work_date") + " " + target.get("period") + "）"));
+        return Result.ok(Map.of("registrationId", registrationId, "targetScheduleId", targetScheduleId));
     }
 
     /**

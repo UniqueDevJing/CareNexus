@@ -47,10 +47,14 @@ function queueKey(row: Row) {
 
 function waitText(row: Row, now: number) {
   const explicit = row.waiting_minutes ?? row.wait_minutes
-  if (hasValue(explicit)) return `等待 ${asText(explicit)} 分钟`
-  const timestamp = parseServerTime(row.create_time ?? row.created_at)
-  if (Number.isNaN(timestamp)) return '等待时间未提供'
-  return `等待 ${Math.max(0, Math.floor((now - timestamp) / 60000))} 分钟`
+  const mins = hasValue(explicit) ? asNumber(explicit, 0) : (() => {
+    const timestamp = parseServerTime(row.create_time ?? row.created_at)
+    return Number.isNaN(timestamp) ? -1 : Math.max(0, Math.floor((now - timestamp) / 60000))
+  })()
+  if (mins < 0) return '等待时间未提供'
+  if (mins < 60) return `等待 ${mins} 分钟`
+  if (mins < 1440) return `等待 ${Math.floor(mins / 60)} 小时 ${mins % 60} 分钟`
+  return `历史待办（${Math.floor(mins / 1440)} 天前）`
 }
 
 function completeness(row: Row, mode: QueueMode) {
@@ -123,11 +127,21 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const [workspaceTab, setWorkspaceTab] = useState<'queue' | 'schedule' | 'pharmacy' | 'exams' | 'tasks'>('queue')
   const [scheduleDept, setScheduleDept] = useState('')
   const [scheduleSearch, setScheduleSearch] = useState('')
+  const [editingCell, setEditingCell] = useState<{ id: number; totalNum: string; status: number } | null>(null)
+  const [newShiftDocId, setNewShiftDocId] = useState('')
+  const [newShiftDate, setNewShiftDate] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 1)
+    return d.toISOString().slice(0, 10)
+  })
+  const [newShiftPeriod, setNewShiftPeriod] = useState<'AM' | 'PM'>('AM')
+  const [newShiftQuota, setNewShiftQuota] = useState('20')
+  const [rescheduleTargetId, setRescheduleTargetId] = useState('')
   useEffect(() => { setWorkspaceTab('queue') }, [mode])
   const search = params.get('q') || ''
   const filter = params.get('status') || '全部'
   const requests = useQuery({ queryKey: [mode, 'queue'], queryFn: () => mode === 'frontdesk' ? api.get<Row[]>('/frontdesk/requests') : mode === 'triage' ? api.get<Row[]>('/triage/inbox') : api.get<Row[]>('/doctor/registrations'), refetchInterval: 20000, refetchIntervalInBackground: false })
   const schedule = useQuery({ queryKey: ['frontdesk-schedule'], enabled: mode === 'frontdesk', queryFn: () => api.get<Row[]>('/frontdesk/schedule') })
+  const frontdeskDoctors = useQuery({ queryKey: ['frontdesk-doctors'], enabled: mode === 'frontdesk' && workspaceTab === 'schedule', queryFn: () => api.get<Row[]>('/frontdesk/doctors') })
   const schedulePolicy = useQuery({ queryKey: ['frontdesk-schedule-policy'], enabled: mode === 'frontdesk', queryFn: () => api.get<Row>('/frontdesk/schedule/policy') })
   const scheduleLoad = useQuery({ queryKey: ['frontdesk-schedule-load'], enabled: mode === 'frontdesk' && workspaceTab === 'schedule', queryFn: () => api.get<Row[]>('/frontdesk/schedule/load') })
   const addFrontdeskQuota = useMutation({
@@ -136,6 +150,48 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
       toast.success('已开启 +5 弹性加号，并顺位唤醒候补队列')
       client.invalidateQueries({ queryKey: ['frontdesk-schedule'] })
       client.invalidateQueries({ queryKey: ['frontdesk-schedule-load'] })
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule-policy'] })
+    },
+    onError: err => toast.error(actionErrorText(err))
+  })
+  const updateFrontdeskSchedule = useMutation({
+    mutationFn: (payload: { scheduleId: number; totalNum: number; status: number }) =>
+      api.post('/frontdesk/schedule/update', payload),
+    onSuccess: () => {
+      toast.success('排班号源与状态已更新')
+      setEditingCell(null)
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule'] })
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule-load'] })
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule-policy'] })
+    },
+    onError: err => toast.error(actionErrorText(err))
+  })
+  const createFrontdeskSchedule = useMutation({
+    mutationFn: () => api.post('/frontdesk/schedule/create', {
+      doctorId: Number(newShiftDocId),
+      workDate: newShiftDate,
+      period: newShiftPeriod,
+      totalNum: Number(newShiftQuota || 20)
+    }),
+    onSuccess: () => {
+      toast.success('临时排班已创建')
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule'] })
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule-load'] })
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule-policy'] })
+    },
+    onError: err => toast.error(actionErrorText(err))
+  })
+  const rescheduleRegistration = useMutation({
+    mutationFn: () => api.post('/frontdesk/registration/reschedule', undefined, {
+      registrationId: selected?.registration_id,
+      targetScheduleId: Number(rescheduleTargetId)
+    }),
+    onSuccess: () => {
+      toast.success('改约成功，已释放原号源并锁定新时段')
+      setRescheduleTargetId('')
+      clearSelection()
+      client.invalidateQueries({ queryKey: ['frontdesk', 'queue'] })
+      client.invalidateQueries({ queryKey: ['frontdesk-schedule'] })
     },
     onError: err => toast.error(actionErrorText(err))
   })
@@ -158,7 +214,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
 
   const triageDepts = useQuery({ queryKey: ['triage', 'departments'], enabled: mode === 'triage', queryFn: () => api.get<Row[]>('/triage/departments') })
   const triageDoctors = useQuery({ queryKey: ['triage', 'doctors'], enabled: mode === 'triage', queryFn: () => api.get<Row[]>('/triage/doctors') })
-  const clearSelection = () => { setSelectedKey(null); setOverrideDeptId(''); setOverrideDoctorId(''); setReviewQuestion(''); setReviewNote(''); setExamName(''); setExamFee(''); setDrugName(''); setDrugDosage(''); setDrugFrequency(''); setDrugDays(''); setDrugQuantity(''); setDrugUnitPrice('') }
+  const clearSelection = () => { setSelectedKey(null); setRescheduleTargetId(''); setOverrideDeptId(''); setOverrideDoctorId(''); setReviewQuestion(''); setReviewNote(''); setExamName(''); setExamFee(''); setDrugName(''); setDrugDosage(''); setDrugFrequency(''); setDrugDays(''); setDrugQuantity(''); setDrugUnitPrice('') }
   const triageResolve = useMutation({
     mutationFn: (action: string) => {
       const effectiveAction = action === 'REJECT' && asBoolean(selected?.red_flag) ? 'ESCALATE' : action
@@ -182,8 +238,8 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const createPrescription = useMutation({ mutationFn: () => api.post<Row>('/doctor/prescriptions', { registrationId: selected?.registration_id, patientId: selected?.patient_id, items: [{ drugName: drugName.trim(), dosage: drugDosage.trim(), frequency: drugFrequency.trim(), days: Number(drugDays), quantity: Number(drugQuantity), unitPrice: drugUnitPrice }] }), onSuccess: () => { setDrugName(''); setDrugDosage(''); setDrugFrequency(''); setDrugDays(''); setDrugQuantity(''); setDrugUnitPrice(''); client.invalidateQueries({ queryKey: ['doctor', 'queue'] }) } })
   const dispense = useMutation({ mutationFn: (prescriptionId: number) => api.post<Row>('/nurse/pharmacy/dispense', undefined, { prescriptionId }), onSuccess: () => pharmacy.refetch() })
   const recordExamResult = useMutation({ mutationFn: (examId: number) => api.post<Row>('/nurse/exam-orders/result', { examId, result: (examResultDraft[String(examId)] || '').trim() }), onSuccess: (_result, examId) => { setExamResultDraft(previous => { const next = { ...previous }; delete next[String(examId)]; return next }); client.invalidateQueries({ queryKey: ['nurse-exam-queue'] }) } })
-  const busy = triageResolve.isPending || checkInRegistration.isPending || cancelRegistration.isPending || saveRecord.isPending || finishVisit.isPending || createExam.isPending || createPrescription.isPending
-  const actionError = triageResolve.error || checkInRegistration.error || cancelRegistration.error || saveRecord.error || finishVisit.error || createExam.error || createPrescription.error
+  const busy = triageResolve.isPending || checkInRegistration.isPending || cancelRegistration.isPending || rescheduleRegistration.isPending || saveRecord.isPending || finishVisit.isPending || createExam.isPending || createPrescription.isPending
+  const actionError = triageResolve.error || checkInRegistration.error || cancelRegistration.error || rescheduleRegistration.error || saveRecord.error || finishVisit.error || createExam.error || createPrescription.error
   const filterOptions = mode === 'triage' ? ['全部', '风险优先', '待复核', '等待补充'] : mode === 'doctor' ? ['全部', '待支付', '已支付', '已过期', '已完成'] : ['全部', '待支付', '已支付', '已过期', '已完成', '已取消']
 
   const updateParam = (key: string, value: string, fallback = '') => {
@@ -293,7 +349,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                 </SheetDescription>
               </SheetHeader>
               <div className="flex-1 overflow-y-auto">
-                <Detail mode={mode} selected={selected} now={now} note={note} setNote={setNote} reviewQuestion={reviewQuestion} setReviewQuestion={setReviewQuestion} reviewNote={reviewNote} setReviewNote={setReviewNote} treatment={treatment} setTreatment={setTreatment} examName={examName} setExamName={setExamName} examFee={examFee} setExamFee={setExamFee} drugName={drugName} setDrugName={setDrugName} drugDosage={drugDosage} setDrugDosage={setDrugDosage} drugFrequency={drugFrequency} setDrugFrequency={setDrugFrequency} drugDays={drugDays} setDrugDays={setDrugDays} drugQuantity={drugQuantity} setDrugQuantity={setDrugQuantity} drugUnitPrice={drugUnitPrice} setDrugUnitPrice={setDrugUnitPrice} triageDepts={asRows(triageDepts.data)} triageDoctors={asRows(triageDoctors.data)} overrideDeptId={overrideDeptId} setOverrideDeptId={v => { setOverrideDeptId(v); setOverrideDoctorId('') }} overrideDoctorId={overrideDoctorId} setOverrideDoctorId={setOverrideDoctorId} busy={busy} actionError={actionError} onClose={clearSelection} onTriage={action => triageResolve.mutate(action)} onCheckIn={() => checkInRegistration.mutate()} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} onCreateExam={() => createExam.mutate()} onCreatePrescription={() => createPrescription.mutate()} />
+                <Detail mode={mode} selected={selected} now={now} note={note} setNote={setNote} reviewQuestion={reviewQuestion} setReviewQuestion={setReviewQuestion} reviewNote={reviewNote} setReviewNote={setReviewNote} treatment={treatment} setTreatment={setTreatment} examName={examName} setExamName={setExamName} examFee={examFee} setExamFee={setExamFee} drugName={drugName} setDrugName={setDrugName} drugDosage={drugDosage} setDrugDosage={setDrugDosage} drugFrequency={drugFrequency} setDrugFrequency={setDrugFrequency} drugDays={drugDays} setDrugDays={setDrugDays} drugQuantity={drugQuantity} setDrugQuantity={setDrugQuantity} drugUnitPrice={drugUnitPrice} setDrugUnitPrice={setDrugUnitPrice} triageDepts={asRows(triageDepts.data)} triageDoctors={asRows(triageDoctors.data)} overrideDeptId={overrideDeptId} setOverrideDeptId={v => { setOverrideDeptId(v); setOverrideDoctorId('') }} overrideDoctorId={overrideDoctorId} setOverrideDoctorId={setOverrideDoctorId} scheduleRows={scheduleRows} rescheduleTargetId={rescheduleTargetId} setRescheduleTargetId={setRescheduleTargetId} onReschedule={() => rescheduleRegistration.mutate()} busy={busy} actionError={actionError} onClose={clearSelection} onTriage={action => triageResolve.mutate(action)} onCheckIn={() => checkInRegistration.mutate()} onCancel={() => cancelRegistration.mutate()} onSave={() => saveRecord.mutate()} onFinish={() => finishVisit.mutate()} onCreateExam={() => createExam.mutate()} onCreatePrescription={() => createPrescription.mutate()} />
               </div>
             </>
           )}
@@ -350,7 +406,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
         </Panel>
         <Panel>
           <SectionHeading eyebrow="科室医生排班矩阵" title="科室医生 7 日排班表" meta={`覆盖 ${scheduleDepts.length} 个科室 · ${scheduleDoctors.length} 位出诊医生`} />
-          <div className="flex flex-wrap items-center gap-3 px-6 pb-4">
+          <div className="flex flex-wrap items-center gap-3 px-6 pb-3">
             <select className="px-3 py-2 text-xs rounded-lg border border-[#e2dfd7] bg-white" value={scheduleDept} onChange={e => setScheduleDept(e.target.value)} aria-label="筛选排班科室">
               <option value="">全部科室 ({scheduleDepts.length})</option>
               {scheduleDepts.map(d => <option key={d} value={d}>{d}</option>)}
@@ -359,6 +415,22 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
               <Search size={15} />
               <input value={scheduleSearch} onChange={e => setScheduleSearch(e.target.value)} placeholder="搜索医生姓名或科室" />
             </label>
+          </div>
+          <div className="mx-6 mb-4 p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4] flex flex-wrap items-center gap-2 text-xs">
+            <strong className="text-[#141d1b]">新增临时排班：</strong>
+            <select className="px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={newShiftDocId} onChange={e => setNewShiftDocId(e.target.value)}>
+              <option value="">选择医生</option>
+              {asRows(frontdeskDoctors.data).map(d => <option key={String(d.id)} value={String(d.id)}>{asText(d.department_name)} · {asText(d.name)}</option>)}
+            </select>
+            <input type="date" className="px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={newShiftDate} onChange={e => setNewShiftDate(e.target.value)} />
+            <select className="px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={newShiftPeriod} onChange={e => setNewShiftPeriod(e.target.value as 'AM' | 'PM')}>
+              <option value="AM">上午 (08:00-12:00)</option>
+              <option value="PM">下午 (13:30-17:30)</option>
+            </select>
+            <input className="w-20 px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" inputMode="numeric" value={newShiftQuota} onChange={e => setNewShiftQuota(e.target.value)} placeholder="号源数" />
+            <button type="button" className="button button--primary" disabled={!newShiftDocId || createFrontdeskSchedule.isPending} onClick={() => createFrontdeskSchedule.mutate()}>
+              {createFrontdeskSchedule.isPending ? '创建中…' : '创建排班'}
+            </button>
           </div>
           <QueryState query={schedule}>
             {scheduleDoctors.length ? (
@@ -379,24 +451,50 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                         </td>
                         {scheduleDates.map(d => {
                           const cell = doc.slots[d]
+                          const renderShift = (shift: Row | undefined, label: string, toneBg: string, toneText: string) => {
+                            if (!shift) return <div className="text-[11px] text-[#94a3b8]">{label} —</div>
+                            const sid = asNumber(shift.schedule_id)
+                            const isEditing = editingCell?.id === sid
+                            const subSlots = Array.isArray(shift.time_slots) ? shift.time_slots as Row[] : []
+                            const suspended = asNumber(shift.status, 1) === 0
+                            return (
+                              <div className={`p-1.5 rounded ${suspended ? 'bg-[#fef2f1] text-[#b42318]' : `${toneBg} ${toneText}`} text-[11px]`}>
+                                <div className="flex items-center justify-between gap-1 font-medium">
+                                  <span>{label} {suspended ? '停诊' : `${asText(shift.remain_num)}/${asText(shift.total_num, '20')}`}</span>
+                                  <span className="flex items-center gap-1.5">
+                                    {!suspended && asNumber(shift.total_num) < 35 && (
+                                      <button type="button" className="underline" disabled={addFrontdeskQuota.isPending} onClick={() => addFrontdeskQuota.mutate(sid)} title="弹性加号 +5">+5</button>
+                                    )}
+                                    <button type="button" className="underline" onClick={() => setEditingCell(isEditing ? null : { id: sid, totalNum: asText(shift.total_num, '20'), status: asNumber(shift.status, 1) })}>
+                                      {isEditing ? '收起' : '编辑'}
+                                    </button>
+                                  </span>
+                                </div>
+                                {!suspended && subSlots.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-1">
+                                    {subSlots.map(w => (
+                                      <span key={String(w.window)} className="text-[10px] px-1 rounded bg-white/70">
+                                        {asText(w.window).slice(0, 5)}({asText(w.remain)})
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {isEditing && editingCell && (
+                                  <div className="mt-1.5 pt-1.5 border-t border-black/10 flex flex-wrap items-center gap-1">
+                                    <input className="w-12 px-1 py-0.5 rounded border border-[#cbd5e1] bg-white text-[#0f172a]" inputMode="numeric" value={editingCell.totalNum} onChange={e => setEditingCell({ ...editingCell, totalNum: e.target.value })} />
+                                    <button type="button" className="px-1.5 py-0.5 rounded bg-[#0f5c63] text-white" disabled={updateFrontdeskSchedule.isPending} onClick={() => updateFrontdeskSchedule.mutate({ scheduleId: sid, totalNum: Number(editingCell.totalNum || 20), status: editingCell.status })}>保存</button>
+                                    <button type="button" className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] text-[#0f172a]" disabled={updateFrontdeskSchedule.isPending} onClick={() => updateFrontdeskSchedule.mutate({ scheduleId: sid, totalNum: Number(editingCell.totalNum || 20), status: editingCell.status === 1 ? 0 : 1 })}>
+                                      {editingCell.status === 1 ? '停诊' : '恢复'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          }
                           return (
                             <td key={d} className="py-2 px-2 align-top space-y-1 tabular-nums">
-                              {cell?.am ? (
-                                <div className="flex items-center justify-between gap-1 px-2 py-0.5 rounded bg-[#e9f7f0] text-[#0b6e44] text-[11px] font-medium">
-                                  <span>上午 {asText(cell.am.remain_num)}/{asText(cell.am.total_num, '20')}</span>
-                                  {asNumber(cell.am.total_num) < 35 && (
-                                    <button type="button" className="underline hover:text-[#084c30]" disabled={addFrontdeskQuota.isPending} onClick={() => addFrontdeskQuota.mutate(asNumber(cell.am!.schedule_id))} title="弹性加号 +5">+5</button>
-                                  )}
-                                </div>
-                              ) : <div className="text-[11px] text-[#94a3b8]">上午 —</div>}
-                              {cell?.pm ? (
-                                <div className="flex items-center justify-between gap-1 px-2 py-0.5 rounded bg-[#e5f1f2] text-[#0f5c63] text-[11px] font-medium">
-                                  <span>下午 {asText(cell.pm.remain_num)}/{asText(cell.pm.total_num, '20')}</span>
-                                  {asNumber(cell.pm.total_num) < 35 && (
-                                    <button type="button" className="underline hover:text-[#0b4247]" disabled={addFrontdeskQuota.isPending} onClick={() => addFrontdeskQuota.mutate(asNumber(cell.pm!.schedule_id))} title="弹性加号 +5">+5</button>
-                                  )}
-                                </div>
-                              ) : <div className="text-[11px] text-[#94a3b8]">下午 —</div>}
+                              {renderShift(cell?.am, '上午', 'bg-[#e9f7f0]', 'text-[#0b6e44]')}
+                              {renderShift(cell?.pm, '下午', 'bg-[#e5f1f2]', 'text-[#0f5c63]')}
                             </td>
                           )
                         })}
@@ -416,7 +514,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   </div>
 }
 
-function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQuestion, reviewNote, setReviewNote, treatment, setTreatment, examName, setExamName, examFee, setExamFee, drugName, setDrugName, drugDosage, setDrugDosage, drugFrequency, setDrugFrequency, drugDays, setDrugDays, drugQuantity, setDrugQuantity, drugUnitPrice, setDrugUnitPrice, triageDepts, triageDoctors, overrideDeptId, setOverrideDeptId, overrideDoctorId, setOverrideDoctorId, busy, actionError, onClose, onTriage, onCheckIn, onCancel, onSave, onFinish, onCreateExam, onCreatePrescription }: { mode: QueueMode; selected: Row; now: number; note: string; setNote: (value: string) => void; reviewQuestion: string; setReviewQuestion: (value: string) => void; reviewNote: string; setReviewNote: (value: string) => void; treatment: string; setTreatment: (value: string) => void; examName: string; setExamName: (value: string) => void; examFee: string; setExamFee: (value: string) => void; drugName: string; setDrugName: (value: string) => void; drugDosage: string; setDrugDosage: (value: string) => void; drugFrequency: string; setDrugFrequency: (value: string) => void; drugDays: string; setDrugDays: (value: string) => void; drugQuantity: string; setDrugQuantity: (value: string) => void; drugUnitPrice: string; setDrugUnitPrice: (value: string) => void; triageDepts: Row[]; triageDoctors: Row[]; overrideDeptId: string; setOverrideDeptId: (v: string) => void; overrideDoctorId: string; setOverrideDoctorId: (v: string) => void; busy: boolean; actionError: unknown; onClose: () => void; onTriage: (action: string) => void; onCheckIn: () => void; onCancel: () => void; onSave: () => void; onFinish: () => void; onCreateExam: () => void; onCreatePrescription: () => void }) {
+function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQuestion, reviewNote, setReviewNote, treatment, setTreatment, examName, setExamName, examFee, setExamFee, drugName, setDrugName, drugDosage, setDrugDosage, drugFrequency, setDrugFrequency, drugDays, setDrugDays, drugQuantity, setDrugQuantity, drugUnitPrice, setDrugUnitPrice, triageDepts, triageDoctors, overrideDeptId, setOverrideDeptId, overrideDoctorId, setOverrideDoctorId, scheduleRows, rescheduleTargetId, setRescheduleTargetId, onReschedule, busy, actionError, onClose, onTriage, onCheckIn, onCancel, onSave, onFinish, onCreateExam, onCreatePrescription }: { mode: QueueMode; selected: Row; now: number; note: string; setNote: (value: string) => void; reviewQuestion: string; setReviewQuestion: (value: string) => void; reviewNote: string; setReviewNote: (value: string) => void; treatment: string; setTreatment: (value: string) => void; examName: string; setExamName: (value: string) => void; examFee: string; setExamFee: (value: string) => void; drugName: string; setDrugName: (value: string) => void; drugDosage: string; setDrugDosage: (value: string) => void; drugFrequency: string; setDrugFrequency: (value: string) => void; drugDays: string; setDrugDays: (value: string) => void; drugQuantity: string; setDrugQuantity: (value: string) => void; drugUnitPrice: string; setDrugUnitPrice: (value: string) => void; triageDepts: Row[]; triageDoctors: Row[]; overrideDeptId: string; setOverrideDeptId: (v: string) => void; overrideDoctorId: string; setOverrideDoctorId: (v: string) => void; scheduleRows: Row[]; rescheduleTargetId: string; setRescheduleTargetId: (v: string) => void; onReschedule: () => void; busy: boolean; actionError: unknown; onClose: () => void; onTriage: (action: string) => void; onCheckIn: () => void; onCancel: () => void; onSave: () => void; onFinish: () => void; onCreateExam: () => void; onCreatePrescription: () => void }) {
   const info = completeness(selected, mode)
   const config = configs[mode]
   const appointmentTime = `${dateText(selected.work_date)} ${periodText(selected.period)}`
@@ -444,7 +542,33 @@ function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQ
       {mode === 'doctor' && !recordWritable && <p className="detail-action-note">挂号需完成支付且未结诊后，才能保存病历或开立医嘱。</p>}
       {mode === 'doctor' && recordWritable && !draftReady && <p className="detail-action-note">先保存病历草稿，再完成接诊。</p>}
       {mode === 'triage' && !triageActionable && <p className="detail-action-note">这条建议已发出补充问题，需等待患者回复后才会重新进入可处理状态。</p>}
-      <div className="detail-actions">{mode === 'triage' && <><button type="button" className="button button--quiet" disabled={busy || !triageActionable || riskRow || reviewQuestion.trim().length < 6} onClick={() => onTriage('REQUEST_INFO')}>请求补充</button><button type="button" className="button button--primary" disabled={busy || !triageActionable || riskRow} onClick={() => onTriage('CONFIRM')}>确认分流<Check size={15} /></button><button type="button" className="button button--danger" disabled={busy || !triageActionable || reviewNote.trim().length < 2} onClick={() => onTriage('REJECT')}>转人工医生</button></>}{mode === 'frontdesk' && <>{registrationState === 'PAID' && !checkedIn && <button type="button" className="button button--primary" disabled={busy} onClick={onCheckIn}>到院签到<Check size={15} /></button>}<button type="button" className="button button--danger" disabled={busy || closedRegistrationStatuses.includes(registrationState)} onClick={onCancel}>取消预约<X size={15} /></button></>}{mode === 'doctor' && <><button type="button" className="button button--outline" disabled={busy || !recordWritable || !note.trim() || !treatment.trim()} onClick={onSave}>保存病历</button><button type="button" className="button button--primary" disabled={busy || !recordWritable || !draftReady || !note.trim() || !treatment.trim()} onClick={onFinish}>完成接诊<Check size={15} /></button></>}</div>
+      {mode === 'triage' && triageActionable && riskRow && (
+        <div className="p-2.5 rounded-lg bg-[#fef2f1] border border-[#b42318]/20 text-xs text-[#991b1b] space-y-1.5">
+          <div>命中红旗危急征象：不可直接确认普通门诊；请确认急诊分流或填写备注后转人工医生接管。</div>
+          {!reviewNote.trim() && (
+            <button type="button" className="underline font-medium" onClick={() => setReviewNote('高风险症状已核对，立即转急诊/人工医生接管。')}>
+              一键填入急诊接管备注
+            </button>
+          )}
+        </div>
+      )}
+      {mode === 'frontdesk' && !closedRegistrationStatuses.includes(registrationState) && (
+        <div className="p-3 rounded-xl border border-[#e2dfd7] bg-[#f9f8f4] space-y-2 mb-2 text-xs">
+          <div className="font-semibold text-[#141d1b]">改约换号（调整医生或时段）</div>
+          <select className="w-full px-2.5 py-1.5 rounded border border-[#e2dfd7] bg-white" value={rescheduleTargetId} onChange={e => setRescheduleTargetId(e.target.value)}>
+            <option value="">选择可约目标排班…</option>
+            {scheduleRows.filter(s => asNumber(s.status, 1) === 1 && asNumber(s.remain_num) > 0).slice(0, 40).map(s => (
+              <option key={String(s.schedule_id)} value={String(s.schedule_id)}>
+                {asText(s.department_name)} · {asText(s.doctor_name)} · {dateText(s.work_date)} {periodText(s.period)} (余 {asText(s.remain_num)})
+              </option>
+            ))}
+          </select>
+          <button type="button" className="button button--quiet button--full" disabled={busy || !rescheduleTargetId} onClick={onReschedule}>
+            确认改约换号
+          </button>
+        </div>
+      )}
+      <div className="detail-actions">{mode === 'triage' && <><button type="button" className="button button--quiet" disabled={busy || !triageActionable || riskRow || reviewQuestion.trim().length < 6} onClick={() => onTriage('REQUEST_INFO')}>请求补充</button><button type="button" className="button button--primary" disabled={busy || !triageActionable} onClick={() => onTriage('CONFIRM')}>{riskRow ? '确认急诊分流' : '确认分流'}<Check size={15} /></button><button type="button" className="button button--danger" disabled={busy || !triageActionable || reviewNote.trim().length < 2} onClick={() => onTriage('REJECT')}>转人工医生</button></>}{mode === 'frontdesk' && <>{registrationState === 'PAID' && !checkedIn && <button type="button" className="button button--primary" disabled={busy} onClick={onCheckIn}>到院签到<Check size={15} /></button>}<button type="button" className="button button--danger" disabled={busy || closedRegistrationStatuses.includes(registrationState)} onClick={onCancel}>取消预约<X size={15} /></button></>}{mode === 'doctor' && <><button type="button" className="button button--outline" disabled={busy || !recordWritable || !note.trim() || !treatment.trim()} onClick={onSave}>保存病历</button><button type="button" className="button button--primary" disabled={busy || !recordWritable || !draftReady || !note.trim() || !treatment.trim()} onClick={onFinish}>完成接诊<Check size={15} /></button></>}</div>
       {busy && <ProcessingNotice>正在提交业务动作，请勿重复点击。</ProcessingNotice>}
       {Boolean(actionError) && <div className="action-error" role="alert"><AlertTriangle size={16} /><span>{actionErrorText(actionError)}</span></div>}
       <div className="detail-action-note"><Clock3 size={15} /><span>所有状态仍以服务端返回为准。</span></div>
