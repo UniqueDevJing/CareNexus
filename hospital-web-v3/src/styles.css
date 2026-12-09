@@ -269,7 +269,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .chat-line { display: flex; align-items: flex-start; gap: 12px; max-width: 84%; }
 .chat-line--user { flex-direction: row-reverse; justify-self: end; }
 .chat-avatar { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary); font-size: var(--fs-sm); }
-.chat-line--user .chat-avatar { border-color: #99F6E4; background: var(--action-soft); color: var(--action); }
+.auth-brand-panel { background: linear-gradient(145deg, #0B2529 0%, var(--primary-strong) 52%, var(--primary) 100%); }
+.chat-line--user .chat-avatar { border-color: var(--action-soft); background: var(--action-soft); color: var(--action); }
 .chat-body { display: grid; gap: 5px; min-width: 0; }
 .chat-line--user .chat-body { justify-items: end; }
 .chat-body small { color: var(--subtle); font-size: var(--fs-xs); }

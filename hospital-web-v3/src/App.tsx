@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './lib/api'
 import { canonicalRole, workspaceFor } from './app/workspaces'
+import { useFamilyStore } from './app/familyStore'
 import { AppFrame } from './components/AppFrame'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
@@ -58,8 +59,12 @@ type SessionState = { user: User | null; setUser: (user: User | null) => void }
 const useSession = create<SessionState>(set => ({
   user: readUser(),
   setUser: user => {
-    if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(user))
-    else localStorage.removeItem(STORAGE_KEY)
+    try {
+      if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(user))
+      else localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
     set({ user })
   }
 }))
@@ -79,11 +84,19 @@ function ProtectedRoutes() {
   useEffect(() => {
     if (!me.data || !user) return
     const server = toUser(me.data)
-    if (server.role !== user.role || server.name !== user.name || server.username !== user.username || server.isAdmin !== user.isAdmin) setUser(server)
-  }, [me.data])
+    const capsChanged = JSON.stringify(server.capabilities) !== JSON.stringify(user.capabilities)
+    if (server.role !== user.role || server.name !== user.name || server.username !== user.username || server.isAdmin !== user.isAdmin || capsChanged) {
+      setUser(server)
+    }
+  }, [me.data, setUser, user])
 
   useEffect(() => {
-    const expire = () => { queryClient.clear(); setUser(null); navigate('/login', { replace: true }) }
+    const expire = () => {
+      queryClient.clear()
+      useFamilyStore.getState().setActivePatientId(null)
+      setUser(null)
+      navigate('/login', { replace: true })
+    }
     window.addEventListener('carenexus:session-expired', expire)
     return () => window.removeEventListener('carenexus:session-expired', expire)
   }, [navigate, queryClient, setUser])

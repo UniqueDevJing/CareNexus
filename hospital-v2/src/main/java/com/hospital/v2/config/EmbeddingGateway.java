@@ -6,6 +6,7 @@ import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -59,6 +60,7 @@ public class EmbeddingGateway {
                 .baseUrl(baseUrl)
                 .apiKey(props.getLlm().getApiKey())
                 .modelName(modelName)
+                .timeout(Duration.ofSeconds(10))
                 .build();
         activeModelName = modelName;
         modelSignature = sig;
@@ -69,6 +71,12 @@ public class EmbeddingGateway {
     }
 
     public float[] embed(String text) {
+        float[] result = embedOrNull(text);
+        return result != null ? result : localEmbed(text);
+    }
+
+    /** real 模式下远程调用失败返回 null（避免混入本地哈希向量空间污染余弦检索）。 */
+    public float[] embedOrNull(String text) {
         refreshModelFromDatabase();
         long t0 = System.currentTimeMillis();
         try {
@@ -87,7 +95,7 @@ public class EmbeddingGateway {
             return v;
         } catch (Exception e) {
             logUsage("embedding", activeModelName, 0, 0, (int) (System.currentTimeMillis() - t0), false, e.getMessage());
-            return localEmbed(text);
+            return shouldUseReal() ? null : localEmbed(text);
         }
     }
 

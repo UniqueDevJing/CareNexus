@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Activity, Bot, Clock3, FileClock, LockKeyhole, Wrench } from 'lucide-react'
+import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { asNumber, asObject, asRows, asText, dateText, type Row } from '../lib/types'
 import { EmptyState, Metric, PageHeader, Panel, QueryState, SectionHeading, StatusPill } from '../components/Primitives'
@@ -90,15 +91,25 @@ function Access({ data, isAdmin }: { data: unknown; isAdmin: boolean }) {
   const [userId, setUserId] = useState('')
   const [toolTestResult, setToolTestResult] = useState('')
   const [modelTestResult, setModelTestResult] = useState('')
-  const bind = useMutation({ mutationFn: () => api.post<Row>('/admin/doctors/bind', { doctorId: Number(doctorId), userId: Number(userId) }), onSuccess: () => { void doctors.refetch(); setDoctorId(''); setUserId('') } })
-  const toggleTool = useMutation({ mutationFn: (id: number) => api.post('/admin/tools/toggle', undefined, { id }), onSuccess: () => { void tools.refetch() } })
+  const bind = useMutation({
+    mutationFn: () => api.post<Row>('/admin/doctors/bind', { doctorId: Number(doctorId), userId: Number(userId) }),
+    onSuccess: () => { toast.success('医生账号绑定成功'); void doctors.refetch(); setDoctorId(''); setUserId('') },
+    onError: err => toast.error(err instanceof Error ? err.message : '医生账号绑定失败')
+  })
+  const toggleTool = useMutation({
+    mutationFn: (id: number) => api.post('/admin/tools/toggle', undefined, { id }),
+    onSuccess: () => { void tools.refetch() },
+    onError: err => toast.error(err instanceof Error ? err.message : '切换工具状态失败')
+  })
   const testTool = useMutation({
     mutationFn: (code: string) => api.post<Row>('/admin/tools/test', { keyword: '呼吸内科' }, { code }),
-    onSuccess: res => setToolTestResult(asText(res?.result, JSON.stringify(res)).slice(0, 320))
+    onSuccess: res => setToolTestResult(asText(res?.result, JSON.stringify(res)).slice(0, 320)),
+    onError: err => toast.error(err instanceof Error ? err.message : '工具联调测试失败')
   })
   const testModel = useMutation({
     mutationFn: (id: number) => api.post<Row>('/admin/ai-models/test', undefined, { id }),
-    onSuccess: res => setModelTestResult(JSON.stringify(res))
+    onSuccess: res => setModelTestResult(JSON.stringify(res)),
+    onError: err => toast.error(err instanceof Error ? err.message : '模型连通性测试失败')
   })
   const doctorRows = asRows(doctors.data)
   const doctorAccounts = rows.filter(row => String(row.role).toLowerCase() === 'doctor')

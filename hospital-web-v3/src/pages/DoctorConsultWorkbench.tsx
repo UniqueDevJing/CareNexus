@@ -192,7 +192,8 @@ export function DoctorConsultWorkbench() {
       setActionNotice('临床接管任务已处理。')
       toast.success('临床接管任务已处理')
       client.invalidateQueries({ queryKey: ['doctor', 'agent-tasks'] })
-    }
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '临床接管任务处理失败')
   })
 
   const mySchedules = useQuery({
@@ -381,6 +382,7 @@ export function DoctorConsultWorkbench() {
                   )}
                 </div>
                 <EvidenceCapsules
+                  key={activeRegId ?? 'none'}
                   facts={factRows}
                   onQuote={!isLocked ? snippet => {
                     setPresentIllness(prev => prev ? `${prev}；${snippet}` : snippet)

@@ -82,7 +82,7 @@ public class WaitlistService {
         if (workDate == null || period == null) return;
         Map<String, Object> next = db.queryOne(
                 "SELECT id FROM schedule_waitlist WHERE department_id=:dept AND work_date=:date "
-                        + "AND period=:period AND status='WAITING' ORDER BY priority DESC, id ASC LIMIT 1",
+                        + "AND period=:period AND status='WAITING' ORDER BY priority DESC, id ASC LIMIT 1 FOR UPDATE",
                 Map.of("dept", departmentId, "date", String.valueOf(workDate), "period", String.valueOf(period)));
         if (next == null) return;
         db.update("UPDATE schedule_waitlist SET status='PROMOTED', update_time=CURRENT_TIMESTAMP, "

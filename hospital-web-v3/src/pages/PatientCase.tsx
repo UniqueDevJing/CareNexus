@@ -206,6 +206,10 @@ export function PatientCase() {
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['patient-session'] })
       client.invalidateQueries({ queryKey: ['patient-episode'] })
+    },
+    onError: err => {
+      started.current = false
+      toast.error(errorText(err, '创建导诊会话失败，请稍后重试'))
     }
   })
 
@@ -221,15 +225,16 @@ export function PatientCase() {
       client.invalidateQueries({ queryKey: ['patient-episode'] })
       client.invalidateQueries({ queryKey: ['patient-history'] })
       client.invalidateQueries({ queryKey: ['patient-facts'] })
-    }
+    },
+    onError: err => toast.error(errorText(err, '新建导诊会话失败'))
   })
 
   useEffect(() => {
-    if (session.data?.status === 'EMPTY' && !started.current) {
+    if (session.data?.status === 'EMPTY' && !started.current && !startSession.isPending) {
       started.current = true
       startSession.mutate()
     }
-  }, [session.data?.status])
+  }, [session.data?.status, startSession])
 
   async function send(rawInput = input) {
     const value = rawInput.trim()
@@ -262,7 +267,13 @@ export function PatientCase() {
       if (error instanceof DOMException && error.name === 'AbortError') return
       const message = error instanceof Error ? error.message : '暂时无法连接导诊服务，请稍后重试。'
       setStreamError(message)
-      setMessages(previous => [...previous, { role: 'assistant', content: message, state: 'error' }])
+      setMessages(previous => {
+        const last = previous[previous.length - 1]
+        if (last?.role === 'assistant' && last.state === 'streaming' && !last.content) {
+          return [...previous.slice(0, -1), { role: 'assistant', content: message, state: 'error' }]
+        }
+        return [...previous, { role: 'assistant', content: message, state: 'error' }]
+      })
     } finally {
       if (streamAbort.current === controller) streamAbort.current = null
       setStreaming(false)
@@ -297,7 +308,8 @@ export function PatientCase() {
       patientId: activePatientId || undefined,
       ...payload
     }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['patient-facts', episodeId] })
+    onSuccess: () => client.invalidateQueries({ queryKey: ['patient-facts', episodeId] }),
+    onError: err => toast.error(errorText(err, '附件解析失败'))
   })
 
   const register = useMutation({
@@ -346,7 +358,8 @@ export function PatientCase() {
     onSuccess: () => {
       toast.success('已取消候补')
       client.invalidateQueries({ queryKey: ['patient-waitlist'] })
-    }
+    },
+    onError: err => toast.error(errorText(err, '取消候补失败'))
   })
 
   const thread = messages.length

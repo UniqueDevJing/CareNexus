@@ -21,8 +21,12 @@ function readSavedId(): number | null {
 export const useFamilyStore = create<FamilyState>(set => ({
   activePatientId: readSavedId(),
   setActivePatientId: id => {
-    if (id && id > 0) localStorage.setItem(KEY, String(id))
-    else localStorage.removeItem(KEY)
+    try {
+      if (id && id > 0) localStorage.setItem(KEY, String(id))
+      else localStorage.removeItem(KEY)
+    } catch {
+      // Ignore storage quota/privacy mode failures
+    }
     set({ activePatientId: id })
   }
 }))

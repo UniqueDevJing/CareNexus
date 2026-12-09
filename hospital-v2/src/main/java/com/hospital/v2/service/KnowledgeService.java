@@ -194,7 +194,7 @@ public class KnowledgeService {
                 : all.stream().filter(s -> s.baseId() == baseId).toList();
         if (cands.isEmpty()) return List.of();
 
-        float[] q = embed.embed(query == null ? "" : query);
+        float[] q = embed.embedOrNull(query == null ? "" : query);
         int requestedK = topK <= 0 ? props.getRag().getTopK() : topK;
         int k = Math.min(Math.max(requestedK, 1), Math.min(MAX_RETRIEVE_TOP_K, cands.size()));
 
@@ -202,21 +202,22 @@ public class KnowledgeService {
         record Scored(CachedSegment seg, double vecSim, double kwScore) {}
         List<Scored> scored = new ArrayList<>(cands.size());
         for (CachedSegment c : cands) {
-            double sim = EmbeddingGateway.cosine(q, c.vector());
+            double sim = q == null ? 0.0 : EmbeddingGateway.cosine(q, c.vector());
             double kw = keywordScore(c.contentLower(), terms);
             scored.add(new Scored(c, sim, kw));
         }
 
-        // RRF 融合：向量排名 + 关键词排名
-        List<Scored> byVec = new ArrayList<>(scored);
-        byVec.sort((a, b) -> Double.compare(b.vecSim(), a.vecSim()));
+        // RRF 融合：仅当向量可用时纳入向量排名，否则纯关键词检索兜底
+        Map<Long, Double> rrf = new HashMap<>();
+        if (q != null) {
+            List<Scored> byVec = new ArrayList<>(scored);
+            byVec.sort((a, b) -> Double.compare(b.vecSim(), a.vecSim()));
+            for (int i = 0; i < byVec.size(); i++) {
+                rrf.merge(byVec.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);
+            }
+        }
         List<Scored> byKw = new ArrayList<>(scored);
         byKw.sort((a, b) -> Double.compare(b.kwScore(), a.kwScore()));
-
-        Map<Long, Double> rrf = new HashMap<>();
-        for (int i = 0; i < byVec.size(); i++) {
-            rrf.merge(byVec.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);
-        }
         for (int i = 0; i < byKw.size(); i++) {
             if (byKw.get(i).kwScore() > 0) {
                 rrf.merge(byKw.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);

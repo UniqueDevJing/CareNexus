@@ -24,6 +24,7 @@ import dev.langchain4j.model.output.Response;
 import dev.langchain4j.model.output.TokenUsage;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +40,7 @@ public class LlmGateway {
     private final HospitalProps props;
     private final Db db;
     private ChatModel model;
+    private OpenAiStreamingChatModel streamingModel;
     private volatile String modelSignature = "";
     private volatile String activeModelName;
     private volatile String activeBaseUrl;
@@ -126,9 +128,8 @@ public class LlmGateway {
         if (!isReal()) return false;
         long t0 = System.currentTimeMillis();
         StringBuilder full = new StringBuilder();
-        OpenAiStreamingChatModel streaming = OpenAiStreamingChatModel.builder()
-                .baseUrl(activeBaseUrl).apiKey(props.getLlm().getApiKey())
-                .modelName(activeModelName).temperature(0.3).build();
+        OpenAiStreamingChatModel streaming = streamingModel;
+        if (streaming == null) return false;
         ChatRequest request = ChatRequest.builder().messages(withSystem(system, conversation)).build();
         streaming.chat(request, new StreamingChatResponseHandler() {
             @Override public void onPartialResponse(String partial) {
@@ -160,6 +161,7 @@ public class LlmGateway {
     public synchronized void refreshModelFromDatabase() {
         if (!useReal()) {
             model = mock;
+            streamingModel = null;
             modelSignature = "mock";
             return;
         }
@@ -170,9 +172,11 @@ public class LlmGateway {
         String modelName = row == null || row.get("model") == null || String.valueOf(row.get("model")).isBlank()
                 ? props.getLlm().getChatModel() : String.valueOf(row.get("model"));
         String signature = baseUrl + "|" + modelName;
-        if (signature.equals(modelSignature) && model instanceof OpenAiChatModel) return;
+        if (signature.equals(modelSignature) && model instanceof OpenAiChatModel && streamingModel != null) return;
         model = OpenAiChatModel.builder().baseUrl(baseUrl).apiKey(props.getLlm().getApiKey())
-                .modelName(modelName).temperature(0.3).build();
+                .modelName(modelName).temperature(0.3).timeout(Duration.ofSeconds(25)).build();
+        streamingModel = OpenAiStreamingChatModel.builder().baseUrl(baseUrl).apiKey(props.getLlm().getApiKey())
+                .modelName(modelName).temperature(0.3).timeout(Duration.ofSeconds(45)).build();
         activeModelName = modelName;
         activeBaseUrl = baseUrl;
         modelSignature = signature;

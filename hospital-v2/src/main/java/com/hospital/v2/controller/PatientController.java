@@ -458,11 +458,15 @@ public class PatientController {
         return Result.ok(result);
     }
 
-    /** 患者自助取消未就诊预约并释放号源（已支付挂号费退回账户余额）。 */
+    /** 患者自助取消未就诊预约并释放号源（已支付挂号费走统一退费事务并同步取消病程）。 */
     @PostMapping("/registration/cancel")
     @Transactional
     public Result<?> cancelRegistration(@RequestParam long registrationId,
                                         @AuthenticationPrincipal AuthPrincipal principal) {
+        // 与支付/服务台保持同一锁顺序：先锁账单，再锁挂号，避免死锁。
+        Map<String, Object> bill = db.queryOne(
+                "SELECT id, status FROM bill WHERE bill_type='REGISTRATION' AND source_id=:id FOR UPDATE",
+                Map.of("id", registrationId));
         Map<String, Object> reg = db.queryOne(
                 "SELECT r.id, r.patient_id, r.schedule_id, r.status, r.payment_status, pp.user_id "
                         + "FROM registration r JOIN patient_profile pp ON pp.id=r.patient_id "
@@ -480,12 +484,23 @@ public class PatientController {
             throw new BizException("该挂号单已取消或已过期");
         }
         long ownPatientId = ((Number) reg.get("patient_id")).longValue();
-        int updated = db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id AND status IN ('AWAITING_PAYMENT','PAID')",
-                Map.of("id", registrationId));
-        if (updated == 0) throw new BizException("挂号单状态已变更，请刷新后重试");
+        String billStatus = bill == null ? "NONE" : String.valueOf(bill.get("status"));
+        if ("PAID".equals(billStatus)) {
+            payments.refundBill(((Number) bill.get("id")).longValue(), "患者自助取消预约", principal.username());
+        } else {
+            int updated = db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id AND status IN ('AWAITING_PAYMENT','PAID')",
+                    Map.of("id", registrationId));
+            if (updated == 0) throw new BizException("挂号单状态已变更，请刷新后重试");
+            if (reg.get("schedule_id") != null) {
+                db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) WHERE id=:id",
+                        Map.of("id", reg.get("schedule_id")));
+            }
+            if ("UNPAID".equals(billStatus)) {
+                db.update("UPDATE bill SET status='CANCELLED' WHERE id=:id AND status='UNPAID'",
+                        Map.of("id", bill.get("id")));
+            }
+        }
         if (reg.get("schedule_id") != null) {
-            db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) WHERE id=:id",
-                    Map.of("id", reg.get("schedule_id")));
             Map<String, Object> schedInfo = db.queryOne(
                     "SELECT department_id, work_date, period FROM doctor_schedule WHERE id=:id",
                     Map.of("id", reg.get("schedule_id")));
@@ -493,20 +508,7 @@ public class PatientController {
                 waitlist.promoteNextIfWaiting(deptNum.longValue(), schedInfo.get("work_date"), schedInfo.get("period"));
             }
         }
-        if ("PAID".equals(String.valueOf(reg.get("payment_status")))) {
-            Map<String, Object> bill = db.queryOne(
-                    "SELECT id, amount FROM bill WHERE ref_type='REGISTRATION' AND ref_id=:id AND status='PAID' LIMIT 1",
-                    Map.of("id", registrationId));
-            if (bill != null && bill.get("amount") instanceof BigDecimal amt && amt.compareTo(BigDecimal.ZERO) > 0) {
-                db.update("UPDATE patient_profile SET balance=balance+:amt WHERE id=:pid",
-                        Map.of("amt", amt, "pid", ownPatientId));
-                db.update("UPDATE bill SET status='REFUNDED' WHERE id=:id", Map.of("id", bill.get("id")));
-            }
-            db.update("UPDATE registration SET payment_status='REFUNDED' WHERE id=:id", Map.of("id", registrationId));
-        } else {
-            db.update("UPDATE bill SET status='CANCELLED' WHERE ref_type='REGISTRATION' AND ref_id=:id AND status='UNPAID'",
-                    Map.of("id", registrationId));
-        }
+        episodes.cancelForRegistration(registrationId, principal.role(), principal.userId());
         audit(principal, "PATIENT_CANCEL_REGISTRATION", "registration:" + registrationId, "patient=" + ownPatientId);
         return Result.ok(Map.of("registration_id", registrationId, "status", "CANCELLED"));
     }
@@ -526,6 +528,9 @@ public class PatientController {
         Long patientId = body.get("patientId") instanceof Number n ? n.longValue() : null;
         long ownPatientId = currentUser.patientId(principal, patientId);
         Long suggestionId = body.get("suggestionId") instanceof Number n ? n.longValue() : null;
+        if (suggestionId != null) {
+            currentUser.assertPatientOwnsSuggestion(principal, suggestionId);
+        }
         long departmentId = Long.parseLong(String.valueOf(body.get("departmentId")));
         Long doctorId = body.get("doctorId") instanceof Number n ? n.longValue() : null;
         String workDate = String.valueOf(body.get("workDate"));

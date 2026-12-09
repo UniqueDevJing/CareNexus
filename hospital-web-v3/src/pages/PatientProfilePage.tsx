@@ -131,7 +131,8 @@ export function PatientProfilePage() {
     onSuccess: (_, patientId) => {
       setActivePatientId(patientId)
       client.invalidateQueries({ queryKey: ['patient-profiles'] })
-    }
+    },
+    onError: err => setFormError(err instanceof Error ? err.message : '切换默认就诊人失败')
   })
 
   return (

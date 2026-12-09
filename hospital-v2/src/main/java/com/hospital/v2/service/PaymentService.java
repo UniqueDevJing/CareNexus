@@ -2,6 +2,9 @@ package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.dao.Db;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +14,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -28,10 +32,22 @@ import java.util.Map;
 public class PaymentService {
     private static final List<String> CHANNELS = List.of("CASH", "WECHAT", "ALIPAY", "CARD", "BALANCE", "MEDICAL_INSURANCE");
     private static final List<String> SANDBOX_CHANNELS = List.of("WECHAT", "ALIPAY", "MEDICAL_INSURANCE");
-    private static final byte[] SANDBOX_HMAC_KEY = "carenexus-sandbox-gateway-hmac-2026".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] EPHEMERAL_SANDBOX_KEY = generateEphemeralKey();
     private final Db db;
     private final CareEpisodeService episodes;
     private final PaymentWindow window;
+    @Autowired(required = false)
+    private Environment environment;
+    @Value("${hospital.payment.sandbox-hmac-key:}")
+    private String configuredSandboxKey = "";
+    @Value("${hospital.payment.sandbox-enabled:true}")
+    private boolean sandboxEnabled = true;
+
+    private static byte[] generateEphemeralKey() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return bytes;
+    }
 
     public PaymentService(Db db, PaymentWindow window, CareEpisodeService episodes) {
         this.db = db;
@@ -110,6 +126,7 @@ public class PaymentService {
 
     /** 创建微信/支付宝/医保模拟沙箱预支付单，并由服务端签发 HMAC-SHA256 防篡改签名。 */
     public Map<String, Object> createSandboxOrder(long billId, long patientId, String channel) {
+        assertSandboxAllowed();
         String method = text(channel).toUpperCase(Locale.ROOT);
         if (!SANDBOX_CHANNELS.contains(method)) {
             throw new BizException("不支持的模拟支付网关渠道：" + method);
@@ -146,6 +163,7 @@ public class PaymentService {
     @Transactional
     public void confirmSandboxNotify(long billId, long patientId, String channel,
                                      String tradeNo, String signature, String operator) {
+        assertSandboxAllowed();
         String method = text(channel).toUpperCase(Locale.ROOT);
         if (!SANDBOX_CHANNELS.contains(method)) throw new BizException("不支持的模拟支付网关渠道");
         String expected = signSandbox(billId, patientId, method, text(tradeNo));
@@ -187,10 +205,23 @@ public class PaymentService {
                 "channel=" + method + ", patient=" + patientId + ", type=" + bill.get("bill_type") + ", amount=" + amount);
     }
 
-    private static String signSandbox(long billId, long patientId, String channel, String tradeNo) {
+    private void assertSandboxAllowed() {
+        boolean isMysqlProd = environment != null && environment.matchesProfiles("mysql");
+        if (isMysqlProd && (!sandboxEnabled || configuredSandboxKey == null || configuredSandboxKey.isBlank())) {
+            throw new BizException(403, "生产环境已禁用模拟支付沙箱，请使用真实支付或院内收费窗口");
+        }
+        if (!sandboxEnabled) {
+            throw new BizException(403, "模拟支付沙箱已关闭");
+        }
+    }
+
+    private String signSandbox(long billId, long patientId, String channel, String tradeNo) {
         try {
+            byte[] key = (configuredSandboxKey != null && !configuredSandboxKey.isBlank())
+                    ? configuredSandboxKey.getBytes(StandardCharsets.UTF_8)
+                    : EPHEMERAL_SANDBOX_KEY;
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(SANDBOX_HMAC_KEY, "HmacSHA256"));
+            mac.init(new SecretKeySpec(key, "HmacSHA256"));
             String payload = billId + "|" + patientId + "|" + channel + "|" + tradeNo;
             return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {

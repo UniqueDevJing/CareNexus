@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, FileSearch, MinusCircle, Sparkles } from 'lucide-react'
 import { asText, type Row } from '../../lib/types'
 import { cn } from '../../lib/cn'
@@ -22,6 +22,10 @@ export function EvidenceCapsules({
   onQuote?: (snippet: string) => void
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
+
+  useEffect(() => {
+    setActiveIndex(null)
+  }, [facts])
 
   if (!facts.length) {
     return (

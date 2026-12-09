@@ -473,7 +473,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                                 {!suspended && subSlots.length > 0 && (
                                   <div className="flex flex-wrap gap-1 mt-1">
                                     {subSlots.map(w => (
-                                      <span key={String(w.window)} className="text-[10px] px-1 rounded bg-white/70 whitespace-nowrap">
+                                      <span key={String(w.window)} className="text-[11px] px-1 rounded bg-white/70 whitespace-nowrap">
                                         {asText(w.window).slice(0, 5)} 余{asText(w.remain)}
                                       </span>
                                     ))}

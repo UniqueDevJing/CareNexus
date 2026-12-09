@@ -69,7 +69,7 @@ export const api = {
       body: payload === undefined ? undefined : JSON.stringify(payload)
     })
   },
-  async stream(path: string, payload: unknown, onData: (data: string) => void, signal?: AbortSignal): Promise<void> {
+  async stream(path: string, payload: unknown, onData: (data: string) => void, signal?: AbortSignal, retried = false): Promise<void> {
     // 服务端 SseEmitter 60 秒超时；客户端必须更晚放弃，否则会把正常收尾当成失败。
     const timeout = AbortSignal.timeout(STREAM_TIMEOUT_MS)
     const response = await fetch(`${API_ROOT}${path}`, {
@@ -78,7 +78,7 @@ export const api = {
       body: JSON.stringify(payload), signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     })
     if (!response.ok || !response.body) {
-      if (response.status === 401 && await refreshSession()) return api.stream(path, payload, onData, signal)
+      if (response.status === 401 && !retried && await refreshSession()) return api.stream(path, payload, onData, signal, true)
       if (response.status === 401) window.dispatchEvent(new Event('carenexus:session-expired'))
       throw new ApiError(`流式请求失败（${response.status}）`, response.status)
     }

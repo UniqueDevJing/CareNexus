@@ -16,6 +16,8 @@ type AuthPayload = {
   capabilities?: string[]
 }
 
+const viteEnv = (import.meta as ImportMeta & { env?: { DEV?: boolean; VITE_ENABLE_DEMO_LOGIN?: string } }).env
+const showDemoAccounts = Boolean(viteEnv?.DEV || viteEnv?.VITE_ENABLE_DEMO_LOGIN === 'true')
 const demoAccounts = [
   { label: '患者体验', username: 'patient' },
   { label: '接诊医生', username: 'doctor' },
@@ -37,8 +39,7 @@ function AuthShell({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC]">
       <section
-        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#F8FAFC] relative overflow-hidden"
-        style={{ background: 'linear-gradient(145deg, #0B2529 0%, #0D3D43 52%, #0B5D66 100%)' }}
+        className="hidden lg:flex lg:col-span-6 flex-col justify-between p-12 text-[#F8FAFC] relative overflow-hidden auth-brand-panel"
         aria-label="CareNexus 产品说明"
       >
         <div className="flex items-center gap-3">
@@ -145,26 +146,28 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
         </p>
       </div>
 
-      {/* 演示环境快捷填入标签 */}
-      <div className="mb-5">
-        <span className="block text-[11px] text-[#53615e] mb-2">演示账号快捷填入（默认密码 123456）</span>
-        <div className="flex flex-wrap gap-1.5">
-          {demoAccounts.map(acc => (
-            <button
-              key={acc.username}
-              type="button"
-              onClick={() => { setUsername(acc.username); setPassword('123456') }}
-              className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
-                username === acc.username
-                  ? 'bg-[#0f5c63] text-white border-[#0f5c63]'
-                  : 'bg-[#f9f8f4] text-[#414d4a] border-black/10 hover:border-[#0f5c63] hover:text-[#0f5c63]'
-              }`}
-            >
-              {acc.label} ({acc.username})
-            </button>
-          ))}
+      {/* 演示环境快捷填入标签（仅开发或显式启用演示标志时展示） */}
+      {showDemoAccounts && (
+        <div className="mb-5">
+          <span className="block text-[11px] text-[#53615e] mb-2">演示账号快捷填入（默认密码 123456）</span>
+          <div className="flex flex-wrap gap-1.5">
+            {demoAccounts.map(acc => (
+              <button
+                key={acc.username}
+                type="button"
+                onClick={() => { setUsername(acc.username); setPassword('123456') }}
+                className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                  username === acc.username
+                    ? 'bg-[#0f5c63] text-white border-[#0f5c63]'
+                    : 'bg-[#f9f8f4] text-[#414d4a] border-black/10 hover:border-[#0f5c63] hover:text-[#0f5c63]'
+                }`}
+              >
+                {acc.label} ({acc.username})
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <form onSubmit={submit}>
         <label className="input-field">
