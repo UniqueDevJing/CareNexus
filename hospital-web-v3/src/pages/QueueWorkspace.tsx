@@ -89,6 +89,15 @@ function actionErrorText(error: unknown) {
   return error instanceof Error ? error.message : '业务动作未完成，请检查网络后重试。'
 }
 
+function frontdeskAppointmentStatus(row: Row) {
+  const regState = registrationStatus(row)
+  const checkedIn = ['CHECKED_IN', 'WAITING_DOCTOR'].includes(asText(row.episode_status, ''))
+  if (regState === 'AWAITING_PAYMENT') return '已锁号（待支付）'
+  if (regState === 'PAID') return checkedIn ? '已签到（候诊中）' : '已预约（待签到）'
+  if (regState === 'DONE') return '已接诊完成'
+  return humanStatus(regState)
+}
+
 export function QueueWorkspace({ mode }: { mode: QueueMode }) {
   const config = configs[mode]
   const client = useQueryClient()
@@ -196,7 +205,7 @@ export function QueueWorkspace({ mode }: { mode: QueueMode }) {
                   <span><small>人工边界</small><strong>{interventionText(row, mode)}</strong></span>
                 </span>
               </span>
-              <span className="queue-item-state"><StatusPill value={humanStatus(row.status)} tone={statusTone(row)} /><small>{asText(row.doctor_name, mode === 'frontdesk' ? '号源已匹配' : '未匹配医生')}</small></span>
+              <span className="queue-item-state"><StatusPill value={mode === 'frontdesk' ? frontdeskAppointmentStatus(row) : humanStatus(row.status)} tone={statusTone(row)} /><small>{asText(row.doctor_name, mode === 'frontdesk' ? '号源已匹配' : '未匹配医生')}</small></span>
             </button>
           })}</div> : <EmptyState icon={<ClipboardCheck size={20} />} title="当前没有匹配记录" description={search || filter !== '全部' ? '可以清除搜索或筛选条件后重试。' : '接口当前没有返回可处理的业务事件。'} />}
         </QueryState>
@@ -236,10 +245,7 @@ function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQ
   const appointmentTime = `${dateText(selected.work_date)} ${periodText(selected.period)}`
   const registrationState = registrationStatus(selected)
   const checkedIn = ['CHECKED_IN', 'WAITING_DOCTOR'].includes(asText(selected.episode_status, ''))
-  const frontdeskStatusText = registrationState === 'AWAITING_PAYMENT' ? '已锁号（待支付）'
-    : registrationState === 'PAID' ? (checkedIn ? '已签到（候诊中）' : '已预约（待签到）')
-      : registrationState === 'DONE' ? '已接诊完成'
-        : humanStatus(registrationState)
+  const frontdeskStatusText = frontdeskAppointmentStatus(selected)
   // 服务端只接受 PENDING 状态的复核动作；NEED_MORE_INFO 只能等患者回复后重新入队。
   const triageActionable = asBoolean(selected.actionable)
   const riskRow = asBoolean(selected.red_flag)
@@ -250,8 +256,8 @@ function Detail({ mode, selected, now, note, setNote, reviewQuestion, setReviewQ
   return <div className="detail-content">
     <div className="detail-main">
       <div className="detail-status"><StatusPill value={riskRow ? '风险优先' : mode === 'frontdesk' ? frontdeskStatusText : humanStatus(mode === 'triage' ? selected.status : registrationState)} tone={statusTone(selected)} /><span>{asText(selected.doctor_name, '未匹配医生')}</span><span className="detail-status-meta">{waitText(selected, now)}</span></div>
-      {mode === 'frontdesk' && <section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">预约事实</span><h3>预约事实</h3></div><div className="detail-grid"><KeyValue label="患者" value={selected.patient_name} /><KeyValue label="预约状态" value={frontdeskStatusText} /><KeyValue label="支付状态" value={humanStatus(selected.payment_status)} /><KeyValue label="科室与医生" value={`${asText(selected.department_name, '待匹配科室')} · ${asText(selected.doctor_name, '待匹配医生')}`} /><KeyValue label="就诊时间" value={appointmentTime} muted /></div></section>}
-      {mode === 'triage' && <><section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">事实与证据</span><h3>事实与证据</h3></div><div className="detail-grid"><KeyValue label="患者描述" value={selected.last_user_message || selected.chief_complaint} /><KeyValue label="信息完整度" value={`${info.value}${info.complete ? ' · 已齐全' : ' · 仍有缺口'}`} /><KeyValue label="系统依据" value={selected.reason} /><KeyValue label="当前建议路径" value={`${asText(selected.department_name || selected.department, '待匹配科室')} · ${asText(selected.doctor_name, '待匹配医生')}`} /></div></section><div className="boundary-callout"><AlertTriangle size={17} /><div><strong>人工边界</strong><span>{config.boundary}</span></div></div></>}
+      {mode === 'frontdesk' && <section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">挂号核验</span><h3>预约事实</h3></div><div className="detail-grid"><KeyValue label="患者" value={selected.patient_name} /><KeyValue label="预约状态" value={frontdeskStatusText} /><KeyValue label="支付状态" value={humanStatus(selected.payment_status)} /><KeyValue label="科室与医生" value={`${asText(selected.department_name, '待匹配科室')} · ${asText(selected.doctor_name, '待匹配医生')}`} /><KeyValue label="就诊时间" value={appointmentTime} muted /></div></section>}
+      {mode === 'triage' && <><section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">临床证据</span><h3>事实与证据</h3></div><div className="detail-grid"><KeyValue label="患者描述" value={selected.last_user_message || selected.chief_complaint} /><KeyValue label="信息完整度" value={`${info.value}${info.complete ? ' · 已齐全' : ' · 仍有缺口'}`} /><KeyValue label="系统依据" value={selected.reason} /><KeyValue label="当前建议路径" value={`${asText(selected.department_name || selected.department, '待匹配科室')} · ${asText(selected.doctor_name, '待匹配医生')}`} /></div></section><div className="boundary-callout"><AlertTriangle size={17} /><div><strong>人工边界</strong><span>{config.boundary}</span></div></div></>}
       {mode === 'doctor' && <><section className="detail-section"><div className="detail-section-heading"><span className="eyebrow">分诊摘要</span><h3>分诊事实</h3></div><div className="detail-grid"><KeyValue label="患者描述" value={selected.chief_complaint || selected.last_user_message} /><KeyValue label="既往史" value={selected.past_history} /><KeyValue label="过敏史" value={selected.allergic_history} /><KeyValue label="病历状态" value={selected.record_id ? humanStatus(selected.record_status) : '尚未建立'} /><KeyValue label="预约时间" value={appointmentTime} muted /></div></section><div className="boundary-callout"><UserRound size={17} /><div><strong>临床边界</strong><span>{config.boundary}</span></div></div></>}
     </div>
     <aside className="detail-actions-column"><span className="eyebrow">允许操作</span><h3>{mode === 'frontdesk' ? '预约与号源' : mode === 'triage' ? '风险复核' : '接诊记录'}</h3><p className="detail-action-boundary">{config.boundary}</p>
