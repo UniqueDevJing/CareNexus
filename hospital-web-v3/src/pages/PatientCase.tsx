@@ -9,7 +9,7 @@ import {
 import { api } from '../lib/api'
 import { useFamilyStore } from '../app/familyStore'
 import { asBoolean, asNumber, asRows, asText, dateText, humanStatus, periodText, registrationStatus, type Row } from '../lib/types'
-import { EmptyState, KeyValue, Metric, PageHeader, Panel, QueryState, SectionHeading, StatusPill } from '../components/Primitives'
+import { EmptyState, KeyValue, Metric, QueryState, SectionHeading, StatusPill } from '../components/Primitives'
 import { PaymentCountdown } from '../components/PaymentCountdown'
 
 import {
@@ -316,12 +316,54 @@ export function PatientCase() {
 
   return (
     <div className={`page-stack patient-case-page ${largeText ? 'patient-large-text' : ''}`}>
-      <PageHeader
-        eyebrow="智能导诊"
-        title="当前就医事件"
-        description="用日常语言描述不适，系统会整理待核对事实并匹配科室与医生；危急症状将立即提示急诊边界。"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+      {redFlag && (
+        <div className="mb-4 p-3.5 rounded-lg bg-[#fef2f1] border border-[var(--danger)]/30 text-[var(--danger)] flex items-start gap-3" role="alert">
+          <ShieldAlert size={20} className="shrink-0 mt-0.5" />
+          <div>
+            <strong className="block text-sm font-semibold">检测到可能需要紧急处理的症状</strong>
+            <p className="text-xs sm:text-sm mt-0.5">
+              {asText(suggestion?.red_flag_advice, '请立即前往就近医院急诊科或拨打 120 急救电话，避免线上等待耽误救治。')}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 单主容器工作台：大画布浅灰 + 纯白单主容器 + 1px 细分割线 */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        {/* 顶部紧凑集成栏：标题 + 5 步就医脉冲 + 操作按钮 */}
+        <header className="px-5 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 bg-white">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2 shrink-0">
+              <h1 className="text-base font-semibold text-[#0F172A] tracking-tight m-0">当前就医事件</h1>
+              <StatusPill value={streaming ? '正在整理' : messages.length ? '对话进行中' : '等待描述'} tone={streaming ? 'warning' : 'positive'} />
+            </div>
+            <span className="hidden xl:inline-block h-4 w-px bg-[#E2E8F0]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+              {journeySteps.map((step, idx) => {
+                const done = idx < stepIndex
+                const active = idx === stepIndex
+                return (
+                  <div key={step.key} className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'bg-[#0B5D66] text-white'
+                          : done
+                            ? 'bg-[#ECFDF5] text-[#059669]'
+                            : 'bg-[#F1F5F9] text-[#64748B]'
+                      }`}
+                    >
+                      {active && <span className="w-1.5 h-1.5 rounded-full bg-[#5EEAD4] animate-pulse" />}
+                      {done && <Check size={11} />}
+                      {step.label}
+                    </span>
+                    {idx < journeySteps.length - 1 && <span className="text-[#CBD5E1] text-[11px]">→</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               className={`button ${largeText ? 'button--primary' : 'button--quiet'}`}
@@ -347,84 +389,50 @@ export function PatientCase() {
               {newSession.isPending ? '准备中' : '开始新咨询'}
             </button>
           </div>
-        }
-      />
+        </header>
 
-      {redFlag && (
-        <div className="mb-5 p-4 rounded-xl bg-[#fef2f1] border border-[var(--danger)]/30 text-[var(--danger)] flex items-start gap-3 shadow-xs" role="alert">
-          <ShieldAlert size={22} className="shrink-0 mt-0.5" />
-          <div>
-            <strong className="block text-sm font-semibold">检测到可能需要紧急处理的症状</strong>
-            <p className="text-xs sm:text-sm mt-1">
-              {asText(suggestion?.red_flag_advice, '请立即前往就近医院急诊科或拨打 120 急救电话，避免线上等待耽误救治。')}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* 5 步就医脉冲旅程进度条（Care Journey Pulse） */}
-      <div className="mb-5 px-4 py-3 rounded-2xl bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto">
-          {journeySteps.map((step, idx) => {
-            const done = idx < stepIndex
-            const active = idx === stepIndex
-            return (
-              <div key={step.key} className="flex items-center gap-2 shrink-0">
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                    active
-                      ? 'bg-[#0B5D66] text-white shadow-xs ring-2 ring-[#0B5D66]/20'
-                      : done
-                        ? 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]'
-                        : 'bg-[#F1F5F9] text-[#64748B]'
-                  }`}
-                >
-                  {active && <span className="w-1.5 h-1.5 rounded-full bg-[#5EEAD4] animate-pulse" />}
-                  {done && <Check size={12} />}
-                  {step.label}
+        {/* 主体双栏：1px 细分割线，无嵌套卡片 */}
+        <div className={`grid grid-cols-1 ${drawerOpen ? 'lg:grid-cols-[minmax(0,1.65fr)_minmax(340px,0.85fr)] lg:divide-x' : ''} divide-y lg:divide-y-0 divide-[#E2E8F0]`}>
+          <section className="flex flex-col lg:h-[calc(100vh-148px)] min-h-[520px] max-h-[780px] bg-white min-w-0">
+            <div className="px-5 py-2.5 border-b border-[#E2E8F0] bg-[#FAFCFC] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <strong className="text-sm font-semibold text-[#0F172A]">门诊导诊</strong>
+                <span className="hidden sm:inline text-xs text-[#64748B] truncate">
+                  用日常语言描述不适，危急症状将立即提示急诊边界
                 </span>
-                {idx < journeySteps.length - 1 && <span className="text-[#CBD5E1] text-xs">→</span>}
               </div>
-            )
-          })}
-        </div>
-        <div className="flex items-center gap-2 text-xs text-[var(--subtle)]">
-          <span>当前状态：<strong className="text-[var(--text)]">{humanStatus(episode.data?.status)}</strong></span>
-          <StatusPill value={streaming ? '正在整理' : messages.length ? '对话进行中' : '等待描述'} tone={streaming ? 'warning' : 'positive'} />
-        </div>
-      </div>
-
-      <div className={`patient-grid ${!drawerOpen ? 'patient-grid--expanded' : ''}`}>
-        <Panel className="conversation-panel">
-          <SectionHeading
-            eyebrow="智能预问诊"
-            title="门诊导诊"
-            meta=""
-            actions={<span className="thread-count">{messages.length} 条记录</span>}
-          />
-          <div className="message-thread" role="log" aria-live="polite" aria-label="导诊对话记录" aria-busy={streaming}>
-            {messages.length === 0 && (
-              <div className="mb-2 p-4 rounded-2xl bg-[var(--surface-sunk)] border border-black/8">
-                <div className="text-xs font-medium text-[var(--action)] mb-2.5 flex items-center gap-1.5">
-                  <Sparkles size={13} />
-                  不知道怎么开口？点击下方常见症状卡片直接开始
+              <span className="thread-count shrink-0">{messages.length} 条记录</span>
+            </div>
+            <div
+              className="message-thread flex-1 min-h-0 overflow-y-auto px-6 py-5"
+              style={{ minHeight: 0, maxHeight: 'none' }}
+              role="log"
+              aria-live="polite"
+              aria-label="导诊对话记录"
+              aria-busy={streaming}
+            >
+              {messages.length === 0 && (
+                <div className="mb-3">
+                  <div className="text-xs font-medium text-[var(--action)] mb-2 flex items-center gap-1.5">
+                    <Sparkles size={13} />
+                    常见症状快捷描述（点击直接发送）
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-px bg-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">
+                    {symptomStarters.map(starter => (
+                      <button
+                        key={starter.title}
+                        type="button"
+                        disabled={!sessionId || streaming}
+                        onClick={() => void send(starter.text)}
+                        className="text-left px-3.5 py-2.5 bg-white hover:bg-[#F0FDFA] transition-colors disabled:opacity-50"
+                      >
+                        <strong className="block text-xs font-semibold text-[#0F172A]">{starter.title}</strong>
+                        <span className="block text-[11px] text-[#64748B] mt-0.5 truncate">{starter.desc}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                  {symptomStarters.map(starter => (
-                    <button
-                      key={starter.title}
-                      type="button"
-                      disabled={!sessionId || streaming}
-                      onClick={() => void send(starter.text)}
-                      className="text-left p-3 rounded-xl bg-white border border-black/8 hover:border-[var(--action)] hover:shadow-xs transition-all disabled:opacity-50"
-                    >
-                      <strong className="block text-xs font-semibold text-[var(--text)]">{starter.title}</strong>
-                      <span className="block text-[11px] text-[var(--subtle)] mt-0.5">{starter.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+              )}
             {thread.map((message, index) => {
               const pending = message.state === 'streaming' && !message.content
               const failed = message.state === 'error'
@@ -505,7 +513,7 @@ export function PatientCase() {
             )}
           </div>
 
-          <div className="composer-box">
+          <div className="composer-box shrink-0" style={{ padding: '14px 20px 16px' }}>
             {streamError && (
               <div className="composer-error" role="alert">
                 <AlertCircle size={16} />
@@ -520,6 +528,8 @@ export function PatientCase() {
 
             <textarea
               aria-label="描述症状"
+              rows={2}
+              style={{ minHeight: '68px' }}
               value={input}
               onChange={event => setInput(event.target.value)}
               onKeyDown={event => {
@@ -531,7 +541,7 @@ export function PatientCase() {
               disabled={!sessionId || streaming}
               placeholder={sessionId ? '例如：我从昨晚开始胸闷，活动后更明显' : '正在建立本次就医事件…'}
             />
-            <div className="composer-footer">
+            <div className="composer-footer" style={{ marginTop: '8px' }}>
               <span className="composer-hint">Enter 发送 · Shift + Enter 换行</span>
               <button
                 type="button"
@@ -545,16 +555,15 @@ export function PatientCase() {
               </button>
             </div>
           </div>
-        </Panel>
+        </section>
 
-        {drawerOpen && <aside className="patient-side-stack">
-          <Panel className="overflow-hidden divide-y divide-[var(--line)]">
-            <div className="pb-4">
-              <SectionHeading
-                eyebrow="症状确认单"
-                title="待确认信息"
-                meta={<span className="inline-count">{factRows.length} 项</span>}
-              />
+        {drawerOpen && <aside className="bg-[#FAFCFC] lg:h-[calc(100vh-148px)] max-h-[780px] overflow-y-auto divide-y divide-[#E2E8F0] min-w-0">
+          <div className="pb-4">
+            <SectionHeading
+              eyebrow="症状确认单"
+              title="待确认信息"
+              meta={<span className="inline-count">{factRows.length} 项</span>}
+            />
               <QueryState query={facts} onRetry={() => facts.refetch()}>
                 {factRows.length ? (
                   <div className="fact-stack">
@@ -847,11 +856,11 @@ export function PatientCase() {
               )
             )}
           </div>
-          <div className="px-6 py-3 bg-[var(--surface-sunk)] text-[11px] text-[var(--subtle)]">
+          <div className="px-6 py-3 bg-[#F8FAFC] text-[11px] text-[var(--subtle)]">
             辅助导诊仅用于整理症状与匹配号源，不替代执业医生临床诊断。
           </div>
-          </Panel>
         </aside>}
+        </div>
       </div>
     </div>
   )
