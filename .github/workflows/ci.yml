@@ -9,7 +9,7 @@ on:
 jobs:
   publication-copy:
     name: Public copy guard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Reject internal wording from public materials
@@ -21,7 +21,7 @@ jobs:
 
   backend:
     name: Backend tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mysql:
         image: mysql:8.0
@@ -54,7 +54,7 @@ jobs:
 
   frontend:
     name: React frontend build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: hospital-web-v3

@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     name: Test and package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -72,7 +72,7 @@ jobs:
   deploy:
     name: Deploy to production server
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: production
     steps:
       - uses: actions/download-artifact@v4
