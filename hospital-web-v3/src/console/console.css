@@ -2606,6 +2606,26 @@ html[data-care="large"] {
   }
 }
 
+/* 表格首列是「这是什么」，一个词被拆成两行会让整张表的行高全乱；
+   桌面/平板一律不断行，窄屏再放开（那里空间本来就只够折行） */
+@media (min-width: 641px) {
+  .cx-grid tbody td strong {
+    white-space: nowrap;
+  }
+}
+
+/* 平板宽度先让表格瘦身：ID 这类「能查到就行」的列先让位，
+   否则 6 个字的规则名会被挤成两行，整张表的行高就乱了 */
+@media (max-width: 900px) {
+  .cx-grid [data-col="id"] {
+    display: none;
+  }
+  .cx-grid tbody td.t-wrap {
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+}
+
 /* 双栏 → 单栏（收起病案脊为抽屉） */
 @media (max-width: 960px) {
   .cx-body,

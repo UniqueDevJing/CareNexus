@@ -178,7 +178,7 @@ function RulesView({ data }: { data: Row }) {
                 <th scope="col" style={{ width: 64 }}>等级</th>
                 <th scope="col" style={{ width: '26%' }}>适用关键词</th>
                 <th scope="col">处置建议</th>
-                <th scope="col" style={{ width: 52 }}>ID</th>
+                <th scope="col" data-col="id" style={{ width: 52 }}>ID</th>
               </tr>
             </thead>
             <tbody>
@@ -188,7 +188,7 @@ function RulesView({ data }: { data: Row }) {
                   <td><span className="cx-cell-flag" data-tone="critical">等级 {text(row.level) ?? '—'}</span></td>
                   <td className="t-wrap">{text(row.keywords) ?? '未标注'}</td>
                   <td className="t-wrap">{text(row.advice) ?? '未提供'}</td>
-                  <td className="t-num faint">#{text(row.id)}</td>
+                  <td className="t-num faint" data-col="id">#{text(row.id)}</td>
                 </tr>
               ))}
             </tbody>
