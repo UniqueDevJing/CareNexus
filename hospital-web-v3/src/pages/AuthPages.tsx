@@ -19,9 +19,11 @@ type AuthPayload = {
 const viteEnv = (import.meta as ImportMeta & { env?: { DEV?: boolean; VITE_ENABLE_DEMO_LOGIN?: string } }).env
 const showDemoAccounts = Boolean(viteEnv?.DEV || viteEnv?.VITE_ENABLE_DEMO_LOGIN === 'true')
 const demoAccounts = [
-  { label: '患者体验', username: 'patient' },
-  { label: '接诊医生', username: 'doctor' },
+  { label: '患者端', username: 'patient' },
+  { label: '门诊服务台', username: 'frontdesk' },
   { label: '分流护士', username: 'nurse' },
+  { label: '接诊医生', username: 'doctor' },
+  { label: '临床负责人', username: 'clinical' },
   { label: '平台运营', username: 'ops' }
 ]
 
@@ -88,7 +90,7 @@ function AuthShell({ mode, children }: { mode: 'login' | 'register'; children: R
               </div>
               <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5 border border-white/5">
                 <ShieldCheck size={15} className="text-amber-300 shrink-0" />
-                <span><strong className="text-white">确定性医疗护栏：</strong>孕产/儿童年龄越界拦截，红旗急症 100% 转急诊</span>
+                <span><strong className="text-white">确定性医疗护栏：</strong>孕产/儿童年龄越界拦截，确定性红旗规则优先拦截急症并保留人工复核</span>
               </div>
               <div className="flex items-center gap-2.5 bg-white/5 rounded-xl p-2.5 border border-white/5">
                 <Stethoscope size={15} className="text-cyan-300 shrink-0" />
@@ -188,11 +190,13 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
         </p>
       </div>
 
-      {/* 演示环境快捷填入标签（仅开发或显式启用演示标志时展示） */}
+      {/* 演示环境快捷填入标签（折叠收起，仅开发或显式启用演示标志时展示） */}
       {showDemoAccounts && (
-        <div className="mb-5">
-          <span className="block text-[11px] text-[var(--subtle)] mb-2">演示账号快捷填入（默认密码 123456）</span>
-          <div className="flex flex-wrap gap-1.5">
+        <details className="mb-5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)] px-3.5 py-2.5">
+          <summary className="cursor-pointer text-xs font-medium text-[var(--muted)] select-none">
+            演示环境 6 角色快捷入口（点击展开填入体验凭据）
+          </summary>
+          <div className="flex flex-wrap gap-1.5 mt-2.5">
             {demoAccounts.map(acc => (
               <button
                 key={acc.username}
@@ -201,14 +205,14 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => void }) 
                 className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
                   username === acc.username
                     ? 'bg-[var(--action)] text-white border-[var(--action)]'
-                    : 'bg-[var(--surface-sunk)] text-[var(--muted)] border-black/10 hover:border-[var(--action)] hover:text-[var(--action)]'
+                    : 'bg-white text-[var(--muted)] border-black/10 hover:border-[var(--action)] hover:text-[var(--action)]'
                 }`}
               >
                 {acc.label} ({acc.username})
               </button>
             ))}
           </div>
-        </div>
+        </details>
       )}
 
       <form onSubmit={submit}>

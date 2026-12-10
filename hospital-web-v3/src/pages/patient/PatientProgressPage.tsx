@@ -135,6 +135,9 @@ export function PatientProgress() {
 
   const canFollowUp = Boolean(episodeId) && ['COMPLETED', 'FOLLOW_UP'].includes(asText(episode.data?.status))
 
+  const activeRegsCount = registrationsRows.filter(row => !['EXPIRED', 'CANCEL', 'CANCELLED', 'DONE'].includes(registrationStatus(row))).length
+  const historyRegsCount = registrationsRows.length - activeRegsCount
+
   return (
     <div className="page-stack patient-progress-page">
       <PageHeader eyebrow="就医记录" title="就医进展" description="挂号、缴费、到院签到、检查处方与电子病历汇集在一条可回看的健康记录中。" />
@@ -160,7 +163,7 @@ export function PatientProgress() {
           <small>事件编号 {asText(episode.data?.id)}</small>
         </div>
         <Metric label="时间节点" value={events.length} tone="positive" />
-        <Metric label="预约申请" value={registrationsRows.length} />
+        <Metric label="当前有效预约" value={activeRegsCount} note={historyRegsCount > 0 ? `历史累计 ${historyRegsCount} 条已完结/过期` : '暂无历史记录'} />
         <Metric label="临床资料" value={recordRows.length + examRows.length + prescriptionRows.length} />
       </div>
 

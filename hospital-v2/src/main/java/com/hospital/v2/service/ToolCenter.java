@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.hospital.v2.common.ColloquialSymptomNormalizer;
 import com.hospital.v2.common.ProviderUnavailableException;
 import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.config.HospitalProps;
@@ -24,28 +25,6 @@ import java.time.LocalDate;
  */
 @Service
 public class ToolCenter {
-    private static final Map<String, List<String>> COLLOQUIAL_SYNONYMS = Map.ofEntries(
-            Map.entry("嗓子", List.of("咽喉痛", "咽痛")),
-            Map.entry("喉咙", List.of("咽喉痛", "咽痛")),
-            Map.entry("吞咽痛", List.of("咽喉痛")),
-            Map.entry("拉稀", List.of("腹泻")),
-            Map.entry("拉肚子", List.of("腹泻")),
-            Map.entry("肚子疼", List.of("腹痛")),
-            Map.entry("胃疼", List.of("腹痛", "反酸")),
-            Map.entry("胃痛", List.of("腹痛", "反酸")),
-            Map.entry("胃胀", List.of("腹痛", "反酸")),
-            Map.entry("心慌", List.of("心悸")),
-            Map.entry("心跳快", List.of("心悸")),
-            Map.entry("气短", List.of("气促", "呼吸困难")),
-            Map.entry("喘不上气", List.of("呼吸困难", "喘息")),
-            Map.entry("起疹子", List.of("皮疹", "荨麻疹")),
-            Map.entry("皮肤痒", List.of("皮疹", "湿疹")),
-            Map.entry("红眼", List.of("眼痛")),
-            Map.entry("看不清", List.of("视力模糊")),
-            Map.entry("发烧", List.of("发热")),
-            Map.entry("头疼", List.of("头痛"))
-    );
-
     private final Db db;
     private final KnowledgeService knowledge;
     private final HospitalProps props;
@@ -166,7 +145,7 @@ public class ToolCenter {
         if (kw != null && !kw.isBlank()) {
             String trimmed = kw.trim();
             terms.add(trimmed);
-            for (Map.Entry<String, List<String>> entry : COLLOQUIAL_SYNONYMS.entrySet()) {
+            for (Map.Entry<String, List<String>> entry : ColloquialSymptomNormalizer.dictionary().entrySet()) {
                 if (trimmed.contains(entry.getKey())) {
                     for (String syn : entry.getValue()) {
                         if (!terms.contains(syn)) terms.add(syn);

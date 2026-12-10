@@ -102,7 +102,11 @@ function ProtectedRoutes() {
   }, [navigate, queryClient, setUser])
 
   if (!user) return <Navigate to="/login" replace />
-  return <AppFrame user={user} onLogout={() => setUser(null)}><ErrorBoundary><Suspense fallback={<p role="status">正在加载工作台…</p>}><Routes>
+  // Bootstrap Gate：本地缓存仅作会话提示，未完成服务端 /auth/me 校验前不挂载特权路由，避免篡改 localStorage 出现短暂越权渲染窗口
+  if (me.isLoading && !me.data) {
+    return <WorkspaceSkeleton />
+  }
+  return <AppFrame user={user} onLogout={() => setUser(null)}><ErrorBoundary><Suspense fallback={<WorkspaceSkeleton />}><Routes>
     <Route path="/patient/case" element={<RoleRoute user={user} role="patient"><PatientCase /></RoleRoute>} />
     <Route path="/patient/progress" element={<RoleRoute user={user} role="patient"><PatientProgress /></RoleRoute>} />
     <Route path="/patient/profile" element={<RoleRoute user={user} role="patient"><PatientProfilePage /></RoleRoute>} />
@@ -122,4 +126,29 @@ function ProtectedRoutes() {
 
 function RoleRoute({ user, role, children }: { user: User; role: Role; children: ReactNode }) {
   return user.role === role ? <>{children}</> : <Navigate to={workspaceFor(user.role).nav[0].path} replace />
+}
+
+function WorkspaceSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] p-6" role="status" aria-label="正在加载工作台">
+      <div className="max-w-[1440px] mx-auto bg-white border border-[#E2E8F0] rounded-xl overflow-hidden animate-pulse">
+        <div className="h-14 border-b border-[#E2E8F0] px-5 flex items-center justify-between">
+          <div className="h-4 w-40 bg-[#E2E8F0] rounded" />
+          <div className="h-7 w-28 bg-[#E2E8F0] rounded" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_0.85fr] divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0] min-h-[520px]">
+          <div className="p-6 space-y-4">
+            <div className="h-24 bg-[#F1F5F9] rounded-lg" />
+            <div className="h-14 w-3/4 bg-[#F1F5F9] rounded-lg" />
+            <div className="h-14 w-1/2 bg-[#F1F5F9] rounded-lg ml-auto" />
+          </div>
+          <div className="p-6 space-y-4 bg-[#FAFCFC]">
+            <div className="h-5 w-24 bg-[#E2E8F0] rounded" />
+            <div className="h-20 bg-[#F1F5F9] rounded-lg" />
+            <div className="h-10 bg-[#E2E8F0] rounded-lg" />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }

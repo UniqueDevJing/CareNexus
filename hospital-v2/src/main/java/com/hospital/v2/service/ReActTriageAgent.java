@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.hospital.v2.common.ColloquialSymptomNormalizer;
 import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.common.NegationAwareMatcher;
 import com.hospital.v2.config.HospitalProps;
@@ -401,7 +402,19 @@ public class ReActTriageAgent {
         suggestion.put("alt_condition", altCondition);
         suggestion.put("urgency_level", urgencyLevel);
         suggestion.put("pre_visit_advice", preVisitAdvice);
-        suggestion.put("confidence", conf);
+        double calibratedConf;
+        if (redFlag) {
+            calibratedConf = 1.0;
+        } else if (missingToolEvidence || demographicViolation || invalidSelection || invalidConfidence) {
+            calibratedConf = Math.round(Math.min(conf, 0.45) * 100.0) / 100.0;
+        } else {
+            double score = (deptVerifiedByTool ? 0.35 : 0.10)
+                    + (date != null ? 0.25 : 0.05)
+                    + (context.knowledgeRetrieved() ? 0.15 : 0.0)
+                    + (0.25 * conf);
+            calibratedConf = Math.round(Math.max(0.0, Math.min(0.98, score)) * 100.0) / 100.0;
+        }
+        suggestion.put("confidence", calibratedConf);
         suggestion.put("red_flag", redFlag ? 1 : 0);
         suggestion.put("red_flag_level", redFlagMatch == null ? null : redFlagMatch.level());
         suggestion.put("red_flag_advice", redFlagMatch == null ? "" : redFlagMatch.advice());
@@ -485,8 +498,14 @@ public class ReActTriageAgent {
         if (complaint == null) return null;
         boolean pregnantInProfile = Boolean.TRUE.equals(profile.get("is_pregnant"))
                 || "1".equals(String.valueOf(profile.get("is_pregnant")));
-        if ((pregnantInProfile && complaint.matches("(?s).*(出血|腹痛).*"))
-                || complaint.matches("(?s)(?=.*(孕|怀孕|妊娠|孕周|孕妇))(?=.*(出血|腹痛)).*")) {
+        boolean pregnantMentioned = NegationAwareMatcher.isPositive(complaint, "怀孕")
+                || NegationAwareMatcher.isPositive(complaint, "妊娠")
+                || NegationAwareMatcher.isPositive(complaint, "孕周")
+                || NegationAwareMatcher.isPositive(complaint, "孕妇")
+                || NegationAwareMatcher.isPositive(complaint, "孕");
+        boolean positiveBleedingOrPain = ColloquialSymptomNormalizer.isPositiveWithSynonyms(complaint, "出血")
+                || ColloquialSymptomNormalizer.isPositiveWithSynonyms(complaint, "腹痛");
+        if ((pregnantInProfile || pregnantMentioned) && positiveBleedingOrPain) {
             return emergencyMatch(1, "孕期出血或腹痛需要立即由急诊/妇产科医生评估，避免自行用药", "孕期出血腹痛");
         }
         List<Map<String, Object>> rules = db.query("SELECT id, name, keywords, level, advice FROM red_flag_rule", Map.of());
@@ -494,7 +513,7 @@ public class ReActTriageAgent {
             String kws = String.valueOf(r.get("keywords"));
             for (String kw : kws.split(",")) {
                 String keyword = kw.trim();
-                if (!keyword.isBlank() && NegationAwareMatcher.isPositive(complaint, keyword)) {
+                if (!keyword.isBlank() && ColloquialSymptomNormalizer.isPositiveWithSynonyms(complaint, keyword)) {
                     return emergencyMatch(((Number) r.getOrDefault("level", 1)).intValue(),
                             String.valueOf(r.getOrDefault("advice", "请立即联系急诊或人工医生")),
                             String.valueOf(r.getOrDefault("name", "危急征象")));
@@ -571,11 +590,29 @@ public class ReActTriageAgent {
 
     private Map<String, Object> parseFinal(String text) {
         if (text == null) return null;
-        int s = text.indexOf("{");
-        int e = text.lastIndexOf("}");
-        if (s < 0 || e < 0 || e <= s) return null;
+        String cleaned = text.replaceAll("(?s)```(?:json)?\\s*", "").replace("```", "").trim();
+        // 优先从最后一个完整 JSON 对象向前回溯，避免模型在思考过程里提前输出花括号干扰解析
+        for (int end = cleaned.lastIndexOf('}'); end >= 0; end = cleaned.lastIndexOf('}', end - 1)) {
+            int depth = 0;
+            for (int i = end; i >= 0; i--) {
+                char c = cleaned.charAt(i);
+                if (c == '}') depth++;
+                else if (c == '{') {
+                    depth--;
+                    if (depth == 0) {
+                        Map<String, Object> candidate = tryParseTriageJson(cleaned.substring(i, end + 1));
+                        if (candidate != null) return candidate;
+                        break;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private Map<String, Object> tryParseTriageJson(String json) {
         try {
-            Map<String, Object> parsed = JsonUtils.fromJson(text.substring(s, e + 1), new TypeReference<>() {});
+            Map<String, Object> parsed = JsonUtils.fromJson(json, new TypeReference<>() {});
             if (parsed == null) return null;
             Object confidence = parsed.get("confidence");
             if (!(confidence instanceof Number number) || number.doubleValue() < 0 || number.doubleValue() > 1) return null;

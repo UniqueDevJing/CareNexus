@@ -395,7 +395,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .queue-scan-grid > span { display: grid; gap: 2px; min-width: 0; }
 .queue-scan-grid small { color: var(--subtle); font-size: var(--fs-xs); line-height: 1.35; }
 .queue-scan-grid strong { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-.queue-scan-grid strong.is-complete { color: var(--success); }
+.queue-scan-grid strong.is-complete { color: var(--muted); font-weight: 500; }
 .queue-scan-grid strong.is-incomplete { color: var(--warning); }
 .queue-item-state { display: grid; justify-items: end; align-content: start; gap: 7px; min-width: 0; }
 .queue-item-state small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; text-align: right; overflow-wrap: anywhere; }

@@ -46,6 +46,16 @@ const statusLabels: Record<string, string> = {
   BOOKED: '已预约', CHECKED_IN: '已签到', WAITING_DOCTOR: '候诊中', IN_CONSULTATION: '接诊中',
   ORDERS_PENDING: '医嘱待执行', WAITING_RESULTS: '等待结果', NEEDS_REVIEW: '待临床复核',
   COMPLETED: '已结诊', FOLLOW_UP: '待随访', EMERGENCY_GUIDANCE: '急诊指引',
+  // 就医事件时间线里程碑（面向患者语言，避免暴露内部状态机事件码）
+  EPISODE_OPENED: '发起本次就医',
+  SESSION_ATTACHED: '开启智能预问诊',
+  TRIAGE_GENERATED: '生成分流与科室建议',
+  SUGGESTION_CONFIRMED: '确认推荐就诊科室',
+  REGISTRATION_CREATED: '提交门诊挂号申请',
+  PAYMENT_SUCCESS: '完成门诊费用结算',
+  CONSULTATION_DONE: '医生完成接诊并下达建议',
+  FOLLOW_UP_SUBMITTED: '提交诊后随访反馈',
+  CASE_CLOSED: '本次就医已结案',
   // Agent 任务
   OPEN: '待处理', IN_PROGRESS: '处理中', WAITING_PATIENT: '等待患者'
 }

@@ -35,6 +35,17 @@ public class DashboardService {
                 count("SELECT COUNT(*) c FROM triage_suggestion WHERE status IN ('PENDING','NEED_MORE_INFO','REJECTED')", null),
                 count("SELECT COUNT(*) c FROM triage_suggestion", null)));
         m.put("avgAgentLatencyMs", Math.round(decimal("SELECT COALESCE(AVG(cost_ms),0) v FROM agent_run")));
+        List<Map<String, Object>> latencies = db.query(
+                "SELECT cost_ms FROM agent_run WHERE cost_ms IS NOT NULL AND cost_ms > 0 ORDER BY cost_ms ASC", Map.of());
+        long p50 = 0L;
+        long p95 = 0L;
+        if (!latencies.isEmpty()) {
+            int n = latencies.size();
+            p50 = Math.round(Double.parseDouble(String.valueOf(latencies.get((int) Math.floor((n - 1) * 0.50)).get("cost_ms"))));
+            p95 = Math.round(Double.parseDouble(String.valueOf(latencies.get((int) Math.floor((n - 1) * 0.95)).get("cost_ms"))));
+        }
+        m.put("p50AgentLatencyMs", p50);
+        m.put("p95AgentLatencyMs", p95);
         return m;
     }
 

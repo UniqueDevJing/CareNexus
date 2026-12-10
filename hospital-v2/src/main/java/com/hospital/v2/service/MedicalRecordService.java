@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.ColloquialSymptomNormalizer;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -246,6 +247,20 @@ public class MedicalRecordService {
                                 + "WHERE episode_id=:ep AND status IN ('EXTRACTED','CONFIRMED') ORDER BY id",
                         Map.of("ep", episodeId.longValue()));
                 row.put("facts", factRows);
+                if (factRows.isEmpty() && !text(row.get("first_user_message")).isBlank()) {
+                    String firstMsg = text(row.get("first_user_message"));
+                    java.util.Set<String> normalized = ColloquialSymptomNormalizer.expandPositiveTerms(firstMsg);
+                    if (!normalized.isEmpty()) {
+                        Map<String, Object> inferredFact = new LinkedHashMap<>();
+                        inferredFact.put("fact_key", "primary_symptom");
+                        inferredFact.put("fact_value", firstMsg);
+                        inferredFact.put("normalized_value", String.join("、", normalized));
+                        inferredFact.put("polarity", "POSITIVE");
+                        inferredFact.put("status", "EXTRACTED");
+                        factRows = List.of(inferredFact);
+                        row.put("facts", factRows);
+                    }
+                }
                 if (text(row.get("chief_complaint")).isBlank()) {
                     String symptom = factRows.stream()
                             .filter(f -> "primary_symptom".equals(f.get("fact_key")))
