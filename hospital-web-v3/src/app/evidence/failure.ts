@@ -35,10 +35,9 @@ export function deriveFailure(raw: AgentRunDTO, now = Date.now()): FailureState 
     return { kind: 'NO_EVIDENCE', missing }
   }
 
-  const parsed = Date.parse(raw.updatedAt.replace(' ', 'T') + (raw.updatedAt.includes('+') || raw.updatedAt.includes('Z') ? '' : '+08:00'))
-  if (Number.isFinite(parsed) && now - parsed > 30_000) {
-    return { kind: 'STALE', lastRunAt: raw.updatedAt }
-  }
-
+  // 陈旧只认服务端判定。
+  // 曾经用「updatedAt 距今超过 30 秒」推断 STALE，结果是医生打开任何历史病案都会看到
+  // 「证据已过期」——把「时间长」误当成「信息变了」，属于伪造失败态。
+  void now
   return { kind: 'OK' }
 }

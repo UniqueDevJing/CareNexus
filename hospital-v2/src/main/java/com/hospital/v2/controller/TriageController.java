@@ -3,6 +3,7 @@ package com.hospital.v2.controller;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.security.AuthPrincipal;
+import com.hospital.v2.service.AgentEvidenceService;
 import com.hospital.v2.service.ManualReviewService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -14,10 +15,12 @@ import java.util.Map;
 @RequestMapping("/api/triage")
 public class TriageController {
     private final ManualReviewService reviews;
+    private final AgentEvidenceService evidenceService;
     private final Db db;
 
-    public TriageController(ManualReviewService reviews, Db db) {
+    public TriageController(ManualReviewService reviews, AgentEvidenceService evidenceService, Db db) {
         this.reviews = reviews;
+        this.evidenceService = evidenceService;
         this.db = db;
     }
 
@@ -42,5 +45,20 @@ public class TriageController {
     public Result<?> resolve(@RequestBody Map<String, Object> body,
                              @AuthenticationPrincipal AuthPrincipal principal) {
         return Result.ok(reviews.resolve(body, principal));
+    }
+
+    /**
+     * 复核护士的证据入口：只允许查看「仍在本台复核队列里」的分诊建议所关联的运行。
+     * 已确认/已驳回的事件不在队列里，护士也就拿不到证据——避免用复核台当历史查询工具。
+     */
+    @GetMapping("/runs/{runId}/evidence")
+    public Result<?> runEvidence(@PathVariable long runId) {
+        Map<String, Object> visible = db.queryOne(
+                "SELECT s.id FROM agent_run ar JOIN triage_suggestion s ON s.session_id = ar.session_id "
+                        + "WHERE ar.id = :id AND s.status IN ('PENDING','NEED_MORE_INFO') LIMIT 1",
+                Map.of("id", runId));
+        if (visible == null) return Result.fail(403, "该运行不在当前复核队列中");
+        Map<String, Object> data = evidenceService.evidence(runId);
+        return data == null ? Result.fail(404, "运行记录不存在") : Result.ok(data);
     }
 }

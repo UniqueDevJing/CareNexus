@@ -2,17 +2,18 @@ import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const ROOT = 'src'
-const ALLOWED_HEX = new Set([join(ROOT, 'tokens', 'primitives.css')])
+/** 整个前端只允许这一个文件出现字面色值。 */
+const ALLOWED_HEX = new Set([join(ROOT, 'console', 'tokens.css')])
 
 /**
- * 新架构目录（ui / domain / features）零容忍硬编码色。
- * 旧 pages/ 与 components/ 属于迁移中的遗留区，只统计不失败；
- * 当遗留计数归零即可把 STRICT_ALL 打开，完成全面收敛。
+ * Console 重制后不存在「遗留区」：src 下每个目录都必须零硬编码。
+ * 一旦有人在 console/ 里写 #fff 或 bg-[#123]，构建直接失败。
  */
-const STRICT_DIRS = ['ui', 'domain', 'features', 'tokens']
 const HEX = /#[0-9a-fA-F]{3,8}\b/
-// 只拦截字面量色值 bg-[#...]；bg-[var(--token)] 属于合法引用，放行。
-const TW_ARBITRARY = /(?:bg|text|border|divide|ring|fill|stroke)-\[#/
+// 只拦字面量色值；bg-[var(--token)] 是合法引用，放行。
+const LITERAL_UTIL = /(?:bg|text|border|divide|ring|fill|stroke|shadow)-\[#/
+// rgb()/hsl() 同样不允许出现在 tokens.css 之外
+const FUNC_COLOR = /\b(?:rgba?|hsla?)\(/
 
 function walk(dir, out = []) {
   if (!existsSync(dir)) return out
@@ -25,26 +26,21 @@ function walk(dir, out = []) {
 }
 
 const bad = []
-let legacy = 0
 
 for (const file of walk(ROOT)) {
-  const rel = relative(ROOT, file).split(/[\\/]/)[0]
-  const strict = STRICT_DIRS.includes(rel)
+  if (ALLOWED_HEX.has(file)) continue
   const lines = readFileSync(file, 'utf8').split('\n')
   lines.forEach((line, i) => {
-    if (ALLOWED_HEX.has(file)) return
-    if (!HEX.test(line) && !TW_ARBITRARY.test(line)) return
-    if (strict || ALLOWED_HEX.size === 0) {
-      bad.push(`${file}:${i + 1}  ${line.trim()}`)
-    } else {
-      legacy++
-    }
+    // 注释里提到 token 名不算违规，但提到字面色仍然算
+    if (!HEX.test(line) && !LITERAL_UTIL.test(line) && !FUNC_COLOR.test(line)) return
+    // 允许 HSL/灰度函数作为渐变中间态？不做例外，统一走 token
+    bad.push(`${file}:${i + 1}  ${line.trim().slice(0, 120)}`)
   })
 }
 
 if (bad.length) {
-  console.error(`TOKEN_GUARD:1  新架构发现 ${bad.length} 处硬编码色值`)
+  console.error(`TOKEN_GUARD:1  发现 ${bad.length} 处硬编码色值（唯一允许位置：src/console/tokens.css）`)
   console.error(bad.slice(0, 40).join('\n'))
   process.exit(1)
 }
-console.log(`TOKEN_GUARD:0  新架构零硬编码；遗留区 ${legacy} 处待迁移`)
+console.log(`TOKEN_GUARD:0  ${walk(ROOT).length} 个文件零硬编码色值，色彩单一来源成立`)

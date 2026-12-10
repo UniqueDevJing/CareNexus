@@ -64,6 +64,7 @@ export function normalizeRun(raw: AgentRunDTO, scope: ViewScope, now = Date.now(
     },
     canRegister: raw.canRegister === true && failure.kind === 'OK',
     departmentName: sanitizeForPatient(raw.departmentName ?? ''),
-    nextAction: raw.nextAction ?? ''
+    nextAction: raw.nextAction ?? '',
+    updatedAt: raw.updatedAt ?? ''
   }
 }

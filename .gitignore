@@ -34,5 +34,6 @@ output/
 **/playwright-report/
 **/*.tsbuildinfo
 
-# v3 冒烟截图（本地验证产物）
+# 前端冒烟截图（本地验证产物）
 hospital-web-v3/smoke-shots/
+hospital-web-v3/smoke-out/

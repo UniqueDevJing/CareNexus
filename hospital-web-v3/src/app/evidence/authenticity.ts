@@ -59,16 +59,3 @@ export function actorText(row: { operator_name?: unknown; operator_role?: unknow
     : ''
   return `${name}${role}`
 }
-
-/** 病历打印样式开关：打印时隐藏导航与操作区，只输出正式病历 */
-export const PRINT_STYLE_ID = 'carenexus-print-style'
-
-export const printStyles = `
-@media print {
-  .app-shell__topbar, .app-shell__rail, .no-print { display: none !important; }
-  .app-shell { display: block; }
-  .page-stack { max-width: none; padding: 0; }
-  .medical-record { border: 0; box-shadow: none; }
-  body { background: #fff; color: #000; }
-}
-`

@@ -63,6 +63,8 @@ export interface EvidenceView {
   canRegister: boolean
   departmentName: string
   nextAction: string
+  /** 服务端给出的最后更新时间；为空字符串表示后端没有提供，UI 不得拿别的字段顶替 */
+  updatedAt: string
 }
 
 /** 对齐后端 agent_step / agent_run / mcp_tool_call_log 字段 */

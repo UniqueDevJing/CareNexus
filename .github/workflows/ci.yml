@@ -71,11 +71,12 @@ jobs:
           cache: npm
           cache-dependency-path: hospital-web-v3/package-lock.json
       - run: npm ci
-      # v3 门禁：token 零硬编码 + 领域自检 13 条 + 数据契约 7 条
+      # 门禁：色彩单一来源 + 领域自检 13 条 + 数据契约 7 条
       - run: npm run guard
       - run: npm run test:domain
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      # 含 tests/a11y.spec.ts：登录页 + 8 个工作面 × 明暗双主题，任何 violation 即失败
       - run: npm run test:e2e
       - run: |
           test -s dist/index.html

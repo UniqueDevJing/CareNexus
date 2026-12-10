@@ -31,7 +31,7 @@ const freshNow = Date.parse('2026-12-10T20:30:10+08:00')
 const healthy: AgentRunDTO = { ...mockRun, needsConfirmation: false, canRegister: true, steps: [] }
 check('全通过时状态 OK', deriveFailure(healthy, freshNow).kind === 'OK')
 check('OK 且号源可用才开放预约', normalizeRun(healthy, 'PATIENT', freshNow).canRegister === true)
-check('数据超 30 秒判定 STALE', deriveFailure(healthy, freshNow + 31_000).kind === 'STALE')
+check('过期只认服务端，不按墙上时钟推断', deriveFailure(healthy, freshNow + 86_400_000).kind === 'OK')
 check('NEEDS_CONFIRMATION 时禁用预约', normalizeRun(mockRun, 'PATIENT').canRegister === false)
 
 const now = Date.parse('2026-12-10T22:00:00+08:00')

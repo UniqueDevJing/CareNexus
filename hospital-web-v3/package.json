@@ -9,34 +9,28 @@
     "test:domain": "npx --yes tsx src/app/evidence/selfcheck.ts && npx --yes tsx src/domain/evidence/contract.ts",
     "build": "npm run guard && npm run test:domain && tsc -b && vite build",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:a11y": "playwright test tests/a11y.spec.ts",
+    "smoke": "node scripts/smoke-console.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",
-    "@radix-ui/react-select": "^2.4.4",
-    "@radix-ui/react-tabs": "^1.2.4",
-    "@radix-ui/react-tooltip": "^1.4.4",
     "@tanstack/react-query": "^5.66.8",
-    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.5",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.3",
-    "zod": "^4.6.7",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
-    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",
     "axe-core": "^4.14.1",
-    "tailwindcss": "^4.3.5",
     "typescript": "^5.7.3",
     "vite": "^6.0.7"
   }
