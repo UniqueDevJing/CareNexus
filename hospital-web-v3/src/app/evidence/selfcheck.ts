@@ -44,4 +44,4 @@ for (const [name, pass] of results) {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}`)
 }
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
-if (failed.length) process.exit(1)
+if (failed.length) (globalThis as { process?: { exit?: (code: number) => void } }).process?.exit?.(1)
