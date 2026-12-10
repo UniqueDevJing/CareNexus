@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
-  AlertCircle, ArrowUpRight, Check, CircleAlert, Clock3, FileText,
+  AlertCircle, ArrowUpRight, Check, CircleAlert, Clock3,
   LoaderCircle, Plus, RotateCcw, ShieldAlert, Sparkles, WalletCards
 } from 'lucide-react'
 import { api } from '../lib/api'
@@ -13,7 +13,7 @@ import { EmptyState, KeyValue, Metric, PageHeader, Panel, QueryState, SectionHea
 import { PaymentCountdown } from '../components/PaymentCountdown'
 
 import {
-  type Message, quickReplies, symptomStarters, journeySteps,
+  type Message, symptomStarters, journeySteps,
   currentJourneyIndex, factLabel, factValue, errorText, reviewerRoleLabel, reviewStatusCopy
 } from './patient/patientHelpers'
 export { PatientProgress } from './patient/PatientProgressPage'
@@ -219,16 +219,6 @@ export function PatientCase() {
       ...payload
     }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['patient-facts', episodeId] })
-  })
-
-  const uploadAttachment = useMutation({
-    mutationFn: (payload: { fileName: string; note: string }) => api.post<Row>('/patient/attachment/analyze', {
-      episodeId,
-      patientId: activePatientId || undefined,
-      ...payload
-    }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['patient-facts', episodeId] }),
-    onError: err => toast.error(errorText(err, '附件解析失败'))
   })
 
   const register = useMutation({
@@ -516,22 +506,6 @@ export function PatientCase() {
           </div>
 
           <div className="composer-box">
-            {/* 快捷回复芯片：降低患者与老年群体打字门槛 */}
-            <div className="flex flex-wrap gap-1.5 mb-2.5">
-              {quickReplies.map(chip => (
-                <button
-                  key={chip}
-                  type="button"
-                  disabled={!sessionId || streaming}
-                  onClick={() => void send(chip)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-[var(--surface-sunk)] border border-[var(--line)] text-[var(--muted)] hover:border-[var(--action)] hover:text-[var(--action)] transition-colors disabled:opacity-50"
-                >
-                  <Sparkles size={11} />
-                  {chip}
-                </button>
-              ))}
-            </div>
-
             {streamError && (
               <div className="composer-error" role="alert">
                 <AlertCircle size={16} />
@@ -558,26 +532,7 @@ export function PatientCase() {
               placeholder={sessionId ? '例如：我从昨晚开始胸闷，活动后更明显' : '正在建立本次就医事件…'}
             />
             <div className="composer-footer">
-              <div className="flex items-center gap-3">
-                <span className="composer-hint">Enter 发送 · Shift + Enter 换行</span>
-                {Boolean(episodeId) && (
-                  <label className="inline-flex items-center gap-1 text-xs text-[var(--action)] cursor-pointer hover:underline">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={e => {
-                        const file = e.target.files?.[0]
-                        if (!file) return
-                        uploadAttachment.mutate({ fileName: file.name, note: input.trim() })
-                        e.target.value = ''
-                      }}
-                    />
-                    <Plus size={13} />
-                    {uploadAttachment.isPending ? '解析资料中…' : '上传化验单/药盒'}
-                  </label>
-                )}
-              </div>
+              <span className="composer-hint">Enter 发送 · Shift + Enter 换行</span>
               <button
                 type="button"
                 className="button button--primary"
@@ -593,63 +548,62 @@ export function PatientCase() {
         </Panel>
 
         {drawerOpen && <aside className="patient-side-stack">
-          <Panel>
-            <SectionHeading
-              eyebrow="症状确认单"
-              title="待确认信息"
-              meta={<span className="inline-count">{factRows.length} 项</span>}
-            />
-            <QueryState query={facts} onRetry={() => facts.refetch()}>
-              {factRows.length ? (
-                <div className="fact-stack">
-                  {factRows.map(fact => {
-                    const needsConfirmation = fact.status === 'EXTRACTED'
-                    const label = factLabel(fact.fact_key)
-                    return (
-                      <div className={`fact-card ${needsConfirmation ? 'fact-card--needs-confirmation' : ''}`} key={String(fact.id)}>
-                        <div>
-                          <span>{label}</span>
-                          <strong>{factValue(fact.fact_key, fact.fact_value)}</strong>
-                        </div>
-                        <StatusPill value={needsConfirmation ? '需要确认' : humanStatus(fact.status)} tone={needsConfirmation ? 'warning' : 'positive'} />
-                        {needsConfirmation && (
-                          <div className="fact-buttons">
-                            <button
-                              type="button"
-                              className="button button--fact-reject"
-                              disabled={confirmFact.isPending}
-                              onClick={() => confirmFact.mutate({ factId: asNumber(fact.id), accepted: false })}
-                            >
-                              信息不准确
-                            </button>
-                            <button
-                              type="button"
-                              className="button button--fact-confirm"
-                              disabled={confirmFact.isPending}
-                              onClick={() => confirmFact.mutate({ factId: asNumber(fact.id), accepted: true })}
-                            >
-                              <Check size={14} />
-                              {confirmFact.isPending ? '确认中' : `确认${label}`}
-                            </button>
-                            {confirmFact.isError && <span className="fact-action-error" role="alert">确认未完成，请重试。</span>}
+          <Panel className="overflow-hidden divide-y divide-[var(--line)]">
+            <div className="pb-4">
+              <SectionHeading
+                eyebrow="症状确认单"
+                title="待确认信息"
+                meta={<span className="inline-count">{factRows.length} 项</span>}
+              />
+              <QueryState query={facts} onRetry={() => facts.refetch()}>
+                {factRows.length ? (
+                  <div className="fact-stack">
+                    {factRows.map(fact => {
+                      const needsConfirmation = fact.status === 'EXTRACTED'
+                      const label = factLabel(fact.fact_key)
+                      return (
+                        <div className={`fact-card ${needsConfirmation ? 'fact-card--needs-confirmation' : ''}`} key={String(fact.id)}>
+                          <div>
+                            <span>{label}</span>
+                            <strong>{factValue(fact.fact_key, fact.fact_value)}</strong>
                           </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={<FileText size={18} />}
-                  title="还没有结构化事实"
-                  description="发送症状描述后，系统会把症状、开始时间和持续时长整理在这里供你核对。"
-                />
-              )}
-            </QueryState>
-          </Panel>
+                          <StatusPill value={needsConfirmation ? '需要确认' : humanStatus(fact.status)} tone={needsConfirmation ? 'warning' : 'positive'} />
+                          {needsConfirmation && (
+                            <div className="fact-buttons">
+                              <button
+                                type="button"
+                                className="button button--fact-reject"
+                                disabled={confirmFact.isPending}
+                                onClick={() => confirmFact.mutate({ factId: asNumber(fact.id), accepted: false })}
+                              >
+                                信息不准确
+                              </button>
+                              <button
+                                type="button"
+                                className="button button--fact-confirm"
+                                disabled={confirmFact.isPending}
+                                onClick={() => confirmFact.mutate({ factId: asNumber(fact.id), accepted: true })}
+                              >
+                                <Check size={14} />
+                                {confirmFact.isPending ? '确认中' : `确认${label}`}
+                              </button>
+                              {confirmFact.isError && <span className="fact-action-error" role="alert">确认未完成，请重试。</span>}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="px-6 text-xs text-[var(--subtle)] leading-relaxed">
+                    发送症状描述后，提取的症状、起始时间与时长会汇总在此核对。
+                  </p>
+                )}
+              </QueryState>
+            </div>
 
           {suggestion && (
-            <Panel className={`suggestion-panel ${redFlag ? 'suggestion-panel--risk' : ''}`}>
+            <div className={`suggestion-panel pt-1 ${redFlag ? 'suggestion-panel--risk' : ''}`}>
               <SectionHeading eyebrow="分流结果" title={redFlag ? '需要人工优先处理' : '分流路径已生成'} />
               <div className="suggestion-route">
                 <span>当前推荐路径</span>
@@ -708,10 +662,10 @@ export function PatientCase() {
                   <span>{asText(suggestion.red_flag_advice, '命中风险规则，请联系急诊或人工医生。')} 系统不会给出诊断结论。</span>
                 </div>
               )}
-            </Panel>
+            </div>
           )}
 
-          <Panel className={`next-action-panel ${redFlag ? 'next-action-panel--risk' : ''}`}>
+          <div className={`next-action-panel pt-1 ${redFlag ? 'next-action-panel--risk' : ''}`}>
             <SectionHeading eyebrow="下一步操作" title={nextActionTitle} />
             {triage.isError && (
               <div className="action-error" role="alert">
@@ -892,14 +846,10 @@ export function PatientCase() {
                 </p>
               )
             )}
-          </Panel>
-
-          <Panel className="safety-boundary-panel">
-            <SectionHeading eyebrow="安全边界" title="辅助导诊，不替代诊断" />
-            <div className="safety-boundary-copy">
-              <CircleAlert size={17} />
-              <p>系统只整理信息、识别风险并匹配科室资源。最终诊断与治疗方案由执业医护人员完成。</p>
-            </div>
+          </div>
+          <div className="px-6 py-3 bg-[var(--surface-sunk)] text-[11px] text-[var(--subtle)]">
+            辅助导诊仅用于整理症状与匹配号源，不替代执业医生临床诊断。
+          </div>
           </Panel>
         </aside>}
       </div>

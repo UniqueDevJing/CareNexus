@@ -120,7 +120,7 @@ test('patient workspace remains usable on a narrow viewport', async ({ page }) =
   await expect(page).toHaveURL(/\/patient\/case$/)
   await expect(page.getByRole('heading', { name: '当前就医事件' })).toBeVisible()
   const sideHeadings = await page.locator('.patient-side-stack > .panel h2').allTextContents()
-  expect(sideHeadings).toEqual(['待确认信息', '生成分诊与挂号建议', '辅助导诊，不替代诊断'])
+  expect(sideHeadings).toEqual(['待确认信息', '生成分诊与挂号建议'])
   const metrics = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, width: document.documentElement.scrollWidth }))
   expect(metrics.overflow, `narrow viewport overflow: ${metrics.width}px`).toBe(false)
 })
