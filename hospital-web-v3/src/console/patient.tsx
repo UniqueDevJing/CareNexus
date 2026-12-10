@@ -19,7 +19,7 @@ import type { Row, User } from '../lib/types'
 import { useAgentEvidence } from '../domain/evidence'
 import { Button, Empty, ErrorState, Loading, Pill as Chip, Section, Spinner } from './primitives'
 import { ClaimBlock, FailureNotice, RunClaims } from './evidence'
-import { Outline, Workspace } from './shell'
+import { Workspace } from './shell'
 import { clockTime, num, relTime, text } from './format'
 import { actorLabel, eventLabel, factLabel } from './labels'
 import { useNow } from './theme'
@@ -149,17 +149,6 @@ export function PatientConsole({ user }: { user: User }) {
   const tasks = Array.isArray(data?.next_tasks) ? (data.next_tasks as Row[]) : []
   const phase = PHASE_INDEX[status] ?? 0
 
-  const outline = useMemo(
-    () => [
-      { id: 'care-now', label: '现在这一步', tone: 'signal' as const },
-      { id: 'care-timeline', label: '进展记录' },
-      ...(pendingFacts.length ? [{ id: 'care-facts', label: '待你确认', tone: 'caution' as const }] : []),
-      ...(runId ? [{ id: 'care-explained', label: '为什么这么建议' }] : []),
-      { id: 'care-orders', label: '检查与用药' }
-    ],
-    [pendingFacts.length, runId]
-  )
-
   if (episode.isLoading) {
     return (
       <div className="cx-care">
@@ -179,7 +168,6 @@ export function PatientConsole({ user }: { user: User }) {
   return (
     <Workspace
       spineHidden
-      outline={<Outline items={outline} />}
       main={
         <div className="cx-care">
           <header id="care-now" className="cx-care-hero">

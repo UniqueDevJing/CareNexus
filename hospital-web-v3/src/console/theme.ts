@@ -6,8 +6,13 @@ export type Theme = 'dark' | 'light'
 const THEME_KEY = 'carenexus_theme'
 const CARE_KEY = 'carenexus_care_size'
 
-/** 临床与运营整天盯屏 → 默认暗色；患者在家看 → 默认亮色。可手动覆盖并记住。 */
-const defaultTheme = (role: Role | undefined): Theme => (role === 'patient' ? 'light' : 'dark')
+/**
+ * 院内系统的默认是浅色，不是暗色。
+ * 真实一流医院（Epic Hyperspace / Cerner / 国内三甲 HIS）全部以浅色为主界面：
+ * 白底工作表 + 低对比灰底外壳，长时间阅读病历与检验报告时对比度更稳。
+ * 暗色仅作为值班室弱光环境的可选项，由用户主动切换并记住。
+ */
+const defaultTheme = (_role: Role | undefined): Theme => 'light'
 
 function read(key: string): string | null {
   try { return localStorage.getItem(key) } catch { return null }

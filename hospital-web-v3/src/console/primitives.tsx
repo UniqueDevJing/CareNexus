@@ -154,19 +154,27 @@ export function Empty({
   icon,
   title,
   desc,
-  action
+  action,
+  compact
 }: {
   icon?: ReactNode
   title: string
   desc?: string
   action?: ReactNode
+  /**
+   * 工作区内部的「这里没有明细」是一条提示，不是一屏内容。
+   * 默认的居中空态会把半屏让给一句话，医生滚到那一节会以为页面加载失败。
+   */
+  compact?: boolean
 }) {
   return (
-    <div className="cx-empty">
+    <div className="cx-empty" data-compact={compact ? 'true' : undefined}>
       <div className="cx-empty-icon" aria-hidden="true">{icon ?? <SearchX />}</div>
-      <div className="cx-empty-title">{title}</div>
-      {desc ? <p className="cx-empty-desc">{desc}</p> : null}
-      {action}
+      <div className="cx-empty-body">
+        <div className="cx-empty-title">{title}</div>
+        {desc ? <p className="cx-empty-desc">{desc}</p> : null}
+        {action}
+      </div>
     </div>
   )
 }

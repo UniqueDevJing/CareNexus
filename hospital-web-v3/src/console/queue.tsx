@@ -43,10 +43,26 @@ export type QueueMode = 'frontdesk' | 'triage'
 
 const CLOSED = ['DONE', 'CANCEL', 'CANCELLED', 'EXPIRED']
 
+const periodOf = (v: unknown) => (text(v) === 'AM' ? '上午' : text(v) === 'PM' ? '下午' : text(v))
+
+/**
+ * 复核时限显示的是「还有多久」，不是「几点几分」——护士要判断的是先看哪一条。
+ * 超过一小时的才退回绝对时间，免得一个三位数的分钟数把列挤爆。
+ */
+function dueLabel(due: Date, now: number): { text: string; tone?: 'critical' | 'caution' } {
+  const minutes = Math.round((due.getTime() - now) / 60_000)
+  if (minutes < 0) return { text: `超时 ${Math.abs(minutes)} 分`, tone: 'critical' }
+  if (minutes > 60) return { text: `${calendarDate(due)?.slice(5) ?? ''} ${clockTime(due) ?? ''}`.trim() }
+  // 3 分钟内到期用琥珀：还有时间，但已经是这一屏里最先该做的那一条
+  return { text: `剩 ${minutes} 分`, tone: minutes <= 3 ? 'caution' : undefined }
+}
+
 const STATUS: Record<string, { label: string; tone: 'neutral' | 'caution' | 'verified' | 'critical' | 'info' }> = {
-  AWAITING_PAYMENT: { label: '待支付', tone: 'caution' },
-  UNPAID: { label: '待支付', tone: 'caution' },
-  PAID: { label: '已支付', tone: 'verified' },
+  // 挂号状态说「已挂号 / 待缴费」，别说「已支付」——缴费状态另有 payment_status 一列，
+  // 两列都写「已支付」等于同一句话说两遍。
+  AWAITING_PAYMENT: { label: '待缴费', tone: 'caution' },
+  UNPAID: { label: '待缴费', tone: 'caution' },
+  PAID: { label: '已挂号', tone: 'verified' },
   DONE: { label: '已完成', tone: 'neutral' },
   CANCEL: { label: '已取消', tone: 'neutral' },
   CANCELLED: { label: '已取消', tone: 'neutral' },
@@ -122,18 +138,23 @@ export function QueueConsole({ user, mode }: { user: User; mode: QueueMode }) {
     <Workspace
       spineHidden
       main={
-        <div className="cx-main-inner" style={{ maxWidth: 1440, paddingTop: 'var(--s6)' }}>
-          <header style={{ display: 'flex', alignItems: 'flex-end', gap: 'var(--s5)', marginBottom: 'var(--s6)', flexWrap: 'wrap' }}>
-            <div>
-              <h1 className="t-title" style={{ marginBottom: 'var(--s2)' }}>
-                {mode === 'frontdesk' ? '预约与号源受理' : '风险复核队列'}
-              </h1>
-              <p className="t-meta">
-                {mode === 'frontdesk'
-                  ? '处理到院签到、改约与取消。服务台不代临床做判断，只推进状态。'
-                  : '把高风险、缺信息与待确认分开处理。确认后患者端才会看到可用号源。'}
-              </p>
-            </div>
+        <div className="cx-main-inner" style={{ maxWidth: 1440, paddingTop: 'var(--s5)' }}>
+          {/* 工作清单的常规结构：一行标题 + 一行工具条 + 表格。不写导语，导语占的是表格的行。 */}
+          <header
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 'var(--s5)',
+              marginBottom: 'var(--s4)',
+              flexWrap: 'wrap'
+            }}
+          >
+            <h1 className="t-title">
+              {mode === 'frontdesk' ? '预约与号源受理' : '风险复核队列'}
+            </h1>
+            <span className="t-meta">
+              共 {rows.length} 条 · 显示 {sorted.length}
+            </span>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 'var(--s4)', alignItems: 'center' }}>
               {riskFirst && highRisk > 0 ? (
                 <Pill tone="critical">
@@ -141,11 +162,43 @@ export function QueueConsole({ user, mode }: { user: User; mode: QueueMode }) {
                   红旗 {highRisk}
                 </Pill>
               ) : null}
-              <span className="t-meta">
-                共 {rows.length} 条 · 显示 {sorted.length}
-              </span>
             </div>
           </header>
+
+          <div className="cx-toolbar">
+            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              <Search
+                style={{ width: 13, height: 13, position: 'absolute', left: 8, color: 'var(--ink-tertiary)' }}
+                aria-hidden="true"
+              />
+              <TextInput
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="搜索患者、科室、主诉…"
+                aria-label="搜索队列"
+                style={{ width: 240, paddingLeft: 26, height: 'var(--h-ctl-sm)', fontSize: 'var(--fs-xs)' }}
+              />
+            </span>
+            <div style={{ display: 'flex', gap: 2 }}>
+              {statuses.map(status => (
+                <button
+                  key={status}
+                  type="button"
+                  className="cx-btn"
+                  data-size="sm"
+                  data-variant={statusFilter === status ? undefined : 'ghost'}
+                  onClick={() => setStatusFilter(status)}
+                >
+                  {status === 'ALL' ? '全部' : STATUS[status]?.label ?? status}
+                </button>
+              ))}
+            </div>
+            <span className="cx-toolbar-note">
+              {mode === 'frontdesk'
+                ? '服务台不代临床做判断，只推进到院与改约状态'
+                : '确认后患者端才会看到可用号源'}
+            </span>
+          </div>
 
           <div className="cx-panel" style={{ overflow: 'hidden' }}>
             {queue.isLoading ? (
@@ -184,42 +237,10 @@ export function QueueConsole({ user, mode }: { user: User; mode: QueueMode }) {
         </div>
       }
       dock={
-        <Dock
-          hints={[
-            { key: '/', label: '搜索' },
-            { key: 'esc', label: '关闭详情' }
-          ]}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s4)', minWidth: 0, flex: 1 }}>
-            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-              <Search
-                style={{ width: 13, height: 13, position: 'absolute', left: 9, color: 'var(--ink-tertiary)' }}
-                aria-hidden="true"
-              />
-              <TextInput
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-                placeholder="搜索患者、科室、主诉…"
-                aria-label="搜索队列"
-                style={{ width: 240, paddingLeft: 27, height: 'var(--h-ctl-sm)', fontSize: 'var(--fs-xs)' }}
-              />
-            </span>
-            <div style={{ display: 'flex', gap: 2 }}>
-              {statuses.map(status => (
-                <button
-                  key={status}
-                  type="button"
-                  className="cx-btn"
-                  data-size="sm"
-                  data-variant={statusFilter === status ? undefined : 'ghost'}
-                  onClick={() => setStatusFilter(status)}
-                >
-                  {status === 'ALL' ? '全部' : STATUS[status]?.label ?? status}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Dock>
+        <Dock hints={[
+          { key: '/', label: '搜索' },
+          { key: 'esc', label: '关闭详情' }
+        ]} />
       }
     >
       {selected ? (
@@ -256,7 +277,9 @@ const COLUMNS: Record<QueueMode, string> = {
 // 分流复核队列的接口里没有 urgency_level，但有 due_time（复核时限）。
 // 曾用「紧迫度」占一列，那一列永远显示 —，是拿用户的注意力换一个空位，已换成真实存在的字段。
 const HEADERS: Record<QueueMode, string[]> = {
-  frontdesk: ['患者', '科室 · 医生', '时段', '状态', '号源', ''],
+  // 「号源」列的 queue_code 接口不返回（/frontdesk/requests 实测字段表里没有），
+  // 整列永远是「—」。换成真实存在的 payment_status：服务台本来就要处理缴费。
+  frontdesk: ['患者', '科室 · 医生', '就诊时间', '状态', '缴费', ''],
   triage: ['患者', '主诉 / 最近发言', '红旗', '复核时限', '状态', '']
 }
 
@@ -266,7 +289,8 @@ function QueueRow({ row, mode, now, onOpen }: { row: Row; mode: QueueMode; now: 
   const redFlag = isOn(row.red_flag)
   const closed = CLOSED.includes(status)
   const due = toDate(row.due_time)
-  const overdue = due ? due.getTime() < now : false
+  const dueInfo = due ? dueLabel(due, now) : { text: '—' as string, tone: undefined }
+  const dueTone = dueInfo.tone
 
   return (
     <button
@@ -289,12 +313,18 @@ function QueueRow({ row, mode, now, onOpen }: { row: Row; mode: QueueMode; now: 
             {text(row.doctor_name) ? <span className="ghost"> · {text(row.doctor_name)}</span> : null}
           </span>
           <span className="cx-row-meta t-num t-truncate">
-            {calendarDate(row.work_date) ?? '未排期'}
+            {[calendarDate(row.work_date), periodOf(row.period)].filter(Boolean).join(' ') || '未排期'}
           </span>
           <span>
             <Pill tone={meta?.tone ?? 'neutral'} noDot>{meta?.label ?? status ?? '未知'}</Pill>
           </span>
-          <span className="cx-row-meta t-num t-truncate">{text(row.queue_code) ?? '—'}</span>
+          <span>
+            {text(row.payment_status) === 'PAID'
+              ? <span className="cx-cell-flag" data-tone="verified">已缴费</span>
+              : text(row.payment_status) === 'REFUNDED'
+                ? <span className="cx-cell-flag">已退费</span>
+                : <span className="cx-cell-flag" data-tone="caution">未缴费</span>}
+          </span>
         </>
       ) : (
         <>
@@ -313,9 +343,9 @@ function QueueRow({ row, mode, now, onOpen }: { row: Row; mode: QueueMode; now: 
           </span>
           <span
             className="cx-row-meta t-num t-truncate"
-            style={{ color: overdue ? 'var(--critical)' : undefined }}
+            style={{ color: dueTone === 'critical' ? 'var(--critical)' : dueTone === 'caution' ? 'var(--caution)' : undefined }}
           >
-            {due ? (overdue ? '已超时' : clockTime(row.due_time)) : '—'}
+            {due ? dueInfo.text : '—'}
           </span>
           <span>
             <Pill tone={meta?.tone ?? 'neutral'} noDot>{meta?.label ?? status ?? '未知'}</Pill>
@@ -402,9 +432,9 @@ function QueueDetail({
   const busy = checkIn.isPending || cancel.isPending || resolve.isPending
   const redFlagged = isOn(row.red_flag)
 
-  const periodOf = (v: unknown) => (text(v) === 'AM' ? '上午' : text(v) === 'PM' ? '下午' : text(v))
   const due = toDate(row.due_time)
-  const overdue = due ? due.getTime() < now : false
+  const dueInfo = due ? dueLabel(due, now) : { text: '—' as string, tone: undefined }
+  const dueTone = dueInfo.tone
 
   /**
    * 只列接口真的给了值的字段。
@@ -425,7 +455,7 @@ function QueueDetail({
           { label: '红旗建议', value: text(row.red_flag_advice) ?? '' },
           {
             label: '复核时限',
-            value: due ? `${calendarDate(row.due_time) ?? ''} ${clockTime(row.due_time) ?? ''}${overdue ? ' · 已超时' : ''}`.trim() : ''
+            value: due ? `${calendarDate(row.due_time) ?? ''} ${clockTime(row.due_time) ?? ''} · ${dueInfo.text}`.trim() : ''
           },
           { label: '既往史', value: text(row.past_history) ?? '' },
           { label: '过敏史', value: text(row.allergic_history) ?? '' }

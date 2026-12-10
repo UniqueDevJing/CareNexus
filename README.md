@@ -26,7 +26,7 @@
   <img src="https://img.shields.io/badge/React-19-61dafb" alt="React 19">
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178c6" alt="TypeScript 5.7">
   <img src="https://img.shields.io/badge/Vite-6-646cff" alt="Vite 6">
-  <img src="https://img.shields.io/badge/Tailwind%20CSS-4-38bdf8" alt="Tailwind CSS 4">
+  <img src="https://img.shields.io/badge/CSS-%E8%87%AA%E7%A0%94%E4%B8%89%E5%B1%82%E4%BB%A4%E7%89%8C-0b5cad" alt="自研三层设计令牌">
   <img src="https://img.shields.io/badge/Spring%20Boot-3.5-6db33f" alt="Spring Boot 3.5">
   <img src="https://img.shields.io/badge/LangChain4j-1.15-1f6feb" alt="LangChain4j 1.15">
   <img src="https://img.shields.io/badge/Java-21-007396" alt="Java 21">
@@ -99,7 +99,7 @@ https://github.com/UniqueDevJing/CareNexus/raw/main/docs/assets/carenexus-demo.w
 | **后端单元测试与集成测试** | **133 用例 / 0 失败** | `mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截与安全边界 |
 | **前端生产构建产物** | **~2.4s 零报错** | `tsc -b && vite build`，按角色工作面懒加载拆包（chunk 10–20 kB，主包 429 kB / gzip 135 kB） |
 | **Playwright E2E + 无障碍回归** | **40 用例（39 通过 / 1 视口条件跳过 / 0 失败）** | 真实登录落点、伪造数据静态断言、桌面 + 移动双视口，以及 8 个工作面 × 明暗双主题的 axe WCAG 2.1 AA 扫描（违规数 0） |
-| **前端冒烟巡检** | **6 角色 × 明暗双主题 + 390px 窄屏** | `scripts/smoke-console.mjs` 断言关键文案在场、`overflowX=0`、零 `pageerror`，并落盘截图 |
+| **前端冒烟巡检** | **6 角色 × 明暗双主题 + 390px 窄屏**（默认浅色，暗色为可选项） | `scripts/smoke-console.mjs` 断言关键文案在场、`overflowX=0`、零 `pageerror`，并落盘截图 |
 | **线上 Agent 调用观测** | **962 次调用 / 98% 成功率** | 隔离验证库实测：成功 943 / 失败 19，平均端到端耗时 `1310.8 ms` |
 | **Token 消耗可观测** | **1,421,158 Tokens** | 平台运营台按模型与运行实例粒度追踪上下文与生成开销 |
 | **循证医学知识基线** | **7 指南来源 / 30 证据摘要** | 仅 `SOURCE_VERIFIED` 与 `CLINICIAN_APPROVED` 状态条目可进入检索 |
@@ -144,8 +144,8 @@ flowchart LR
 | **患者 (`PATIENT`)** | `patient / 123456` | `/care` 我的就医 | 单列叙事 | 6 卡症状快捷导诊、一句话进展结论、五阶段进度条、待办提醒、家庭就诊人切换、号源预约与退号退款 |
 | **门诊服务台 (`RECEPTIONIST`)** | `frontdesk / 123456` | `/frontdesk` 服务台 | 密集表格 + 抽屉 | 集中核验挂号申请、余号查看、现场到院签到流转 |
 | **分流护士 (`TRIAGE_NURSE`)** | `nurse / 123456` | `/triage` 分流台 | 密集表格 + 抽屉 | 红旗优先复核队列、人工补问、改派科室/医生、转急诊或临床接管 |
-| **医生 (`DOCTOR`)** | `doctor / 123456` | `/doctor` 病案控制台 | 文档流 | 六节病案文档（主诉 → 现病史 → 患者事实 → Agent 核验 → 既往过敏 → 接诊记录）、度量条、证据就地展开、检查检验、处方过敏交叉拦截、追加更正说明 |
-| **临床负责人 (`CLINICAL_LEAD`)** | `clinical / 123456` | `/clinical/rules` 治理复核台 | 复核台三模式 | 红旗规则审核、症状术语映射、知识来源审核与实时检索验证、质量信号复核 |
+| **医生 (`DOCTOR`)** | `doctor / 123456` | `/doctor` 病案工作站 | 候诊队列 + 三活动标签 | 左列候诊队列、患者上下文条常驻、`病历 / 智能依据 / 接诊记录` 三标签（患者事实为可逐条确认的表格）、证据独占一个标签、处方过敏交叉拦截、追加更正说明 |
+| **临床负责人 (`CLINICAL_LEAD`)** | `clinical / 123456` | `/clinical/rules` 治理复核台 | 三视图 + 规则表 | 红旗规则审核（规则/等级/关键词/处置建议表）、症状标签与科室映射表、知识来源审核与实时检索验证、质量信号复核 |
 | **平台运营 (`OPS_ADMIN`)** | `admin / 123456` | `/ops` Agent 运行流 | 运行流 + 瀑布追踪 | 运行概要指标、Agent 证据、步骤时间占比瀑布、逐轮 thought/输入/输出、工具调用日志 |
 
 > 每个角色只有**一个**工作面。旧版「每角色 1–4 个导航项」的结构已取消，旧路径统一重定向到新工作面。
@@ -177,7 +177,7 @@ CareNexus/
 │       ├── controller/                   # Patient / Triage / Doctor / Ops / Clinical 接口隔离
 │       └── security/                     # JWT 鉴权、对象级归属校验、登录限流、AES-256-GCM 加密
 ├── hospital-web-v3/                      # React 19 + TypeScript 生产前端（自研令牌设计体系）
-│   ├── DESIGN-SYSTEM.md                  # 设计体系说明：令牌三层、色彩纪律、证据即界面
+│   ├── DESIGN-SYSTEM.md                  # 设计体系（Clinical Chart）：令牌三层、色彩纪律、五段式外壳、证据即界面
 │   ├── src/console/
 │   │   ├── tokens.css                    # 唯一允许字面色值的文件（三层令牌 + 双主题 + 打印色板）
 │   │   ├── console.css                   # 14 个分区：骨架 / 原语 / 病案脊 / 文档 / 队列 / 响应式 / a11y
@@ -241,8 +241,12 @@ npm run test:a11y      # 只跑无障碍巡检
 造演示数据（全程走真实 API，不直插数据库）：
 
 ```bash
-node scripts/seed-demo-data.mjs
+node scripts/seed-demo-data.mjs          # 两条基础病案：普通 + 红旗
+node scripts/seed-demo-data.mjs --bulk   # 再加 10 个演示患者，让候诊队列/运行流有真实数据量
 ```
+
+脚本可重复执行：账号已存在、或该患者已有进行中的挂号时整条跳过。
+只有一两行数据的表格看起来像加载失败，不像门诊工作站——`--bulk` 就是为这个存在的。
 
 ---
 

@@ -34,8 +34,19 @@ import {
   TextArea
 } from './primitives'
 import { ConclusionClaim, FailureNotice, RunClaims } from './evidence'
-import { Dock, Outline, Sheet, Spine, SpineToggle, Workspace } from './shell'
-import { calendarDate, clockTime, isOn, msLabel, num, relTime, text } from './format'
+import {
+  ChartPanel,
+  ChartTabs,
+  Dock,
+  Outline,
+  PatientBanner,
+  Sheet,
+  Spine,
+  SpineToggle,
+  Workspace
+} from './shell'
+import type { ChartTab, PatientFact } from './shell'
+import { calendarDate, clockTime, isOn, msLabel, num, relTime, shortDate, text } from './format'
 import { factLabel, urgencyLabel } from './labels'
 import { useHotkeys, useNow } from './theme'
 import type { OutlineItem } from './shell'
@@ -46,13 +57,20 @@ import type { OutlineItem } from './shell'
    自带证据、可原地展开、可被采纳或驳回。
    ========================================================================== */
 
+// 挂号状态枚举必须全量登记（后端：AWAITING_PAYMENT|PAID|DONE|CANCELLED|EXPIRED）。
+// 漏一个就会把 AWAITING_PAYMENT 这种原文直接摆到医生面前。
 const STATUS_LABEL: Record<string, string> = {
+  AWAITING_PAYMENT: '待缴费',
   PAID: '待接诊',
   DONE: '已结诊',
-  CANCEL: '已取消'
+  CANCELLED: '已取消',
+  CANCEL: '已取消',
+  EXPIRED: '已过期'
 }
 
 const recordEmpty = (v: unknown) => text(v) === undefined
+
+export type CaseTab = 'chart' | 'evidence' | 'record'
 
 export function DoctorConsole({ user }: { user: User }) {
   const queryClient = useQueryClient()
@@ -60,6 +78,7 @@ export function DoctorConsole({ user }: { user: User }) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [spineOpen, setSpineOpen] = useState(false)
   const [traceOpen, setTraceOpen] = useState(false)
+  const [tab, setTab] = useState<CaseTab>('chart')
 
   const registrations = useQuery({
     queryKey: ['doctor', 'registrations', 'console'],
@@ -67,7 +86,14 @@ export function DoctorConsole({ user }: { user: User }) {
     refetchInterval: 20_000
   })
 
-  const rows = registrations.data ?? []
+  /**
+   * 医生站看的是「已经挂上号的人」：PAID（待接诊）与 DONE（已结诊）。
+   * 待缴费 / 已取消 / 已过期属于服务台与患者端的动作，摆进候诊队列只会让医生去纠结算不算病人。
+   */
+  const rows = useMemo(
+    () => (registrations.data ?? []).filter(row => ['PAID', 'DONE'].includes(text(row.status) ?? '')),
+    [registrations.data]
+  )
   const active = useMemo(
     () => rows.find(row => num(row.registration_id) === selectedId) ?? null,
     [rows, selectedId]
@@ -91,21 +117,21 @@ export function DoctorConsole({ user }: { user: User }) {
     [rows, selectedId]
   )
 
-  const pending = rows.filter(row => text(row.status) === 'PAID').length
   const runId = text(active?.agent_run_id)
   const evidence = useAgentEvidence(runId, 'doctor')
 
-  const outline: OutlineItem[] = useMemo(
-    () => [
+  /* 右侧目录只列当前标签页里的段落——跨标签的锚点点了滚不到，是不能留的死链 */
+  const outline: OutlineItem[] = useMemo(() => {
+    const redTone = isOn(active?.red_flag) ? ('critical' as const) : ('signal' as const)
+    if (tab === 'evidence') return [{ id: 'sec-agent', label: 'Agent 核验', tone: redTone }]
+    if (tab === 'record') return [{ id: 'sec-record', label: '接诊记录', tone: 'verified' as const }]
+    return [
       { id: 'sec-complaint', label: '主诉', tone: 'signal' },
       { id: 'sec-illness', label: '现病史' },
       { id: 'sec-facts', label: '患者事实' },
-      { id: 'sec-agent', label: 'Agent 核验', tone: isOn(active?.red_flag) ? 'critical' : 'signal' },
-      { id: 'sec-history', label: '既往与过敏' },
-      { id: 'sec-record', label: '接诊记录', tone: 'verified' }
-    ],
-    [active]
-  )
+      { id: 'sec-history', label: '既往与过敏' }
+    ]
+  }, [active, tab])
 
   useHotkeys(
     useMemo(
@@ -122,8 +148,24 @@ export function DoctorConsole({ user }: { user: User }) {
 
   return (
     <Workspace
+      banner={
+        active ? (
+          <CaseBanner
+            row={active}
+            hasRun={Boolean(runId)}
+            evidenceLoading={evidence.isLoading}
+            evidence={evidence.data}
+            onToggleSpine={toggleSpine}
+          />
+        ) : undefined
+      }
+      header={
+        active ? (
+          <ChartTabs tabs={caseTabs(active, Boolean(runId))} active={tab} onChange={key => setTab(key as CaseTab)} label="病案活动" />
+        ) : undefined
+      }
       spine={
-        <Spine title="今日接诊" count={pending} mobileOpen={spineOpen} onMobileClose={() => setSpineOpen(false)}>
+        <Spine title="候诊队列" count={rows.length} mobileOpen={spineOpen} onMobileClose={() => setSpineOpen(false)}>
           {registrations.isLoading ? (
             <Loading label="正在加载接诊列表" rows={5} />
           ) : registrations.isError ? (
@@ -144,6 +186,9 @@ export function DoctorConsole({ user }: { user: User }) {
               const isActive = id === selectedId
               const redFlag = isOn(row.red_flag)
               const urgency = text(row.urgency_level)
+              const demo = [text(row.gender), num(row.age) !== undefined ? `${num(row.age)} 岁` : undefined]
+                .filter(Boolean)
+                .join(' · ')
               return (
                 <button
                   key={String(id)}
@@ -158,19 +203,15 @@ export function DoctorConsole({ user }: { user: User }) {
                 >
                   <div className="cx-case-top">
                     <span className="cx-case-name t-truncate">{text(row.patient_name) ?? '未命名患者'}</span>
+                    {/* 性别年龄跟在姓名后；缺档案就不写「基础信息未记录」——六行都顶同一句占位语，
+                        看起来像界面坏了，而不是档案确实没录 */}
+                    {demo ? <span className="t-meta ghost" style={{ flex: 'none' }}>{demo}</span> : null}
                     <span className="cx-case-id">#{text(row.registration_id) ?? '—'}</span>
-                  </div>
-                  <div className="cx-case-line">
-                    <span className="t-truncate">
-                      {[text(row.gender), num(row.age) !== undefined ? `${num(row.age)} 岁` : undefined]
-                        .filter(Boolean)
-                        .join(' · ') || '基础信息未记录'}
-                    </span>
                   </div>
                   <div className="cx-case-line">
                     <span className="t-truncate">{text(row.department) ?? '未指定科室'}</span>
                     <span className="ghost" style={{ marginLeft: 'auto' }}>
-                      {clockTime(row.work_date) ?? calendarDate(row.work_date) ?? ''} {text(row.period) === 'AM' ? '上午' : text(row.period) === 'PM' ? '下午' : text(row.period) ?? ''}
+                      {shortDate(row.work_date) ?? calendarDate(row.work_date) ?? ''} {text(row.period) === 'AM' ? '上午' : text(row.period) === 'PM' ? '下午' : text(row.period) ?? ''}
                     </span>
                   </div>
                   <div className="cx-case-flags">
@@ -220,11 +261,11 @@ export function DoctorConsole({ user }: { user: User }) {
               <CaseBody
                 key={String(active.registration_id)}
                 row={active}
+                tab={tab}
                 evidence={evidence.data}
                 evidenceLoading={evidence.isLoading}
                 evidenceError={evidence.isError ? (evidence.error as Error)?.message : undefined}
                 hasRun={Boolean(runId)}
-                onToggleSpine={toggleSpine}
                 onOpenTrace={() => setTraceOpen(true)}
               />
             )}
@@ -249,19 +290,19 @@ export function DoctorConsole({ user }: { user: User }) {
 
 function CaseBody({
   row,
+  tab,
   evidence,
   evidenceLoading,
   evidenceError,
   hasRun,
-  onToggleSpine,
   onOpenTrace
 }: {
   row: Row
+  tab: CaseTab
   evidence?: EvidenceView
   evidenceLoading: boolean
   evidenceError?: string
   hasRun: boolean
-  onToggleSpine: () => void
   onOpenTrace: () => void
 }) {
   const status = text(row.status) ?? ''
@@ -269,6 +310,170 @@ function CaseBody({
   const facts = Array.isArray(row.facts) ? (row.facts as Row[]) : []
   const chiefComplaint = text(row.chief_complaint)
   const locked = status === 'DONE'
+  const allergy = text(row.allergic_history)
+
+  return (
+    <>
+      <ChartPanel tabKey="chart" active={tab}>
+              <div className="cx-main-inner">
+                <Section id="sec-complaint" index="01" title="主诉">
+                  {chiefComplaint ? (
+                    <p className="cx-narrative">{chiefComplaint}</p>
+                  ) : (
+                    <InlineEmpty icon={<CircleDashed />} text="患者主诉尚未结构化。" hint="「接诊记录」里可以手工补录主诉。" />
+                  )}
+                  {text(row.reason) ? (
+                    <p className="t-meta" style={{ marginTop: 'var(--s4)' }}>
+                      分诊理由：{text(row.reason)}
+                    </p>
+                  ) : null}
+                </Section>
+
+                <Section id="sec-illness" index="02" title="现病史">
+                  {recordEmpty(row.present_illness) ? (
+                    <InlineEmpty icon={<CircleDashed />} text="本次就诊还没有记录现病史。" hint="在「接诊记录」里补充。" />
+                  ) : (
+                    <p className="cx-narrative" style={{ fontSize: 'var(--fs-base)' }}>{text(row.present_illness)}</p>
+                  )}
+                </Section>
+
+                <Section
+                  id="sec-facts"
+                  index="03"
+                  title="患者事实"
+                  aside={<span className="t-meta">{facts.length ? `${facts.length} 条` : '无'}</span>}
+                >
+                  {facts.length === 0 ? (
+                    <InlineEmpty icon={<CircleDashed />} text="没有抽取到结构化事实。" hint="没有事实不等于没有问题，请直接询问患者。" />
+                  ) : (
+                    <table className="cx-grid">
+                      <thead>
+                        <tr>
+                          <th scope="col" style={{ width: '32%' }}>项目</th>
+                          <th scope="col">患者自述</th>
+                          <th scope="col" style={{ width: 88 }}>状态</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {facts.map((fact, index) => {
+                          const confirmed = text(fact.status) === 'CONFIRMED'
+                          return (
+                            <tr key={`${text(fact.fact_key)}-${index}`}>
+                              <td>{factLabel(text(fact.fact_key))}</td>
+                              <td>{text(fact.normalized_value) ?? text(fact.fact_value) ?? '—'}</td>
+                              <td>
+                                <span className="cx-cell-flag" data-tone={confirmed ? 'verified' : 'normal'}>
+                                  {confirmed ? '已确认' : '待确认'}
+                                </span>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </Section>
+
+                <Section id="sec-history" index="04" title="既往与过敏">
+                  <div className="cx-deep-grid">
+                    <div>
+                      <div className="cx-deep-block-title">既往史</div>
+                      <div className="cx-section-body" style={{ fontSize: 'var(--fs-sm)' }}>
+                        {text(row.past_history) ?? <span className="ghost">未记录</span>}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="cx-deep-block-title">过敏史</div>
+                      <div className="cx-section-body" style={{ fontSize: 'var(--fs-sm)', color: allergy ? 'var(--critical)' : undefined }}>
+                        {allergy ?? <span className="ghost">未记录</span>}
+                      </div>
+                    </div>
+                  </div>
+                </Section>
+              </div>
+            </ChartPanel>
+
+            <ChartPanel tabKey="evidence" active={tab}>
+              <div className="cx-main-inner">
+                <Section
+                  id="sec-agent"
+                  index="05"
+                  title="Agent 核验"
+                  aside={
+                    <button type="button" className="cx-btn" data-size="sm" data-variant="quiet" onClick={onOpenTrace}>
+                      执行追踪
+                      <Key>T</Key>
+                    </button>
+                  }
+                >
+                  {!hasRun ? (
+                    <InlineEmpty
+                      icon={<AlertTriangle />}
+                      text="这条病案没有关联的 Agent 运行记录。"
+                      hint="不代表「Agent 判断正常」，只代表本次没有任何机器核验可供参考。"
+                    />
+                  ) : evidenceLoading ? (
+                    <Loading label="正在取 Agent 证据" rows={2} />
+                  ) : evidenceError ? (
+                    <InlineEmpty icon={<AlertTriangle />} text="证据接口没有返回。" hint={evidenceError} />
+                  ) : evidence ? (
+                    <>
+                      <FailureNotice view={evidence} />
+                      <div style={{ marginTop: evidence.failure.kind === 'OK' ? 0 : 'var(--s5)' }}>
+                        <ConclusionClaim view={evidence} />
+                      </div>
+                      <Micro style={{ marginTop: 'var(--s6)', marginBottom: 'var(--s3)' }}>逐项核验</Micro>
+                      <RunClaims view={evidence} scope="CLINICAL" />
+                      <p className="cx-help" style={{ marginTop: 'var(--s4)' }}>
+                        以上是机器核验结果，不是诊断结论。诊断与处理意见必须在「接诊记录」里手工填写。
+                      </p>
+                    </>
+                  ) : null}
+                </Section>
+              </div>
+            </ChartPanel>
+
+            <ChartPanel tabKey="record" active={tab}>
+              <div className="cx-main-inner">
+                <Section
+                  id="sec-record"
+                  index="06"
+                  title="接诊记录"
+                  aside={locked ? <Pill tone="verified" noDot>已归档</Pill> : <Pill tone="info" noDot>可编辑</Pill>}
+                >
+                  <RecordEditor row={row} locked={locked} initialChiefComplaint={chiefComplaint ?? ''} />
+                </Section>
+              </div>
+            </ChartPanel>
+    </>
+  )
+}
+
+/** 患者上下文条的内容：身份、过敏、红旗、就诊四要素。 */
+function CaseBanner({
+  row,
+  hasRun,
+  evidenceLoading,
+  evidence,
+  onToggleSpine
+}: {
+  row: Row
+  hasRun: boolean
+  evidenceLoading: boolean
+  evidence?: EvidenceView
+  onToggleSpine: () => void
+}) {
+  const allergy = text(row.allergic_history)
+  const urgency = text(row.urgency_level)
+  const status = text(row.status) ?? ''
+  const redFlag = isOn(row.red_flag)
+
+  /* 患者条上只放「看错会出事」的三件事：过敏、红旗、紧迫度 */
+  const flags: PatientFact[] = [
+    { label: '过敏', value: allergy ?? '未记录', tone: allergy ? 'critical' : 'normal' }
+  ]
+  if (redFlag) flags.push({ label: '红旗', value: '命中', tone: 'critical' })
+  if (urgency && urgency !== 'ROUTINE') flags.push({ label: '紧迫度', value: urgencyLabel(urgency), tone: 'caution' })
 
   const agentState: 'idle' | 'busy' | 'degraded' = evidence?.failure.kind === 'DEGRADED'
     ? 'degraded'
@@ -277,157 +482,40 @@ function CaseBody({
       : 'idle'
 
   return (
-    <>
-      <header className="cx-case-head">
-        <div className="cx-case-eyebrow">
+    <PatientBanner
+      name={text(row.patient_name) ?? '未命名患者'}
+      subtitle={[
+        text(row.gender),
+        num(row.age) !== undefined ? `${num(row.age)} 岁` : undefined,
+        `门诊号 ${text(row.registration_id) ?? '—'}`
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      flags={flags}
+      facts={[
+        { label: '科室', value: text(row.department) ?? '未指定' },
+        { label: '就诊日期', value: calendarDate(row.work_date) ?? '未排期' },
+        { label: '时段', value: periodLabel(row.period) },
+        { label: '挂号状态', value: STATUS_LABEL[status] ?? status ?? '未知' },
+        { label: '紧迫度', value: urgencyLabel(urgency) }
+      ]}
+      actions={
+        <>
           <SpineToggle onClick={onToggleSpine} label="打开病案列表" />
-          <Pill tone={status === 'DONE' ? 'verified' : 'caution'} noDot>
-            {STATUS_LABEL[status] ?? status ?? '状态未知'}
-          </Pill>
-          <Pill tone="neutral" variant="outline" noDot>{text(row.department) ?? '未指定科室'}</Pill>
-          {redFlag ? <Pill tone="critical" noDot>红旗命中</Pill> : null}
-          <span className="t-meta" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 'var(--s3)' }}>
-            <AgentLine state={agentState}>{hasRun ? 'Agent 已核验本次病案' : '本次病案无 Agent 记录'}</AgentLine>
-          </span>
-        </div>
-
-        <h1 className="cx-case-h1">
-          {text(row.patient_name) ?? '未命名患者'}
-          <span className="cx-case-h1-sub">
-            {[text(row.gender), num(row.age) !== undefined ? `${num(row.age)} 岁` : undefined, `门诊号 ${text(row.registration_id) ?? '—'}`]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </h1>
-
-        <div className="cx-vitals">
-          <Vital label="挂号状态" value={STATUS_LABEL[status] ?? status ?? '未知'} />
-          <Vital label="就诊日期" value={calendarDate(row.work_date) ?? '未排期'} />
-          <Vital label="时段" value={periodLabel(row.period)} />
-          <Vital
-            label="紧迫度"
-            value={urgencyLabel(text(row.urgency_level))}
-            tone={text(row.urgency_level) && text(row.urgency_level) !== 'ROUTINE' ? 'caution' : undefined}
-          />
-          <Vital
-            label="红旗"
-            value={redFlag ? '命中' : '未命中'}
-            tone={redFlag ? 'critical' : undefined}
-          />
-        </div>
-      </header>
-
-      <Section id="sec-complaint" index="01" title="主诉">
-        {chiefComplaint ? (
-          <p className="cx-narrative">{chiefComplaint}</p>
-        ) : (
-          <InlineEmpty icon={<CircleDashed />} text="患者主诉尚未结构化。" hint="下方第 06 节可以手工补录主诉。" />
-        )}
-        {text(row.reason) ? (
-          <p className="t-meta" style={{ marginTop: 'var(--s5)' }}>
-            分诊理由：{text(row.reason)}
-          </p>
-        ) : null}
-      </Section>
-
-      <Section id="sec-illness" index="02" title="现病史">
-        {recordEmpty(row.present_illness) ? (
-          <InlineEmpty icon={<CircleDashed />} text="本次就诊还没有记录现病史。" hint="在 06 接诊记录里补充。" />
-        ) : (
-          <p className="cx-narrative" style={{ fontSize: 'var(--fs-base)' }}>{text(row.present_illness)}</p>
-        )}
-      </Section>
-
-      <Section
-        id="sec-facts"
-        index="03"
-        title="患者事实"
-        aside={<span className="t-meta">{facts.length ? `${facts.length} 条` : '无'}</span>}
-      >
-        {facts.length === 0 ? (
-          <InlineEmpty icon={<CircleDashed />} text="没有抽取到结构化事实。" hint="没有事实不等于没有问题，请直接询问患者。" />
-        ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s3)' }}>
-            {facts.map((fact, index) => {
-              const confirmed = text(fact.status) === 'CONFIRMED'
-              return (
-                <span
-                  key={`${text(fact.fact_key)}-${index}`}
-                  className="cx-pill"
-                  data-tone={confirmed ? 'verified' : undefined}
-                  data-variant={confirmed ? undefined : 'outline'}
-                  title={text(fact.fact_value) ?? ''}
-                  style={{ height: 26, padding: '0 10px', fontSize: 'var(--fs-xs)', fontWeight: 500 }}
-                >
-                  <span className="faint" style={{ fontWeight: 400 }}>
-                    {factLabel(text(fact.fact_key))}
-                  </span>
-                  {text(fact.normalized_value) ?? text(fact.fact_value) ?? '—'}
-                </span>
-              )
-            })}
-          </div>
-        )}
-      </Section>
-
-      <Section
-        id="sec-agent"
-        index="04"
-        title="Agent 核验"
-        aside={
-          <button type="button" className="cx-btn" data-size="sm" data-variant="quiet" onClick={onOpenTrace}>
-            执行追踪
-            <Key>T</Key>
-          </button>
-        }
-      >
-        {!hasRun ? (
-          <InlineEmpty
-            icon={<AlertTriangle />}
-            text="这条病案没有关联的 Agent 运行记录。"
-            hint="不代表「Agent 判断正常」，只代表本次没有任何机器核验可供参考。"
-          />
-        ) : evidenceLoading ? (
-          <Loading label="正在取 Agent 证据" rows={2} />
-        ) : evidenceError ? (
-          <InlineEmpty icon={<AlertTriangle />} text="证据接口没有返回。" hint={evidenceError} />
-        ) : evidence ? (
-          <>
-            <FailureNotice view={evidence} />
-            <div style={{ marginTop: evidence.failure.kind === 'OK' ? 0 : 'var(--s5)' }}>
-              <ConclusionClaim view={evidence} />
-            </div>
-            <Micro style={{ marginTop: 'var(--s7)', marginBottom: 'var(--s4)' }}>逐项核验</Micro>
-            <RunClaims view={evidence} scope="CLINICAL" />
-            <p className="cx-help" style={{ marginTop: 'var(--s5)' }}>
-              以上是机器核验结果，不是诊断结论。诊断与处理意见必须由本节 06 手工填写。
-            </p>
-          </>
-        ) : null}
-      </Section>
-
-      <Section id="sec-history" index="05" title="既往与过敏">
-        <div className="cx-deep-grid">
-          <div>
-            <div className="cx-deep-block-title">既往史</div>
-            <div className="cx-section-body" style={{ fontSize: 'var(--fs-sm)' }}>
-              {text(row.past_history) ?? <span className="ghost">未记录</span>}
-            </div>
-          </div>
-          <div>
-            <div className="cx-deep-block-title">过敏史</div>
-            <div className="cx-section-body" style={{ fontSize: 'var(--fs-sm)' }}>
-              {text(row.allergic_history) ?? <span className="ghost">未记录</span>}
-            </div>
-          </div>
-        </div>
-      </Section>
-
-      <Section id="sec-record" index="06" title="接诊记录" aside={locked ? <Pill tone="verified" noDot>已归档</Pill> : <Pill tone="info" noDot>可编辑</Pill>}>
-        <RecordEditor row={row} locked={locked} initialChiefComplaint={chiefComplaint ?? ''} />
-      </Section>
-    </>
+          <AgentLine state={agentState}>{hasRun ? 'Agent 已核验' : '无 Agent 记录'}</AgentLine>
+        </>
+      }
+    />
   )
+}
+
+function caseTabs(row: Row, hasRun: boolean): ChartTab[] {
+  const facts = Array.isArray(row.facts) ? (row.facts as Row[]) : []
+  return [
+    { key: 'chart', label: '病历', badge: facts.length || undefined },
+    { key: 'evidence', label: '智能依据', badge: hasRun ? undefined : '无', tone: hasRun ? undefined : 'critical' },
+    { key: 'record', label: '接诊记录', badge: text(row.status) === 'DONE' ? '已归档' : '待填写' }
+  ]
 }
 
 function periodLabel(value: unknown) {
@@ -435,15 +523,6 @@ function periodLabel(value: unknown) {
   if (raw === 'AM') return '上午'
   if (raw === 'PM') return '下午'
   return raw ?? '未排期'
-}
-
-function Vital({ label, value, tone }: { label: string; value: string; tone?: 'critical' | 'caution' }) {
-  return (
-    <div className="cx-vital" data-tone={tone}>
-      <div className="cx-vital-label">{label}</div>
-      <div className="cx-vital-value">{value}</div>
-    </div>
-  )
 }
 
 function InlineEmpty({ icon, text: message, hint }: { icon: React.ReactNode; text: string; hint?: string }) {

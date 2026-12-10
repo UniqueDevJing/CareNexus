@@ -153,6 +153,12 @@ function RulesView({ data }: { data: Row }) {
   const symptoms = rows(data.symptoms)
   const maps = rows(data.maps)
   const weightOf = new Map(maps.map(row => [text(row.symptom_keyword) ?? '', num(row.weight)]))
+  // 科室名由后端 /clinical/rules 一并下发；拿不到就显示「未归属科室」，不要把 #id 摆上屏
+  const deptName = new Map(rows(data.departments).map(row => [num(row.id), text(row.name) ?? '']))
+  const deptOf = (id: unknown) => {
+    const n = num(id)
+    return (n !== undefined ? deptName.get(n) : undefined) ?? '未归属科室'
+  }
 
   return (
     <>
@@ -165,21 +171,28 @@ function RulesView({ data }: { data: Row }) {
         {flags.length === 0 ? (
           <Empty icon={<ShieldCheck />} title="没有红旗规则" desc="规则接口当前没有返回任何红旗规则——这本身是需要处理的安全缺口。" />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s3)' }}>
-            {flags.map(row => (
-              <div key={String(row.id)} className="cx-panel" style={{ padding: 'var(--s5)' }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--s3)', marginBottom: 'var(--s2)' }}>
-                  <strong style={{ fontSize: 'var(--fs-sm)' }}>{text(row.name) ?? '未命名规则'}</strong>
-                  <Pill tone="critical" noDot>等级 {text(row.level) ?? '—'}</Pill>
-                  <span className="t-num faint" style={{ marginLeft: 'auto' }}>#{text(row.id)}</span>
-                </div>
-                <div className="t-meta">适用关键词：{text(row.keywords) ?? '未标注'}</div>
-                <div className="t-meta" style={{ marginTop: 2, color: 'var(--ink-secondary)' }}>
-                  处置建议：{text(row.advice) ?? '未提供'}
-                </div>
-              </div>
-            ))}
-          </div>
+          <table className="cx-grid">
+            <thead>
+              <tr>
+                <th scope="col" style={{ width: '16%' }}>规则</th>
+                <th scope="col" style={{ width: 64 }}>等级</th>
+                <th scope="col" style={{ width: '26%' }}>适用关键词</th>
+                <th scope="col">处置建议</th>
+                <th scope="col" style={{ width: 52 }}>ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              {flags.map(row => (
+                <tr key={String(row.id)}>
+                  <td><strong>{text(row.name) ?? '未命名规则'}</strong></td>
+                  <td><span className="cx-cell-flag" data-tone="critical">等级 {text(row.level) ?? '—'}</span></td>
+                  <td className="t-wrap">{text(row.keywords) ?? '未标注'}</td>
+                  <td className="t-wrap">{text(row.advice) ?? '未提供'}</td>
+                  <td className="t-num faint">#{text(row.id)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </Section>
 
@@ -192,27 +205,34 @@ function RulesView({ data }: { data: Row }) {
         {symptoms.length === 0 ? (
           <Empty icon={<BookOpenCheck />} title="没有症状标签" desc="患者原话将无法被结构化，只能整段交给模型。" />
         ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s3)' }}>
-            {symptoms.map(row => {
-              const keyword = text(row.name) ?? ''
-              const weight = weightOf.get(keyword)
-              return (
-                <span
-                  key={String(row.id)}
-                  className="cx-pill"
-                  data-tone={weight === undefined ? 'caution' : undefined}
-                  data-variant="outline"
-                  style={{ height: 26, padding: '0 10px', fontSize: 'var(--fs-xs)' }}
-                  title={text(row.description) ?? ''}
-                >
-                  {keyword || '未命名'}
-                  <span className="faint">
-                    {weight === undefined ? '· 无映射' : `· 权重 ${weight}`}
-                  </span>
-                </span>
-              )
-            })}
-          </div>
+          <table className="cx-grid">
+            <thead>
+              <tr>
+                <th scope="col" style={{ width: '18%' }}>症状标签</th>
+                <th scope="col" style={{ width: '16%' }}>归属科室</th>
+                <th scope="col" style={{ width: 96 }}>映射权重</th>
+                <th scope="col">说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              {symptoms.map(row => {
+                const keyword = text(row.name) ?? ''
+                const weight = weightOf.get(keyword)
+                return (
+                  <tr key={String(row.id)}>
+                    <td><strong>{keyword || '未命名'}</strong></td>
+                    <td>{deptOf(row.department_id)}</td>
+                    <td>
+                      {weight === undefined
+                        ? <span className="cx-cell-flag" data-tone="caution">未映射</span>
+                        : <span className="t-num">权重 {weight}</span>}
+                    </td>
+                    <td className="t-wrap">{text(row.description) ?? '—'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         )}
       </Section>
 
@@ -224,7 +244,7 @@ function RulesView({ data }: { data: Row }) {
             {maps.map(row => (
               <div className="cx-step" key={String(row.id)} style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(96px,auto) 48px' }}>
                 <span className="cx-step-title">{text(row.symptom_keyword) ?? '—'}</span>
-                <span className="cx-step-title faint">科室 #{text(row.department_id) ?? '—'}</span>
+                <span className="cx-step-title faint">{deptOf(row.department_id)}</span>
                 <span className="cx-step-cost" style={{ textAlign: 'right' }}>权重 {text(row.weight) ?? '—'}</span>
               </div>
             ))}

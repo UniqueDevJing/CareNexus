@@ -24,7 +24,10 @@ public class ClinicalController {
     public Result<?> rules() {
         return Result.ok(Map.of("redFlags", db.query("SELECT * FROM red_flag_rule ORDER BY level, id", Map.of()),
                 "symptoms", db.query("SELECT * FROM symptom_tag ORDER BY id", Map.of()),
-                "maps", db.query("SELECT * FROM symptom_department_map ORDER BY id", Map.of())));
+                "maps", db.query("SELECT * FROM symptom_department_map ORDER BY id", Map.of()),
+                // 映射表只存 department_id。治理台要显示「呼吸内科」而不是「科室 #1」，
+                // 所以把科室字典一并返回，免得前端自己拼一张 id→名称的假表。
+                "departments", db.query("SELECT id, name FROM department ORDER BY id", Map.of())));
     }
 
     @GetMapping("/evidence")

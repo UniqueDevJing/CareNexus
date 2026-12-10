@@ -53,7 +53,7 @@ test('医生与患者分别落到各自的工作面', async ({ page }, testInfo)
   await page.getByRole('button', { name: /登录工作台/ }).click()
 
   // 病案脊是一个有名字的 complementary 区域，标题即工作区名称
-  const spine = page.getByRole('complementary', { name: '今日接诊' })
+  const spine = page.getByRole('complementary', { name: '候诊队列' })
   await expect(spine).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('main')).toBeVisible()
 })

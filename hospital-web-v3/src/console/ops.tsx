@@ -180,6 +180,7 @@ export function OpsConsole({ user }: { user: User }) {
                   </>
                 ) : (
                   <Empty
+                    compact
                     icon={<AlertTriangle />}
                     title="这次运行没有证据记录"
                     desc="可能是运行在写入步骤前就中断了，也可能是接口只返回了空结构。"
@@ -229,13 +230,14 @@ function TraceSection({
 }) {
   if (loading) return <Loading label="正在加载 Trace" rows={4} />
   if (error) return <ErrorState message={error} />
-  if (!trace) return <Empty icon={<Terminal />} title="没有 Trace 数据" desc="这次运行没有留下步骤记录。" />
+  if (!trace) return <Empty compact icon={<Terminal />} title="没有 Trace 数据" desc="这次运行没有留下步骤记录。" />
 
   const steps = Array.isArray(trace.steps) ? (trace.steps as Row[]) : []
   if (!steps.length) {
     // 运行表记着 N 步、明细表却是空的——这是真实存在的不一致，要说出来，不能含糊成「没有数据」
     return (
       <Empty
+        compact
         icon={<Terminal />}
         title="没有步骤明细"
         desc={
@@ -331,7 +333,7 @@ function Pre({ label, value }: { label: string; value?: string }) {
 function ToolLogs({ trace }: { trace?: Row }) {
   const logs = Array.isArray(trace?.toolLogs) ? (trace?.toolLogs as Row[]) : []
   if (!logs.length) {
-    return <Empty icon={<Cpu />} title="没有工具调用日志" desc="这次运行没有经过 MCP 工具层。" />
+    return <Empty compact icon={<Cpu />} title="没有工具调用日志" desc="这次运行没有经过 MCP 工具层。" />
   }
   return (
     <div className="cx-steps">

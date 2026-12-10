@@ -6,7 +6,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  Search,
   Sun,
   Type,
   X
@@ -17,8 +16,14 @@ import { useOutlineSpy } from './theme'
 import { cn } from '../lib/cn'
 
 /* ============================================================================
-   外壳 —— 三层：命令条（全局）/ 工作区（病案脊 · 主面 · 大纲）/ 动作坞
-   整套外壳服务一个判断：医生在同一屏里读完一条病案并做出决定，不需要换页。
+   外壳 —— 真实院内系统的四段结构：
+     ① 应用条（当前用户/科室 · 工作区切换 · 全局动作）
+     ② 患者上下文条（谁 · 什么就诊 · 过敏与危急标记 · 当前状态）
+     ③ 活动标签条（这份病历里还没做完的几件事）
+     ④ 工作区（左：患者队列 / 中：病历与表单 / 右：历史与辅助）
+     ⑤ 底部状态栏（账号 · 科室 · 病案号 · 系统时间）
+   这套结构照搬 Epic Storyboard 与国内三甲门诊医生工作站的共同做法：
+   患者信息常驻、标签横排、少跳屏、信息密度优先。
    ========================================================================== */
 
 export interface OutlineItem {
@@ -35,14 +40,25 @@ export interface NavTab {
   onClick?: () => void
 }
 
-const ROLE_LABEL: Record<Role, string> = {
-  doctor: '临床判断台',
-  patient: '我的就医',
-  receptionist: '门诊服务台',
-  triage_nurse: '风险分流台',
-  clinical_lead: '临床治理台',
-  ops_admin: '平台运营台'
+/** 活动标签：一份病历里可以来回切的工作面（病历 / 诊断 / 处方 / 依据 …）。 */
+export interface ChartTab {
+  key: string
+  label: string
+  badge?: string | number
+  tone?: 'critical' | 'caution'
+  disabled?: boolean
 }
+
+const ROLE_LABEL: Record<Role, string> = {
+  doctor: '门诊医生工作站',
+  patient: '患者服务',
+  receptionist: '门诊服务台',
+  triage_nurse: '预检分诊',
+  clinical_lead: '临床治理',
+  ops_admin: '平台运维'
+}
+
+const HOSPITAL = '仁和医院'
 
 export function AppShell({
   user,
@@ -55,6 +71,7 @@ export function AppShell({
   onToggleTheme,
   careToggle,
   search,
+  status,
   children
 }: {
   user: User
@@ -67,9 +84,12 @@ export function AppShell({
   onToggleTheme: () => void
   careToggle?: { on: boolean; toggle: () => void }
   search?: ReactNode
+  /** 底部状态栏中间那段（通常是当前病案号 / 队列规模） */
+  status?: ReactNode
   children: ReactNode
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const clock = useClock()
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -103,8 +123,8 @@ export function AppShell({
 
       <header className="cx-bar">
         <div className="cx-brand">
-          <span className="cx-brand-mark" aria-hidden="true">CN</span>
-          <span className="cx-brand-name">CareNexus</span>
+          <span className="cx-brand-mark" aria-hidden="true">仁</span>
+          <span className="cx-brand-name">{HOSPITAL}</span>
           <span className="cx-brand-role">{ROLE_LABEL[user.role]}</span>
         </div>
 
@@ -129,11 +149,9 @@ export function AppShell({
         {search}
 
         <div className="cx-bar-actions">
-          <button type="button" className="cx-btn" data-size="sm" data-variant="quiet" onClick={() => setPaletteOpen(true)}>
-            <Search aria-hidden="true" />
-            <span className="faint" style={{ marginRight: 2 }}>搜索与跳转</span>
-            <Key>⌘K</Key>
-          </button>
+          <span className="cx-bar-user">
+            <span className="cx-bar-user-name">{user.name}</span>
+          </span>
 
           {agentLabel ? <AgentLine state={agentState}>{agentLabel}</AgentLine> : null}
 
@@ -169,13 +187,198 @@ export function AppShell({
 
       {children}
 
+      <StatusBar
+        left={
+          <>
+            <span className="cx-status-item">{user.name}</span>
+            <span className="cx-status-item">{ROLE_LABEL[user.role]}</span>
+          </>
+        }
+        middle={status}
+        right={
+          <>
+            <span className="cx-status-item">CareNexus</span>
+            <span className="cx-status-item">v3.0</span>
+            <span className="cx-status-item cx-status-clock">{clock}</span>
+          </>
+        }
+      />
+
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
     </div>
   )
 }
 
-/* ---------------------------------------------------------------- 用户菜单 */
-function UserMenu({ user, onLogout }: { user: User; onLogout?: () => void }) {
+/* ------------------------------------------------------------ 系统时钟 */
+function useClock() {
+  const [text, setText] = useState(() => stamp())
+  useEffect(() => {
+    const timer = setInterval(() => setText(stamp()), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+  return text
+}
+
+function stamp() {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/* ------------------------------------------------------------ 底部状态栏 */
+export function StatusBar({
+  left,
+  middle,
+  right
+}: {
+  left?: ReactNode
+  middle?: ReactNode
+  right?: ReactNode
+}) {
+  return (
+    <footer className="cx-status" aria-label="系统状态">
+      <span className="cx-status-group">{left}</span>
+      <span className="cx-status-group cx-status-mid">{middle}</span>
+      <span className="cx-status-group">{right}</span>
+    </footer>
+  )
+}
+
+/* --------------------------------------------------------- 患者上下文条 */
+/**
+ * 真实院内系统最标志性的一块：你是谁、这次是什么就诊、有没有过敏和危急提示、
+ * 现在卡在哪个环节。它必须常驻——医生滚到病历第三屏时仍然要能看见过敏史。
+ */
+export interface PatientFact {
+  label: string
+  value?: string
+  tone?: 'critical' | 'caution' | 'verified' | 'normal'
+}
+
+export function PatientBanner({
+  name,
+  subtitle,
+  facts = [],
+  flags = [],
+  actions
+}: {
+  name?: string
+  subtitle?: string
+  facts?: PatientFact[]
+  flags?: PatientFact[]
+  actions?: ReactNode
+}) {
+  const hasPatient = Boolean(name)
+  return (
+    <section className="cx-pt" aria-label="患者上下文">
+      <div className="cx-pt-id">
+        <div className="cx-pt-name">
+          {hasPatient ? name : '未选择患者'}
+          {subtitle ? <span className="cx-pt-sub">{subtitle}</span> : null}
+        </div>
+        <div className="cx-pt-alert" aria-live="polite">
+          {flags.length ? (
+            flags.map(flag => (
+              <span key={flag.label} className="cx-pt-flag" data-tone={flag.tone ?? 'caution'}>
+                <span className="cx-pt-flag-label">{flag.label}</span>
+                <span className="cx-pt-flag-value">{flag.value ?? '未记录'}</span>
+              </span>
+            ))
+          ) : (
+            <span className="cx-pt-flag" data-tone="normal">
+              <span className="cx-pt-flag-label">过敏</span>
+              <span className="cx-pt-flag-value">未记录</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {facts.length ? (
+        <dl className="cx-pt-facts">
+          {facts.map(fact => (
+            <div className="cx-pt-fact" key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd data-tone={fact.tone}>{fact.value ?? '—'}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      {actions ? <div className="cx-pt-actions">{actions}</div> : null}
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------ 活动标签条 */
+/**
+ * 一份病历里的几件事。Epic 2004 起把左侧活动图标改成顶部活动标签，
+ * 2019 年的 Storyboard 又把它从顶部左侧移到正中——横排标签是这套系统的骨架。
+ */
+export function ChartTabs({
+  tabs,
+  active,
+  onChange,
+  label = '病历活动'
+}: {
+  tabs: ChartTab[]
+  active: string
+  onChange: (key: string) => void
+  label?: string
+}) {
+  return (
+    <div className="cx-tabs" role="tablist" aria-label={label}>
+      {tabs.map(tab => (
+        <button
+          key={tab.key}
+          type="button"
+          role="tab"
+          id={`cx-tab-${tab.key}`}
+          aria-selected={tab.key === active}
+          aria-controls={`cx-panel-${tab.key}`}
+          tabIndex={tab.key === active ? 0 : -1}
+          className="cx-tab"
+          data-tone={tab.tone}
+          onClick={() => onChange(tab.key)}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+            event.preventDefault()
+            const index = tabs.findIndex(item => item.key === active)
+            const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : (index - 1 + tabs.length) % tabs.length
+            onChange(tabs[next].key)
+            document.getElementById(`cx-tab-${tabs[next].key}`)?.focus()
+          }}
+        >
+          {tab.label}
+          {tab.badge !== undefined && tab.badge !== '' ? <span className="cx-tab-badge">{tab.badge}</span> : null}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function ChartPanel({
+  tabKey,
+  active,
+  children
+}: {
+  tabKey: string
+  active: string
+  children: ReactNode
+}) {
+  return (
+    <div
+      role="tabpanel"
+      id={`cx-panel-${tabKey}`}
+      aria-labelledby={`cx-tab-${tabKey}`}
+      hidden={tabKey !== active}
+      className="cx-panel"
+    >
+      {children}
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- 用户菜单 */function UserMenu({ user, onLogout }: { user: User; onLogout?: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -486,6 +689,8 @@ export function Sheet({
 
 /* ------------------------------------------------------- 主面容器 */
 export function Workspace({
+  banner,
+  header,
   spine,
   outline,
   main,
@@ -493,6 +698,10 @@ export function Workspace({
   spineHidden,
   children
 }: {
+  /** 整行跨栏的患者上下文条：常驻、不随正文滚动 */
+  banner?: ReactNode
+  /** 主列内、滚动区之上的固定头（通常是活动标签条） */
+  header?: ReactNode
   spine?: ReactNode
   outline?: ReactNode
   main: ReactNode
@@ -501,9 +710,16 @@ export function Workspace({
   children?: ReactNode
 }) {
   return (
-    <div className="cx-body" data-spine={spineHidden || !spine ? 'off' : undefined} data-outline={!outline ? 'off' : undefined}>
+    <div
+      className="cx-body"
+      data-spine={spineHidden || !spine ? 'off' : undefined}
+      data-outline={!outline ? 'off' : undefined}
+      data-banner={banner ? 'on' : undefined}
+    >
+      {banner ? <div className="cx-banner-row">{banner}</div> : null}
       {spine}
       <div className={cn('cx-column')}>
+        {header}
         <main className="cx-main" id="cx-main-content" tabIndex={0}>
           {main}
         </main>

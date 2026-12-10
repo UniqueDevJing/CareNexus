@@ -39,6 +39,10 @@ export function toDate(v: unknown): Date | undefined {
   }
   const s = text(v)
   if (!s) return undefined
+  // 纯日期串（work_date 这类 DATE 字段）必须按本地零点解析：
+  // new Date('2026-12-12') 走的是 UTC，东八区会变成 08:00，候诊队列就会显示「08:00 上午」。
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (dateOnly) return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
   const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s) ? s.replace(' ', 'T') : s
   const d = new Date(normalized)
   return Number.isNaN(d.getTime()) ? undefined : d
@@ -50,6 +54,13 @@ export function clockTime(v: unknown): string | undefined {
   const d = toDate(v)
   if (!d) return undefined
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 短日期：候诊队列里只要「12-12」，年份在页头患者条上已经有了 */
+export function shortDate(v: unknown): string | undefined {
+  const d = toDate(v)
+  if (!d) return undefined
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 export function calendarDate(v: unknown): string | undefined {

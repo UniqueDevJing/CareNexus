@@ -192,22 +192,25 @@ a:hover {
 
 /* ------------------------------------------------------------ 3. 布局骨架 */
 
+/* 整屏四段：应用条 / 患者上下文条 / 工作区 / 状态栏。纵向流式，工作区吃掉剩余高度。 */
 .cx-app {
-  display: grid;
-  grid-template-rows: var(--h-bar) 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   background: var(--canvas);
   overflow: hidden;
 }
 
-/* --- 顶部命令条 --- */
+/* --- 应用条：灰底 + 细边 + 小控件，对齐 Epic 工具栏与国内 HIS 顶部状态条 --- */
 .cx-bar {
+  flex: 0 0 var(--h-bar);
   display: flex;
   align-items: center;
-  gap: var(--s5);
+  gap: var(--s4);
   padding: 0 var(--s5);
-  border-bottom: 1px solid var(--line);
-  background: var(--canvas-gutter);
+  border-bottom: 1px solid var(--chrome-line);
+  background: var(--chrome);
+  color: var(--chrome-ink);
   position: relative;
   z-index: var(--z-sticky);
   min-width: 0;
@@ -215,49 +218,38 @@ a:hover {
 
 .cx-brand {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--s3);
-  padding-right: var(--s5);
-  margin-right: var(--s1);
-  border-right: 1px solid var(--line);
-  height: 26px;
+  padding-right: var(--s4);
+  border-right: 1px solid var(--chrome-line);
   flex: 0 0 auto;
 }
 
 .cx-brand-mark {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-sm);
-  background: var(--ink);
-  color: var(--canvas);
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-xs);
+  background: var(--signal);
+  color: var(--on-signal);
   display: grid;
   place-items: center;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: var(--track-tight);
   flex: 0 0 auto;
-}
-
-html[data-theme="light"] .cx-brand-mark {
-  background: var(--ink);
-  color: var(--surface);
+  align-self: center;
 }
 
 .cx-brand-name {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-base);
   font-weight: 600;
-  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
 .cx-brand-role {
-  font-size: var(--fs-micro);
-  color: var(--ink-tertiary);
-  letter-spacing: var(--track-micro);
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
   padding-left: var(--s3);
-  margin-left: var(--s1);
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--chrome-line);
   white-space: nowrap;
 }
 
@@ -272,10 +264,10 @@ html[data-theme="light"] .cx-brand-mark {
 .cx-bar-tab {
   display: inline-flex;
   align-items: center;
-  gap: var(--s3);
-  height: var(--h-ctl);
+  gap: var(--s2);
+  height: 24px;
   padding: 0 var(--s4);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-sm);
   color: var(--ink-secondary);
   white-space: nowrap;
@@ -289,15 +281,15 @@ html[data-theme="light"] .cx-brand-mark {
 
 .cx-bar-tab[data-active="true"] {
   background: var(--surface);
-  color: var(--ink);
-  font-weight: 550;
-  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--signal);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--chrome-line);
 }
 
 .cx-bar-tab svg {
-  width: 14px;
-  height: 14px;
-  opacity: 0.72;
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
 }
 
 .cx-bar-spacer {
@@ -312,12 +304,303 @@ html[data-theme="light"] .cx-brand-mark {
   flex: 0 0 auto;
 }
 
+.cx-bar-user {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding-right: var(--s4);
+  border-right: 1px solid var(--chrome-line);
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.cx-bar-user-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* --- 患者上下文条：常驻，滚到哪一屏都能看见过敏与危急标记 --- */
+.cx-pt {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(200px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s6);
+  min-height: var(--h-banner);
+  padding: var(--s3) var(--s5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.cx-pt-id {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.cx-pt-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s4);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: var(--track-tight);
+}
+
+.cx-pt-sub {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--ink-tertiary);
+}
+
+.cx-pt-alert {
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.cx-pt-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--critical-line);
+  border-radius: var(--r-xs);
+  background: var(--critical-wash);
+  color: var(--critical);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.cx-pt-flag[data-tone="caution"] {
+  border-color: var(--caution-line);
+  background: var(--caution-wash);
+  color: var(--caution);
+}
+
+.cx-pt-flag[data-tone="verified"] {
+  border-color: var(--verified-line);
+  background: var(--verified-wash);
+  color: var(--verified);
+}
+
+.cx-pt-flag[data-tone="normal"] {
+  border-color: var(--line);
+  background: var(--surface-raised);
+  color: var(--ink-tertiary);
+}
+
+.cx-pt-flag-label {
+  font-weight: 600;
+}
+
+.cx-pt-facts {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cx-pt-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 var(--s5);
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+
+.cx-pt-fact:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.cx-pt-fact dt {
+  font-size: var(--fs-micro);
+  color: var(--ink-tertiary);
+  white-space: nowrap;
+}
+
+.cx-pt-fact dd {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cx-pt-fact dd[data-tone="critical"] {
+  color: var(--critical);
+  font-weight: 600;
+}
+
+.cx-pt-fact dd[data-tone="caution"] {
+  color: var(--caution);
+  font-weight: 600;
+}
+
+.cx-pt-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex: 0 0 auto;
+}
+
+/* --- 活动标签条：一份病历里的几件事，横排 --- */
+.cx-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  height: var(--h-tabs);
+  padding: 0 var(--s5);
+  background: var(--canvas-gutter);
+  border-bottom: 1px solid var(--line-strong);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cx-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.cx-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  height: var(--h-tabs);
+  padding: 0 var(--s6);
+  border-right: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  transition: background var(--dur-1) var(--ease-out);
+}
+
+.cx-tab:first-child {
+  border-left: 1px solid var(--line);
+}
+
+.cx-tab:hover {
+  background: var(--surface-hover);
+}
+
+/* 选中态：白底接上正文 + 顶部 2px 蓝线，和 Epic 的活动标签同一做法 */
+.cx-tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--signal);
+  font-weight: 600;
+  margin-bottom: -1px;
+  border-bottom: 1px solid var(--surface);
+}
+
+.cx-tab[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--signal);
+}
+
+.cx-tab[data-tone="critical"] {
+  color: var(--critical);
+}
+
+.cx-tab-badge {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  padding: 0 4px;
+  border-radius: var(--r-xs);
+  background: var(--surface-hover);
+  color: var(--ink-secondary);
+}
+
+.cx-tab[aria-selected="true"] .cx-tab-badge {
+  background: var(--signal-wash);
+  color: var(--signal);
+}
+
+.cx-panel {
+  display: block;
+}
+
+/* 必须显式写 [hidden]：作者样式 display:block 会盖掉 UA 的 [hidden]{display:none}，
+   否则所有标签页的正文会叠在同一屏上。 */
+.cx-panel[hidden] {
+  display: none;
+}
+
+/* --- 底部状态栏 --- */
+.cx-status {
+  flex: 0 0 var(--h-status);
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  padding: 0 var(--s5);
+  border-top: 1px solid var(--chrome-line);
+  background: var(--chrome);
+  color: var(--ink-tertiary);
+  font-size: var(--fs-micro);
+}
+
+.cx-status-group {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.cx-status-mid {
+  flex: 1 1 auto;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.cx-status-item {
+  white-space: nowrap;
+}
+
+.cx-status-item + .cx-status-item::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 10px;
+  margin-right: var(--s3);
+  background: var(--line-vivid);
+  vertical-align: -1px;
+}
+
+.cx-status-clock {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 /* --- 主工作区 --- */
 .cx-body {
+  flex: 1 1 auto;
   display: grid;
   grid-template-columns: var(--w-spine) minmax(0, 1fr) var(--w-outline);
   min-height: 0;
   overflow: hidden;
+}
+
+/* 患者上下文条占整行，其余三栏落到第二行 */
+.cx-body[data-banner="on"] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.cx-banner-row {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .cx-body[data-outline="off"] {
@@ -403,10 +686,11 @@ html[data-theme="light"] .cx-brand-mark {
   border-radius: 0;
 }
 
+/* 正文区：院内表单靠边、密排，不做居中留白 */
 .cx-main-inner {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: var(--s7) var(--s9) var(--s10);
+  max-width: 1180px;
+  margin: 0;
+  padding: var(--s6) var(--s7) var(--s9);
 }
 
 /* --- 右侧大纲 --- */
@@ -837,6 +1121,104 @@ html[data-theme="light"] .cx-brand-mark {
   gap: var(--s2);
 }
 
+/* --- 表格工具条：筛选与搜索放在表格正上方，不放在页面底部 --- */
+.cx-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  flex-wrap: wrap;
+  padding: var(--s3) var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+}
+
+.cx-toolbar-note {
+  margin-left: auto;
+  font-size: var(--fs-micro);
+  color: var(--ink-tertiary);
+}
+
+.cx-toolbar + .cx-panel {
+  border: 1px solid var(--line);
+  border-top: 0;
+}
+
+/* --- 数据表格：检验、处方、患者事实、调用日志统一用它 ---   院内系统的信息载体是表格，不是卡片。表头灰底、行高 26px、数字右对齐。 */
+.cx-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.cx-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--line-strong);
+  padding: var(--s2) var(--s4);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-secondary);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cx-grid tbody td {
+  padding: 0 var(--s4);
+  height: var(--h-row);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+/* 长文本列（处置建议、说明）允许折行：临床表格里 2 行文字比截断成省略号有用 */
+.cx-grid tbody td.t-wrap {
+  height: auto;
+  padding: var(--s3) var(--s4);
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.cx-grid tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cx-grid tbody tr:hover td {
+  background: var(--surface-hover);
+}
+
+.cx-grid th.t-num,
+.cx-grid td.t-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-cell-flag {
+  font-size: var(--fs-micro);
+  color: var(--ink-tertiary);
+}
+
+.cx-cell-flag[data-tone="verified"] {
+  color: var(--verified);
+  font-weight: 600;
+}
+
+.cx-cell-flag[data-tone="critical"] {
+  color: var(--critical);
+  font-weight: 600;
+}
+
+/* 待处理 ≠ 危急：配置缺口、未缴费这类「该有人去处理」的状态用琥珀，
+   红色只留给红旗与过敏这类看错会出事的信息 */
+.cx-cell-flag[data-tone="caution"] {
+  color: var(--caution);
+  font-weight: 600;
+}
+
 /* --- 空态 / 加载态 --- */
 .cx-empty {
   display: flex;
@@ -862,6 +1244,53 @@ html[data-theme="light"] .cx-brand-mark {
 .cx-empty-icon svg {
   width: 17px;
   height: 17px;
+}
+
+.cx-empty-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+}
+
+/* 紧凑空态：工作区里的一条提示，占一行高，不占半屏 */
+.cx-empty[data-compact="true"] {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--s4);
+  padding: var(--s4) var(--s5);
+  text-align: left;
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line-vivid);
+  border-radius: var(--r-xs);
+}
+
+.cx-empty[data-compact="true"] .cx-empty-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  background: none;
+  border-radius: 0;
+}
+
+.cx-empty[data-compact="true"] .cx-empty-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cx-empty[data-compact="true"] .cx-empty-body {
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.cx-empty[data-compact="true"] .cx-empty-title {
+  color: var(--ink);
+}
+
+.cx-empty[data-compact="true"] .cx-empty-desc {
+  max-width: none;
 }
 
 .cx-empty-title {
@@ -932,31 +1361,31 @@ html[data-theme="light"] .cx-brand-mark {
   border-radius: 1px;
 }
 
-/* --------------------------------------------------- 5. 病案脊（病例卡） */
+/* --------------------------------------------------- 5. 病案脊（患者队列） */
 
+/* 患者队列是「工作清单」，不是卡片墙：整行分隔线 + 选中左侧蓝条 */
 .cx-case {
   display: block;
   width: 100%;
-  padding: var(--s4) var(--s4);
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
-  border-left: 2px solid transparent;
-  transition: background var(--dur-1) var(--ease-out),
-    border-color var(--dur-1);
+  padding: var(--s3) var(--s4);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  text-align: left;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1);
   position: relative;
 }
 
 .cx-case + .cx-case {
-  margin-top: 2px;
+  margin-top: 0;
 }
 
 .cx-case:hover {
-  background: var(--surface-raised);
+  background: var(--surface-hover);
 }
 
 .cx-case[data-active="true"] {
-  background: var(--surface);
-  border-color: var(--line);
+  background: var(--signal-wash);
   border-left-color: var(--signal);
   box-shadow: var(--shadow-card);
 }
@@ -1174,36 +1603,40 @@ html[data-theme="light"] .cx-brand-mark {
   padding: 0 3px;
 }
 
-/* --- Agent 声明块（本设计的核心） --- */
+/* --- Agent 声明块 ---
+   密度对齐院内工作单：像一行行带记录的清单，不像一叠卡片。
+   卡片间距与圆角会把「一条可核验的声明」读成「一张营销卡」。 */
 .cx-claim {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border: 0;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0;
   background: var(--surface);
   overflow: hidden;
   transition: border-color var(--dur-2) var(--ease-out);
 }
 
 .cx-claim + .cx-claim {
-  margin-top: var(--s4);
+  margin-top: 1px;
+  border-top: 1px solid var(--line);
 }
 
 .cx-claim[data-provenance="agent"] {
-  border-color: var(--signal-line);
+  border-left-color: var(--agent);
 }
 
 .cx-claim[data-tone="critical"] {
-  border-color: color-mix(in oklab, var(--critical) 40%, var(--line));
+  border-left-color: var(--critical);
 }
 
 .cx-claim[data-tone="caution"] {
-  border-color: color-mix(in oklab, var(--caution) 40%, var(--line));
+  border-left-color: var(--caution);
 }
 
 .cx-claim-head {
   display: flex;
   align-items: flex-start;
   gap: var(--s4);
-  padding: var(--s5) var(--s5) var(--s5);
+  padding: var(--s3) var(--s5) var(--s3) var(--s4);
 }
 
 .cx-claim-marker {
@@ -1218,10 +1651,12 @@ html[data-theme="light"] .cx-brand-mark {
   color: var(--ink-tertiary);
 }
 
+/* AI 来源用唯一的紫色标记：Epic 的 AI 功能也是靠一个紫色标记区分「机器给的」，
+   而不是把整个界面染成品牌色 */
 .cx-claim[data-provenance="agent"] .cx-claim-marker {
-  background: var(--signal-wash);
-  color: var(--signal);
-  box-shadow: inset 0 0 0 1px var(--signal-line);
+  background: var(--agent-wash);
+  color: var(--agent);
+  box-shadow: inset 0 0 0 1px var(--agent-line);
 }
 
 .cx-claim[data-tone="critical"] .cx-claim-marker {

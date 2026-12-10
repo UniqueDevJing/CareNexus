@@ -1,207 +1,280 @@
 /* =============================================================================
-   Ink & Signal — CareNexus Console 设计令牌
+   Clinical Chart — CareNexus 前端设计令牌
    本文件是整个前端唯一允许出现 #RRGGBB / rgb() / hsl() 的地方。
    任何其它文件出现字面色值，token-guard 直接构建失败。
 
-   三层结构：
-     1. 原始层（raw）：色值本身，只为语义层服务，业务代码不得直接引用。
-     2. 语义层（semantic）：canvas / surface / ink / signal / critical ……
-        业务代码只能用这一层。
-     3. 尺度层（scale）：字号、行高、间距、圆角、动效时长。
+   视觉参照（真实院内系统，不是消费级 SaaS）：
+     · Epic Hyperspace / Storyboard：浅色为主、患者上下文常驻、活动标签横排、
+       灰色应用条 + 白色工作区 + 细边框分隔、信息密度优先。
+     · 国内三甲门诊医生工作站：顶部状态条、左侧菜单与患者队列、中间病历与处方、
+       右侧历史与模板、处方是表格而不是卡片、底部状态栏。
 
-   色彩纪律（贯穿全站，不可协商）：
-     · signal（紫）只表示两件事：① 可交互 ② 来自 Agent。别处一律不铺紫。
-     · critical / caution / verified / info 只表示临床状态，绝不用作装饰。
-     · 其余一切靠字重、字号、间距、明度建立层次，不靠颜色。
+   由此确定的三条纪律：
+     1. 默认浅色。院内全天盯屏靠的是低对比灰底与纯白工作区，不是深色主题；
+        暗色仅作为可选，不承担默认职责。
+     2. 颜色只表临床含义：红=危急/过敏/阳性，琥珀=异常待处理，蓝=可点击与选中，
+        绿只用于「已核验/正常」。紫只许出现在 AI 来源标记上，绝不作为品牌色铺开。
+     3. 层次靠边框、灰度、字号，不靠阴影、圆角、留白。临床界面的大面积留白
+        等于把信息推出屏幕。
+
+   三层结构：
+     raw（色值本身）→ semantic（这颜色是干什么的）→ scale（字号/间距/高度）。
+     业务代码只允许引用 semantic 与 scale。
    ============================================================================= */
 
 :root,
-html[data-theme="dark"] {
-  color-scheme: dark;
-
-  /* ---- 原始层 · 墨（中性） ---- */
-  --raw-ink-000: #080a0b;
-  --raw-ink-050: #0b0e0f;
-  --raw-ink-100: #101314;
-  --raw-ink-150: #151a1b;
-  --raw-ink-200: #1a2021;
-  --raw-ink-250: #222829;
-  --raw-ink-300: #2e3638;
-  --raw-ink-400: #3c4648;
-  --raw-ink-500: #7d8785;
-  --raw-ink-600: #96a09e;
-  --raw-ink-700: #a9b2b1;
-  --raw-ink-800: #eceded;
-
-  /* ---- 原始层 · 信号（Agent / 交互） ---- */
-  --raw-signal-300: #b8b2ff;
-  --raw-signal-400: #9b94ff;
-  --raw-signal-500: #7c74f0;
-  --raw-signal-700: #2b2860;
-  --raw-signal-900: #1a1830;
-
-  /* ---- 原始层 · 临床状态 ---- */
-  --raw-critical-400: #ff7a7a;
-  --raw-critical-900: #2a1416;
-  --raw-caution-400: #e7b44a;
-  --raw-caution-900: #2a2011;
-  --raw-verified-400: #5bd69b;
-  --raw-verified-900: #10281f;
-  --raw-info-400: #7fb6ff;
-  --raw-info-900: #12202e;
-
-  /* ---- 语义层 · 表面与结构 ---- */
-  --canvas: var(--raw-ink-000);
-  --canvas-gutter: var(--raw-ink-050);
-  --surface: var(--raw-ink-100);
-  --surface-raised: var(--raw-ink-150);
-  --surface-hover: var(--raw-ink-200);
-  --surface-inset: var(--raw-ink-050);
-
-  --line: var(--raw-ink-250);
-  --line-strong: var(--raw-ink-300);
-  --line-vivid: var(--raw-ink-400);
-
-  --ink: #eceded;
-  --ink-secondary: var(--raw-ink-700);
-  --ink-tertiary: var(--raw-ink-600);
-  --ink-faint: var(--raw-ink-500);
-
-  /* ---- 语义层 · 交互与 Agent ---- */
-  --signal: var(--raw-signal-400);
-  --signal-strong: var(--raw-signal-300);
-  --signal-edge: var(--raw-signal-500);
-  --signal-wash: var(--raw-signal-900);
-  --signal-line: var(--raw-signal-700);
-  /* 铺在 signal 底色之上的前景色 */
-  --on-signal: var(--raw-ink-000);
-
-  /* ---- 语义层 · 临床状态 ---- */
-  --critical: var(--raw-critical-400);
-  --critical-wash: var(--raw-critical-900);
-  --caution: var(--raw-caution-400);
-  --caution-wash: var(--raw-caution-900);
-  --verified: var(--raw-verified-400);
-  --verified-wash: var(--raw-verified-900);
-  --info: var(--raw-info-400);
-  --info-wash: var(--raw-info-900);
-
-  --scrim: rgba(3, 5, 6, 0.74);
-
-  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.6), 0 16px 48px rgba(0, 0, 0, 0.55);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03);
-}
-
 html[data-theme="light"] {
   color-scheme: light;
 
-  --canvas: #f4f3ef;
-  --canvas-gutter: #eeede8;
-  --surface: #ffffff;
-  --surface-raised: #faf9f6;
-  --surface-hover: #f1f0ea;
-  --surface-inset: #eeede8;
+  /* ---- 原始层 · 中性（冷灰，非暖白） ---- */
+  --raw-gray-000: #ffffff;
+  --raw-gray-050: #f7f9fa;
+  --raw-gray-100: #f2f4f5;
+  --raw-gray-150: #eceff1;
+  --raw-gray-200: #ebeff1;
+  --raw-gray-250: #d8dee2;
+  --raw-gray-300: #c9d1d6;
+  --raw-gray-400: #a8b3ba;
+  --raw-gray-500: #7b868e;
+  --raw-gray-600: #5f6a72;
+  /* 灰阶的选取不是审美决定，是按底色复算出来的：
+       600 (#5f6a72) 落在 gutter(#ebeff1) 上 4.79:1，勉强过 AA；
+       650 (#566169) 落在 gutter 上 5.48:1、落在 signal-line(#dceafb) 上 5.20:1；
+       680 (#4d585f) 在所有浅底上 ≥ 5.6:1。
+     所以三级文字用 650、微字号（10.5px）用 680。少一档就会在某个底色上掉到 4.49。 */
+  --raw-gray-650: #566169;
+  --raw-gray-680: #4d585f;
+  --raw-gray-700: #445058;
+  --raw-gray-800: #2b343a;
+  --raw-gray-900: #1a2126;
 
-  --line: #e3e1da;
-  --line-strong: #d0cdc4;
-  --line-vivid: #b6b2a6;
+  /* ---- 原始层 · 交互蓝（链接、选中、主按钮） ---- */
+  --raw-blue-050: #eef5fd;
+  --raw-blue-100: #dceafb;
+  --raw-blue-300: #7fb0e8;
+  --raw-blue-500: #1a6cc4;
+  --raw-blue-600: #0b5cad;
+  --raw-blue-700: #084a8c;
 
-  --ink: #14181a;
-  --ink-secondary: #4a5254;
-  --ink-tertiary: #5c6466;
-  /* 微字号会落在 --surface-inset(#eeede8) 上，此处必须按该底色复算：
-     #68706f 实测 4.33:1 不达标，下调到 #626a69 后为 4.73:1。 */
-  --ink-faint: #626a69;
+  /* ---- 原始层 · 临床状态 ---- */
+  --raw-red-050: #fdeceb;
+  --raw-red-100: #f9d9d7;
+  --raw-red-300: #e07b76;
+  --raw-red-600: #a92a22;
+  --raw-red-700: #8a211a;
 
-  --signal: #4a43cc;
-  --signal-strong: #3a34a8;
-  --signal-edge: #6f69e0;
-  --signal-wash: #eeeefb;
-  --signal-line: #cfcdf4;
-  --on-signal: #ffffff;
+  --raw-amber-050: #fff6e3;
+  --raw-amber-100: #fdeac2;
+  --raw-amber-300: #d9a33c;
+  --raw-amber-600: #8a5300;
 
-  --critical: #b02a2e;
-  --critical-wash: #fbeeed;
-  --caution: #8a6100;
-  --caution-wash: #fcf5e5;
-  --verified: #1c6b49;
-  --verified-wash: #eaf5ef;
-  --info: #1e5fa8;
-  --info-wash: #ebf2fa;
+  --raw-green-050: #e9f5ee;
+  --raw-green-100: #d3ecdd;
+  --raw-green-300: #6bbd92;
+  --raw-green-600: #1a6b46;
 
-  --scrim: rgba(20, 24, 26, 0.46);
+  /* ---- 原始层 · AI 来源标记（唯一允许的紫） ---- */
+  --raw-violet-050: #f1eefc;
+  --raw-violet-100: #e2dcf8;
+  --raw-violet-600: #5a44b8;
+  --raw-violet-700: #48358f;
 
-  --shadow-pop: 0 1px 2px rgba(24, 28, 30, 0.06), 0 12px 32px rgba(24, 28, 30, 0.1);
-  --shadow-card: 0 1px 2px rgba(24, 28, 30, 0.04);
+  /* ---- 语义层 · 表面与结构 ---- */
+  --canvas: var(--raw-gray-100);
+  --canvas-gutter: var(--raw-gray-200);
+  --surface: var(--raw-gray-000);
+  --surface-raised: var(--raw-gray-050);
+  --surface-hover: var(--raw-gray-100);
+  --surface-inset: var(--raw-gray-050);
+  --surface-head: var(--raw-gray-150);
+
+  --line: var(--raw-gray-250);
+  --line-strong: var(--raw-gray-300);
+  --line-vivid: var(--raw-gray-400);
+
+  /* 应用条：比工作区深一档的灰，Epic 的工具栏就是这个调子 */
+  --chrome: var(--raw-gray-150);
+  --chrome-line: var(--raw-gray-300);
+  --chrome-ink: var(--raw-gray-800);
+
+  --ink: var(--raw-gray-900);
+  --ink-secondary: var(--raw-gray-700);
+  --ink-tertiary: var(--raw-gray-650);
+  /* 微字号专用灰：10.5px 在 --canvas-gutter(#ebeff1) 上为 5.7:1 */
+  --ink-faint: var(--raw-gray-680);
+  --ink-inverse: var(--raw-gray-000);
+
+  /* ---- 语义层 · 交互 ---- */
+  --signal: var(--raw-blue-600);
+  --signal-strong: var(--raw-blue-700);
+  --signal-edge: var(--raw-blue-300);
+  --signal-wash: var(--raw-blue-050);
+  --signal-line: var(--raw-blue-100);
+  --on-signal: var(--raw-gray-000);
+
+  /* ---- 语义层 · AI 来源（只给徽标与来源描边用） ---- */
+  --agent: var(--raw-violet-600);
+  --agent-wash: var(--raw-violet-050);
+  --agent-line: var(--raw-violet-100);
+
+  /* ---- 语义层 · 临床状态 ---- */
+  --critical: var(--raw-red-600);
+  --critical-strong: var(--raw-red-700);
+  --critical-wash: var(--raw-red-050);
+  --critical-line: var(--raw-red-100);
+
+  --caution: var(--raw-amber-600);
+  --caution-wash: var(--raw-amber-050);
+  --caution-line: var(--raw-amber-100);
+
+  --verified: var(--raw-green-600);
+  --verified-wash: var(--raw-green-050);
+  --verified-line: var(--raw-green-100);
+
+  --info: var(--raw-blue-600);
+  --info-wash: var(--raw-blue-050);
+
+  --scrim: rgba(26, 33, 38, 0.42);
+
+  /* 院内系统的浮层靠边框分隔，阴影极轻 */
+  --shadow-pop: 0 1px 2px rgba(26, 33, 38, 0.08), 0 8px 24px rgba(26, 33, 38, 0.12);
+  --shadow-card: none;
+  --shadow-inset: inset 0 1px 0 var(--raw-gray-050);
+}
+
+/* ---- 暗色：可选，不是默认。用于值班室弱光环境。 ---- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #14181b;
+  --canvas-gutter: #0f1215;
+  --surface: #1b2024;
+  --surface-raised: #22282d;
+  --surface-hover: #262d33;
+  --surface-inset: #0f1215;
+  --surface-head: #22282d;
+
+  --line: #333b42;
+  --line-strong: #414b53;
+  --line-vivid: #556169;
+
+  --chrome: #22282d;
+  --chrome-line: #333b42;
+  --chrome-ink: #e6eaed;
+
+  --ink: #e9ecef;
+  --ink-secondary: #b3bcc3;
+  --ink-tertiary: #99a4ac;
+  --ink-faint: #99a4ac;
+  --ink-inverse: #14181b;
+
+  --signal: #6aa8e8;
+  --signal-strong: #8bbcff;
+  --signal-edge: #3d6f9e;
+  --signal-wash: #182533;
+  --signal-line: #26405a;
+  --on-signal: #0f1215;
+
+  --agent: #a893f2;
+  --agent-wash: #201a33;
+  --agent-line: #3a2f57;
+
+  --critical: #f08a83;
+  --critical-strong: #ffb3ad;
+  --critical-wash: #2b1817;
+  --critical-line: #4a2624;
+
+  --caution: #e0b160;
+  --caution-wash: #2a2213;
+  --caution-line: #443618;
+
+  --verified: #6ec295;
+  --verified-wash: #13251c;
+  --verified-line: #23402f;
+
+  --info: #6aa8e8;
+  --info-wash: #182533;
+
+  --scrim: rgba(3, 5, 6, 0.72);
+
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-card: none;
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 /* ---- 尺度层 · 字体 ---- */
 :root {
-  --font-ui: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas,
-    "Liberation Mono", monospace;
+  /* 院内系统一律系统字体：不引入展示型字族，不为品牌感牺牲字形一致性 */
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono",
+    "Courier New", monospace;
 
+  /* 临床密度：正文 12.5，表单 12.5，标签 11 */
   --fs-micro: 10.5px;
-  --fs-xs: 11.5px;
-  --fs-sm: 12.5px;
-  --fs-base: 13.5px;
-  --fs-md: 15px;
-  --fs-lg: 17px;
-  --fs-xl: 21px;
-  --fs-2xl: 26px;
-  --fs-3xl: 32px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 12.5px;
+  --fs-md: 13.5px;
+  --fs-lg: 15px;
+  --fs-xl: 17px;
+  --fs-2xl: 20px;
+  --fs-3xl: 24px;
 
-  --lh-tight: 1.3;
-  --lh-snug: 1.45;
-  --lh-body: 1.62;
+  --lh-tight: 1.25;
+  --lh-snug: 1.4;
+  --lh-body: 1.55;
 
-  --track-micro: 0.09em;
-  --track-tight: -0.011em;
-  --track-tighter: -0.022em;
+  /* 院内系统不用大字距小标；保留变量但值收窄，避免「设计感」 */
+  --track-micro: 0.02em;
+  --track-tight: 0;
+  --track-tighter: 0;
 
   /* ---- 尺度层 · 空间 ---- */
   --s1: 2px;
   --s2: 4px;
   --s3: 6px;
   --s4: 8px;
-  --s5: 12px;
-  --s6: 16px;
-  --s7: 20px;
-  --s8: 24px;
-  --s9: 32px;
-  --s10: 40px;
-  --s11: 56px;
-  --s12: 80px;
+  --s5: 10px;
+  --s6: 12px;
+  --s7: 16px;
+  --s8: 20px;
+  --s9: 24px;
+  --s10: 32px;
+  --s11: 40px;
+  --s12: 56px;
 
-  /* ---- 尺度层 · 形状 ---- */
-  --r-xs: 3px;
-  --r-sm: 5px;
-  --r-md: 8px;
-  --r-lg: 12px;
-  --r-xl: 16px;
+  /* ---- 尺度层 · 形状：小圆角，接近直角 ---- */
+  --r-xs: 2px;
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 6px;
+  --r-xl: 8px;
   --r-full: 999px;
 
   /* ---- 尺度层 · 控件高度（密度契约） ---- */
-  --h-ctl-sm: 26px;
-  --h-ctl: 30px;
-  --h-ctl-lg: 34px;
-  --h-row: 30px;
-  --h-bar: 50px;
-  --h-dock: 46px;
+  --h-ctl-sm: 22px;
+  --h-ctl: 26px;
+  --h-ctl-lg: 30px;
+  --h-row: 26px;      /* 表格行 */
+  --h-bar: 40px;      /* 应用条 */
+  --h-tabs: 28px;     /* 活动标签条 */
+  --h-banner: 52px;   /* 患者上下文条 */
+  --h-status: 22px;   /* 底部状态栏 */
+  --h-dock: 40px;     /* 底部动作条 */
 
-  /* ---- 尺度层 · 动效 ---- */
-  --dur-1: 110ms;
-  --dur-2: 160ms;
-  --dur-3: 240ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+  /* ---- 尺度层 · 动效：快而短，不做缓动表演 ---- */
+  --dur-1: 80ms;
+  --dur-2: 120ms;
+  --dur-3: 180ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out: ease;
 
   /* ---- 布局 ---- */
-  --w-spine: 252px;
-  --w-outline: 176px;
-  --w-spine-rail: 52px;
-  --w-reading: 74ch;
+  --w-spine: 268px;   /* 左侧患者队列 */
+  --w-outline: 200px; /* 右侧辅助面板 */
+  --w-spine-rail: 44px;
+  --w-reading: 78ch;
 
   /* ---- 层叠 ---- */
   --z-sticky: 20;
@@ -213,6 +286,7 @@ html[data-theme="light"] {
 /* =============================================================================
    打印令牌：只换色值，不改结构。console.css 的打印段落只负责隐藏与排版，
    任何颜色都必须来自这里，保证「唯一色值来源」在打印场景也成立。
+   病历打印必须是纯黑白，与屏幕上的临床色无关。
    ============================================================================= */
 @media print {
   :root,
@@ -224,13 +298,33 @@ html[data-theme="light"] {
     --surface-raised: #ffffff;
     --surface-inset: #ffffff;
     --surface-hover: #ffffff;
-    --line: #d6d3cc;
-    --line-strong: #b6b2a6;
-    --line-vivid: #9a958a;
+    --surface-head: #ffffff;
+    --chrome: #ffffff;
+    --chrome-line: #999999;
+    --chrome-ink: #000000;
+    --line: #bbbbbb;
+    --line-strong: #999999;
+    --line-vivid: #666666;
     --ink: #000000;
-    --ink-secondary: #33383a;
-    --ink-tertiary: #5c6365;
-    --ink-faint: #868e90;
+    --ink-secondary: #222222;
+    --ink-tertiary: #444444;
+    --ink-faint: #444444;
+    --ink-inverse: #ffffff;
+    --signal: #000000;
+    --signal-wash: #ffffff;
+    --signal-line: #bbbbbb;
+    --agent: #000000;
+    --agent-wash: #ffffff;
+    --agent-line: #bbbbbb;
+    --critical: #000000;
+    --critical-wash: #ffffff;
+    --critical-line: #bbbbbb;
+    --caution: #000000;
+    --caution-wash: #ffffff;
+    --caution-line: #bbbbbb;
+    --verified: #000000;
+    --verified-wash: #ffffff;
+    --verified-line: #bbbbbb;
     --scrim: transparent;
     --shadow-pop: none;
     --shadow-card: none;
