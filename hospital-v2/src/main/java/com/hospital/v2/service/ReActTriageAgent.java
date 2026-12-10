@@ -163,18 +163,43 @@ public class ReActTriageAgent {
                 if (ai.hasToolExecutionRequests()) {
                     msgs.add(ai);
                     toolCallSeen = true;
-                    // 一轮只执行首个工具调用，保证步数预算与合约测试可控；不再因模型多发请求而误杀整个分诊。
-                    ToolExecutionRequest req = ai.toolExecutionRequests().get(0);
-                    if ("knowledge_retrieve".equals(req.name())) knowledgeRetrieved = true;
-                    long stepId = newStep(runId, steps, ai.text(), req.name(), req.arguments());
-                    long toolStarted = System.nanoTime();
-                    String result = tools.execute(req.name(), req.arguments(), runId, stepId, "agent", patientId);
-                    long toolCostMs = Math.max(1L, (System.nanoTime() - toolStarted) / 1_000_000L);
-                    if (isToolFailure(result)) anyToolFailedWithoutRecovery = true;
-                    else collectCandidates(req.name(), result, candidateDepartments, candidateDoctors);
-                    msgs.add(ToolExecutionResultMessage.from(req, result));
-                    db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
-                            Map.of("o", clip(result), "c", toolCostMs, "id", stepId));
+                    List<ToolExecutionRequest> allReqs = ai.toolExecutionRequests();
+                    int limit = Math.min(allReqs.size(), MAX_PARALLEL_TOOLS_PER_TURN);
+                    List<ToolExecutionRequest> batch = allReqs.subList(0, limit);
+                    List<Long> stepIds = new ArrayList<>(limit);
+                    for (ToolExecutionRequest req : batch) {
+                        if ("knowledge_retrieve".equals(req.name())) knowledgeRetrieved = true;
+                        stepIds.add(newStep(runId, steps, ai.text(), req.name(), req.arguments()));
+                    }
+                    List<CompletableFuture<ToolExecOutcome>> futures = new ArrayList<>(limit);
+                    for (int i = 0; i < limit; i++) {
+                        final ToolExecutionRequest req = batch.get(i);
+                        final long stepId = stepIds.get(i);
+                        futures.add(CompletableFuture.supplyAsync(() -> {
+                            long toolStarted = System.nanoTime();
+                            String result = tools.execute(req.name(), req.arguments(), runId, stepId, "agent", patientId);
+                            long toolCostMs = Math.max(1L, (System.nanoTime() - toolStarted) / 1_000_000L);
+                            db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
+                                    Map.of("o", clip(result), "c", toolCostMs, "id", stepId));
+                            return new ToolExecOutcome(req, result, isToolFailure(result));
+                        }, VIRTUAL_EXECUTOR).orTimeout(6, java.util.concurrent.TimeUnit.SECONDS).exceptionally(ex -> {
+                            String errResult = "{\"error\":\"工具执行超时或异常\"}";
+                            db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
+                                    Map.of("o", errResult, "c", 6000L, "id", stepId));
+                            return new ToolExecOutcome(req, errResult, true);
+                        }));
+                    }
+                    for (CompletableFuture<ToolExecOutcome> f : futures) {
+                        ToolExecOutcome outcome = f.join();
+                        if (outcome.failed()) anyToolFailedWithoutRecovery = true;
+                        else collectCandidates(outcome.req().name(), outcome.result(), candidateDepartments, candidateDoctors);
+                        msgs.add(ToolExecutionResultMessage.from(outcome.req(), outcome.result()));
+                    }
+                    // 超出单轮并行上限的请求也必须回传对应 tool_call_id 的结果，满足 OpenAI 工具调用协议一致性。
+                    for (int i = limit; i < allReqs.size(); i++) {
+                        msgs.add(ToolExecutionResultMessage.from(allReqs.get(i),
+                                "{\"error\":\"单轮最多并行调用 " + MAX_PARALLEL_TOOLS_PER_TURN + " 个只读工具，请合并或下一轮查询\"}"));
+                    }
                 } else {
                     finalJson = parseFinal(ai.text());
                     if (finalJson != null) break;

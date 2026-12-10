@@ -38,8 +38,29 @@ class AgentBudgetTest {
         assertFalse((Boolean) result.suggestion().get("can_register"));
         assertNull(result.suggestion().get("department_id"), "无工具候选时不能伪造临床科室");
         assertNull(result.suggestion().get("doctor_id"), "无工具候选时不能伪造医生");
-        verify(tools, times(1)).execute(anyString(), anyString(), anyLong(), anyLong(), anyString(), eq(1L));
-        verify(gateway, times(2)).generate(argThat(messages -> messages.size() == 5), eq(List.of()));
+        verify(tools, times(2)).execute(anyString(), anyString(), anyLong(), anyLong(), anyString(), eq(1L));
+        verify(gateway, times(2)).generate(argThat(messages -> messages.size() == 6), eq(List.of()));
+    }
+
+    @Test void parallel_tools_are_capped_at_three_per_turn_with_full_tool_responses() {
+        var gateway = mock(LlmGateway.class);
+        var tools = mock(ToolCenter.class);
+        var props = new HospitalProps(); props.getLlm().setMaxAgentSteps(1);
+        when(gateway.activePromptTemplate(anyString())).thenReturn("分诊");
+        when(tools.buildSpecs()).thenReturn(List.of());
+        when(tools.execute(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyLong())).thenReturn("[]");
+        var fourTools = AiMessage.from(List.of(
+                ToolExecutionRequest.builder().id("t1").name("department_query").arguments("{}").build(),
+                ToolExecutionRequest.builder().id("t2").name("doctor_query").arguments("{}").build(),
+                ToolExecutionRequest.builder().id("t3").name("schedule_query").arguments("{}").build(),
+                ToolExecutionRequest.builder().id("t4").name("knowledge_retrieve").arguments("{}").build()));
+        when(gateway.generate(anyList(), anyList())).thenReturn(reply(fourTools, false),
+                reply(AiMessage.from("{\"department_id\":2,\"doctor_id\":3,\"confidence\":0.9,\"reason\":\"已核查\"}"), false));
+
+        new ReActTriageAgent(gateway, tools, props, db).triage(sessions.startSession(1L), 1L, "普通不适");
+        verify(tools, times(3)).execute(anyString(), anyString(), anyLong(), anyLong(), anyString(), eq(1L));
+        // System + User + AiMessage(4 reqs) + 4 ToolExecutionResultMessages + Summary User = 8 条消息，保证协议不丢 tool_call_id
+        verify(gateway, times(2)).generate(argThat(messages -> messages.size() == 8), eq(List.of()));
     }
 
     @Test void patient_complaint_is_delimited_as_data_for_prompt_injection_resistance() {
