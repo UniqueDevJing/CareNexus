@@ -321,6 +321,40 @@ jobs:
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:18092/v2/api/health
           nginx -t
           systemctl reload nginx
+
+          # 后端健康只证明 jar 起来了，证明不了前端换没换。
+          # 拿线上真正返回的 index.html 与本次发布产物逐字节比对，不一致就回滚。
+          served_index="/tmp/carenexus-served-index-$RELEASE.html"
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1/CareNexus/ -o "$served_index"
+          if ! cmp -s "$served_index" "$APP_DIR/carenexus-web/index.html"; then
+            echo 'ERROR: 线上 /CareNexus/ 返回的 index.html 与本次发布产物不一致' >&2
+            diff -u "$APP_DIR/carenexus-web/index.html" "$served_index" | head -40 >&2 || true
+            rm -f "$served_index"
+            rollback
+          fi
+
+          # 页面引用的每个资源都得在发布目录里真实存在，
+          # 否则会出现「HTML 校验通过、打开却是白屏」这种通过式的故障。
+          mapfile -t assets < <(grep -oE '/CareNexus/assets/[A-Za-z0-9._-]+' "$served_index" | sort -u)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo 'ERROR: 线上 index.html 里没有任何 /CareNexus/assets/ 引用' >&2
+            rm -f "$served_index"
+            rollback
+          fi
+          for asset in "${assets[@]}"; do
+            if [ ! -s "$APP_DIR/carenexus-web/${asset#/CareNexus/}" ]; then
+              echo "ERROR: 页面引用的资源在发布目录里不存在：$asset" >&2
+              rm -f "$served_index"
+              rollback
+            fi
+            # 真正走一遍 HTTP：证明 nginx 的 root/alias 指向的是这个发布目录，
+            # 而不是磁盘上有、URL 却 404（懒加载 chunk 与它同目录，路径通了它们也通）
+            curl --fail --silent --show-error --max-time 10 \
+              "http://127.0.0.1${asset}" -o /dev/null
+          done
+          rm -f "$served_index"
+          echo "Frontend verified live: index.html sha256=$(sha256sum "$APP_DIR/carenexus-web/index.html" | cut -d' ' -f1) assets=${#assets[@]}"
+
           rm -f "$archive"
           trap - ERR
           REMOTE
