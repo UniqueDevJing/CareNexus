@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react'
+import { ChevronDown, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { workspaceFor } from '../app/workspaces'
 import { useFamilyStore } from '../app/familyStore'
@@ -16,6 +16,24 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
   const [navOpen, setNavOpen] = useState(false)
   const [roleMenuOpen, setRoleMenuOpen] = useState(false)
   const [familyOpen, setFamilyOpen] = useState(false)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('carenexus_theme') === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    try {
+      localStorage.setItem('carenexus_theme', theme)
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme])
+
+  const toggleTheme = () => setTheme(t => (t === 'dark' ? 'light' : 'dark'))
   const { activePatientId, setActivePatientId } = useFamilyStore()
   const isPatient = user.role === 'patient'
 
@@ -152,6 +170,15 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
                 </div>
               )}
 
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? '切换日间模式' : '切换夜间模式'}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-[var(--line)] bg-white text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
+              >
+                {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+                <span className="hidden sm:inline">{theme === 'dark' ? '日间' : '夜间'}</span>
+              </button>
               <div className="profile-menu">
                 <button
                   type="button"
@@ -303,6 +330,15 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? '切换日间模式' : '切换夜间模式'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-[#E2E8F0] bg-white text-xs text-[#475569] hover:text-[#0F172A] transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              <span className="hidden sm:inline">{theme === 'dark' ? '日间' : '夜间'}</span>
+            </button>
             <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] text-[#64748B]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
               数据仅来自当前授权范围

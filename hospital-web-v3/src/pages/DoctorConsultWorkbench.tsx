@@ -9,6 +9,8 @@ import { api } from '../lib/api'
 import { asNumber, asRows, asText, dateText, humanStatus, periodText, registrationStatus, type Row } from '../lib/types'
 import { EmptyState, PageHeader, QueryState, StatusPill } from '../components/Primitives'
 import { EvidenceCapsules } from '../components/clinical/EvidenceCapsules'
+import { ConfidenceMeter } from '../components/evidence/ConfidenceMeter'
+import { FailureBanner } from '../components/evidence/FailureBanner'
 import { Badge } from '../components/ui/badge'
 import { DoctorScheduleTab } from './doctor/DoctorScheduleTab'
 import { DoctorTasksTab } from './doctor/DoctorTasksTab'
@@ -336,6 +338,20 @@ export function DoctorConsultWorkbench() {
                   <h2 className="text-sm font-semibold text-[var(--text)]">患者全息证据链</h2>
                   <span className="text-xs text-[var(--subtle)]">辅助决策 · 不替代诊断</span>
                 </div>
+
+              <div className="mb-3 space-y-2.5 p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+                <FailureBanner
+                  state={Boolean(selected.red_flag) ? { kind: 'DEGRADED', reason: '命中红旗或高危特征，已强制保留医生人工核验边界' } : { kind: 'OK' }}
+                />
+                <ConfidenceMeter
+                  value={{
+                    redFlag: !Boolean(selected.red_flag),
+                    tool: factRows.length > 0,
+                    knowledge: Boolean(selected.reason),
+                    slot: true
+                  }}
+                />
+              </div>
 
               {asText(selected.allergic_history, '').trim() && (
                 <div className="mb-3 p-3 rounded-lg bg-[#fef2f1] border border-[var(--danger)]/25 text-[var(--danger)] text-xs flex items-start gap-2">

@@ -72,6 +72,50 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- 9-Point Clinical Night Mode (data-theme="dark") ---------- */
+html[data-theme="dark"] {
+  --bg: #0E1A19;
+  --surface: #152421;
+  --surface-muted: #1C2E2B;
+  --surface-sunk: #12201E;
+  --line: #29403C;
+  --line-strong: #375751;
+  --text: #F1F5F4;
+  --muted: #CBD5D1;
+  --subtle: #93A8A3;
+  --action: #5EEAD4;
+  --action-dark: #2DD4BF;
+  --action-soft: #1B3A36;
+  --success: #6EE7B7;
+  --success-soft: #12312A;
+  --warning: #FCD34D;
+  --warning-soft: #33280D;
+  --danger: #FCA5A5;
+  --danger-soft: #36191A;
+}
+
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/95 {
+  background-color: var(--surface) !important;
+}
+html[data-theme="dark"] .bg-\[\#FAFCFC\],
+html[data-theme="dark"] .bg-\[\#F8FAFC\] {
+  background-color: var(--surface-sunk) !important;
+}
+html[data-theme="dark"] .border-\[\#E2E8F0\],
+html[data-theme="dark"] .divide-\[\#E2E8F0\] > :not(:last-child) {
+  border-color: var(--line) !important;
+}
+html[data-theme="dark"] .text-\[\#0F172A\] {
+  color: var(--text) !important;
+}
+html[data-theme="dark"] .text-\[\#475569\] {
+  color: var(--muted) !important;
+}
+html[data-theme="dark"] .text-\[\#64748B\] {
+  color: var(--subtle) !important;
+}
+
 @layer base {
   * { box-sizing: border-box; }
 }
