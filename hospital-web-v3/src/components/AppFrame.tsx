@@ -66,8 +66,8 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
 
   if (isPatient) {
     return (
-      <div className="min-h-screen bg-[#FAFAF8] text-[#0F172A] flex flex-col">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0]">
+      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[var(--line)]">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-6 min-w-0">
               <Link className="brand shrink-0" to="/patient/case">
@@ -203,10 +203,10 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
   }
 
   return (
-    <div className="min-h-screen bg-[#F6F8FA] text-[#0F172A] flex">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex">
       {/* Desktop & Mobile Modern Clinical Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[var(--surface)] border-r border-[var(--line)] flex flex-col justify-between transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 shrink-0 ${
           navOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
         aria-label={`${workspace.label}导航`}
