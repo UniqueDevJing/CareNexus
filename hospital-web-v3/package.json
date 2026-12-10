@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "guard": "node scripts/token-guard.mjs",
+    "test:domain": "npx --yes tsx src/app/evidence/selfcheck.ts && npx --yes tsx src/domain/evidence/contract.ts",
+    "build": "npm run guard && npm run test:domain && tsc -b && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
@@ -27,11 +29,13 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",
+    "axe-core": "^4.14.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.7.3",
     "vite": "^6.0.7"

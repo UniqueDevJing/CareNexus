@@ -3,6 +3,7 @@ package com.hospital.v2.controller;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.domain.TriageResult;
+import com.hospital.v2.service.AgentEvidenceService;
 import com.hospital.v2.service.MedicalRecordService;
 import com.hospital.v2.service.PreTriageService;
 import com.hospital.v2.service.ReActTriageAgent;
@@ -47,6 +48,7 @@ public class PatientController {
     private final com.hospital.v2.service.CareCaseFactService facts;
     private final com.hospital.v2.service.PaymentService payments;
     private final com.hospital.v2.service.WaitlistService waitlist;
+    private final AgentEvidenceService evidenceService;
 
     public PatientController(PreTriageService preTriage, ReActTriageAgent agent,
                              RegistrationService registration, MedicalRecordService records,
@@ -56,7 +58,9 @@ public class PatientController {
                              com.hospital.v2.service.CareEpisodeService episodes,
                              com.hospital.v2.service.CareCaseFactService facts,
                              com.hospital.v2.service.PaymentService payments,
-                             com.hospital.v2.service.WaitlistService waitlist) {
+                             com.hospital.v2.service.WaitlistService waitlist,
+                             AgentEvidenceService evidenceService) {
+        this.evidenceService = evidenceService;
         this.preTriage = preTriage;
         this.agent = agent;
         this.registration = registration;
@@ -70,6 +74,19 @@ public class PatientController {
         this.facts = facts;
         this.payments = payments;
         this.waitlist = waitlist;
+    }
+
+    /** v3 患者证据：仅本人 run；service 不输出 thought 原文，前端再做 PATIENT 投影。 */
+    @GetMapping("/runs/{runId}/evidence")
+    public Result<?> runEvidence(@PathVariable long runId,
+                                 @RequestParam(required = false) Long patientId,
+                                 @AuthenticationPrincipal AuthPrincipal principal) {
+        long own = currentUser.patientId(principal, patientId);
+        Map<String, Object> owned = db.queryOne(
+                "SELECT id FROM agent_run WHERE id=:id AND patient_id=:pid",
+                Map.of("id", runId, "pid", own));
+        if (owned == null) return Result.fail(403, "无权访问该运行记录");
+        return Result.ok(evidenceService.evidence(runId));
     }
 
     @PostMapping("/session")

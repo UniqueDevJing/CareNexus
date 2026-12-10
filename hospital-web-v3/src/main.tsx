@@ -4,7 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import App from './App'
+import './tokens/theme.css'
 import './styles.css'
+import './styles-v3.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

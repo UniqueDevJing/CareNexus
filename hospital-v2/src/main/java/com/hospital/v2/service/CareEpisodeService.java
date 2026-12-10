@@ -101,6 +101,11 @@ public class CareEpisodeService {
                 Map.of("id", episodeId, "patient", patientId));
         if (episode == null) throw new BizException("就诊任务不存在或无权访问");
         Map<String, Object> out = new LinkedHashMap<>(episode);
+        // v3 患者证据台：只暴露本次 episode 关联的 runId，前端据此请求受权证据接口。
+        Map<String, Object> run = db.queryOne(
+                "SELECT ar.id FROM agent_run ar JOIN pre_triage_session ps ON ps.id=ar.session_id "
+                        + "WHERE ps.episode_id=:ep ORDER BY ar.id DESC LIMIT 1", Map.of("ep", episodeId));
+        if (run != null) out.put("agentRunId", String.valueOf(run.get("id")));
         out.put("next_tasks", openTasks(episodeId));
         out.put("timeline", timeline(episodeId, patientId));
         return out;

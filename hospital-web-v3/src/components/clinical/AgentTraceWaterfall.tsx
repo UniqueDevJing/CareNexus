@@ -197,11 +197,11 @@ export function AgentTraceWaterfall({ runId }: { runId: number | null }) {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                 <div>
                   <span className="block text-[11px] font-medium text-[var(--subtle)] mb-1">工具入参（input_json）</span>
-                  <pre className="p-2.5 rounded-lg bg-[#0f172a] text-[#e2e8f0] text-[11px] overflow-x-auto max-h-44">{formatJson(activeStep.input_json)}</pre>
+                  <pre className="p-2.5 rounded-lg bg-surface-sunk text-text text-[11px] overflow-x-auto max-h-44">{formatJson(activeStep.input_json)}</pre>
                 </div>
                 <div>
                   <span className="block text-[11px] font-medium text-[var(--subtle)] mb-1">返回结果（output_json）</span>
-                  <pre className="p-2.5 rounded-lg bg-[#0f172a] text-[#e2e8f0] text-[11px] overflow-x-auto max-h-44">{formatJson(activeStep.output_json)}</pre>
+                  <pre className="p-2.5 rounded-lg bg-surface-sunk text-text text-[11px] overflow-x-auto max-h-44">{formatJson(activeStep.output_json)}</pre>
                 </div>
               </div>
             </div>

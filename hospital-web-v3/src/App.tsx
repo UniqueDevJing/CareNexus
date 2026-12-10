@@ -9,6 +9,11 @@ import { useFamilyStore } from './app/familyStore'
 import { AppFrame } from './components/AppFrame'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
+import { useV3Mode } from './domain/evidence'
+const DoctorWorkbenchV3 = lazy(() => import('./features/doctor/page').then(module => ({ default: module.DoctorWorkbenchV3 })))
+const OperationsV3 = lazy(() => import('./features/ops/page').then(module => ({ default: module.OperationsV3 })))
+const PatientV3 = lazy(() => import('./features/patient/page').then(module => ({ default: module.PatientV3 })))
+const QueueV3 = lazy(() => import('./features/queue/page').then(module => ({ default: module.QueueV3 })))
 const GovernanceWorkspace = lazy(() => import('./pages/GovernanceWorkspace').then(module => ({ default: module.GovernanceWorkspace })))
 const OperationsWorkspace = lazy(() => import('./pages/OperationsWorkspace').then(module => ({ default: module.OperationsWorkspace })))
 const PatientCase = lazy(() => import('./pages/PatientCase').then(module => ({ default: module.PatientCase })))
@@ -107,17 +112,17 @@ function ProtectedRoutes() {
     return <WorkspaceSkeleton />
   }
   return <AppFrame user={user} onLogout={() => setUser(null)}><ErrorBoundary><Suspense fallback={<WorkspaceSkeleton />}><Routes>
-    <Route path="/patient/case" element={<RoleRoute user={user} role="patient"><PatientCase /></RoleRoute>} />
+    <Route path="/patient/case" element={<RoleRoute user={user} role="patient"><V3Switch name="patient" legacy={<PatientCase />} next={<PatientV3 />} /></RoleRoute>} />
     <Route path="/patient/progress" element={<RoleRoute user={user} role="patient"><PatientProgress /></RoleRoute>} />
     <Route path="/patient/profile" element={<RoleRoute user={user} role="patient"><PatientProfilePage /></RoleRoute>} />
-    <Route path="/frontdesk/requests" element={<RoleRoute user={user} role="receptionist"><QueueWorkspace mode="frontdesk" /></RoleRoute>} />
-    <Route path="/triage/inbox" element={<RoleRoute user={user} role="triage_nurse"><QueueWorkspace mode="triage" /></RoleRoute>} />
-    <Route path="/doctor/queue" element={<RoleRoute user={user} role="doctor"><DoctorConsultWorkbench /></RoleRoute>} />
+    <Route path="/frontdesk/requests" element={<RoleRoute user={user} role="receptionist"><V3Switch name="queue" legacy={<QueueWorkspace mode="frontdesk" />} next={<QueueV3 mode="frontdesk" />} /></RoleRoute>} />
+    <Route path="/triage/inbox" element={<RoleRoute user={user} role="triage_nurse"><V3Switch name="queue" legacy={<QueueWorkspace mode="triage" />} next={<QueueV3 mode="triage" />} /></RoleRoute>} />
+    <Route path="/doctor/queue" element={<RoleRoute user={user} role="doctor"><V3Switch name="doctor" legacy={<DoctorConsultWorkbench />} next={<DoctorWorkbenchV3 />} /></RoleRoute>} />
     <Route path="/clinical/rules" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="rules" /></RoleRoute>} />
     <Route path="/clinical/evidence" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="evidence" /></RoleRoute>} />
     <Route path="/clinical/quality" element={<RoleRoute user={user} role="clinical_lead"><GovernanceWorkspace mode="quality" /></RoleRoute>} />
     <Route path="/ops/overview" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="overview" isAdmin={user.isAdmin} /></RoleRoute>} />
-    <Route path="/ops/runs" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="runs" isAdmin={user.isAdmin} /></RoleRoute>} />
+    <Route path="/ops/runs" element={<RoleRoute user={user} role="ops_admin"><V3Switch name="ops" legacy={<OperationsWorkspace mode="runs" isAdmin={user.isAdmin} />} next={<OperationsV3 />} /></RoleRoute>} />
     <Route path="/ops/audit" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="audit" isAdmin={user.isAdmin} /></RoleRoute>} />
     <Route path="/ops/access" element={<RoleRoute user={user} role="ops_admin"><OperationsWorkspace mode="access" isAdmin={user.isAdmin} /></RoleRoute>} />
     <Route path="*" element={<Navigate to={workspaceFor(user.role).nav[0].path} replace />} />
@@ -128,24 +133,30 @@ function RoleRoute({ user, role, children }: { user: User; role: Role; children:
   return user.role === role ? <>{children}</> : <Navigate to={workspaceFor(user.role).nav[0].path} replace />
 }
 
+/** 灰度开关：useV3Mode 返回 'all' 或对应路由名时启用 v3 页面。 */
+function V3Switch({ name, legacy, next }: { name: string; legacy: ReactNode; next: ReactNode }) {
+  const mode = useV3Mode()
+  return <>{mode === 'all' || mode === name ? next : legacy}</>
+}
+
 function WorkspaceSkeleton() {
   return (
-    <div className="min-h-screen bg-[#F8FAFC] p-6" role="status" aria-label="正在加载工作台">
-      <div className="max-w-[1440px] mx-auto bg-white border border-[#E2E8F0] rounded-xl overflow-hidden animate-pulse">
-        <div className="h-14 border-b border-[#E2E8F0] px-5 flex items-center justify-between">
-          <div className="h-4 w-40 bg-[#E2E8F0] rounded" />
-          <div className="h-7 w-28 bg-[#E2E8F0] rounded" />
+    <div className="min-h-screen bg-surface-sunk p-6" role="status" aria-label="正在加载工作台">
+      <div className="max-w-[1440px] mx-auto bg-white border border-line rounded-xl overflow-hidden animate-pulse">
+        <div className="h-14 border-b border-line px-5 flex items-center justify-between">
+          <div className="h-4 w-40 bg-line rounded" />
+          <div className="h-7 w-28 bg-line rounded" />
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_0.85fr] divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0] min-h-[520px]">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_0.85fr] divide-y lg:divide-y-0 lg:divide-x divide-line min-h-[520px]">
           <div className="p-6 space-y-4">
-            <div className="h-24 bg-[#F1F5F9] rounded-lg" />
-            <div className="h-14 w-3/4 bg-[#F1F5F9] rounded-lg" />
-            <div className="h-14 w-1/2 bg-[#F1F5F9] rounded-lg ml-auto" />
+            <div className="h-24 bg-surface-muted rounded-lg" />
+            <div className="h-14 w-3/4 bg-surface-muted rounded-lg" />
+            <div className="h-14 w-1/2 bg-surface-muted rounded-lg ml-auto" />
           </div>
-          <div className="p-6 space-y-4 bg-[#FAFCFC]">
-            <div className="h-5 w-24 bg-[#E2E8F0] rounded" />
-            <div className="h-20 bg-[#F1F5F9] rounded-lg" />
-            <div className="h-10 bg-[#E2E8F0] rounded-lg" />
+          <div className="p-6 space-y-4 bg-surface-sunk">
+            <div className="h-5 w-24 bg-line rounded" />
+            <div className="h-20 bg-surface-muted rounded-lg" />
+            <div className="h-10 bg-line rounded-lg" />
           </div>
         </div>
       </div>

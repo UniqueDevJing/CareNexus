@@ -1,6 +1,7 @@
 package com.hospital.v2.controller;
 
 import com.hospital.v2.common.Result;
+import com.hospital.v2.service.AgentEvidenceService;
 import com.hospital.v2.service.MedicalRecordService;
 import com.hospital.v2.service.ClinicalOrderService;
 import com.hospital.v2.service.ManualReviewService;
@@ -23,10 +24,12 @@ public class DoctorController {
     private final ManualReviewService manualReviews;
     private final com.hospital.v2.dao.Db db;
     private final com.hospital.v2.service.WaitlistService waitlist;
+    private final AgentEvidenceService evidenceService;
 
     public DoctorController(MedicalRecordService records, CurrentUserService currentUser, ClinicalOrderService orders,
                             com.hospital.v2.service.CareEpisodeService episodes, ManualReviewService manualReviews,
-                            com.hospital.v2.dao.Db db, com.hospital.v2.service.WaitlistService waitlist) {
+                            com.hospital.v2.dao.Db db, com.hospital.v2.service.WaitlistService waitlist,
+                            AgentEvidenceService evidenceService) {
         this.records = records;
         this.currentUser = currentUser;
         this.orders = orders;
@@ -34,6 +37,18 @@ public class DoctorController {
         this.manualReviews = manualReviews;
         this.db = db;
         this.waitlist = waitlist;
+        this.evidenceService = evidenceService;
+    }
+
+    /** v3 接诊台证据：仅当 run 归属当前医生时返回，避免跨医生越权读取。 */
+    @GetMapping("/runs/{runId}/evidence")
+    public Result<?> runEvidence(@PathVariable long runId, @AuthenticationPrincipal AuthPrincipal principal) {
+        long doctorId = currentUser.doctorId(principal, null);
+        Map<String, Object> owned = db.queryOne(
+                "SELECT id FROM agent_run WHERE id=:id AND final_doctor_id=:doc",
+                Map.of("id", runId, "doc", doctorId));
+        if (owned == null) return Result.fail(403, "无权访问该运行记录");
+        return Result.ok(evidenceService.evidence(runId));
     }
 
     /** Agent 临床接管队列：医生处理高风险、低置信度和信息冲突任务。 */
