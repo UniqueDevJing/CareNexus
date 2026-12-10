@@ -28,6 +28,9 @@ public class OpsController {
     @GetMapping("/runs")
     public Result<?> runs() { return Result.ok(Map.of("runs", dashboard.recentRuns(), "toolLogs", dashboard.toolLogs(null))); }
 
+    @GetMapping("/runs/{runId}/trace")
+    public Result<?> runTrace(@PathVariable long runId) { return Result.ok(dashboard.runTrace(runId)); }
+
     @GetMapping("/audit")
     public Result<?> audit() { return Result.ok(db.query("SELECT id, operator, action, target, detail, create_time FROM operation_audit ORDER BY id DESC LIMIT 100", Map.of())); }
 

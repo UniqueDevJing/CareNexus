@@ -1,5 +1,6 @@
 package com.hospital.v2.service;
 
+import com.hospital.v2.common.BizException;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 
@@ -61,7 +62,55 @@ public class DashboardService {
 
     public List<Map<String, Object>> timeline(long runId) {
         return db.query("SELECT id, step_index, thought, tool_code, input_json, output_json, cost_ms, create_time "
-                + "FROM agent_step WHERE run_id=:r ORDER BY step_index", Map.of("r", runId));
+                + "FROM agent_step WHERE run_id=:r ORDER BY step_index, id", Map.of("r", runId));
+    }
+
+    /** 聚合单次 Agent 运行的真实全链路 Trace：运行概览 + 逐轮步骤（含同轮并行） + 工具日志 + 分诊裁决。 */
+    public Map<String, Object> runTrace(long runId) {
+        Map<String, Object> run = db.queryOne(
+                "SELECT r.id run_id, r.session_id, r.status, r.steps, r.cost_ms, r.red_flag, "
+                        + "dep.name department, doc.name doctor, r.create_time "
+                        + "FROM agent_run r "
+                        + "LEFT JOIN department dep ON dep.id=r.final_department_id "
+                        + "LEFT JOIN doctor doc ON doc.id=r.final_doctor_id "
+                        + "WHERE r.id=:r", Map.of("r", runId));
+        if (run == null) throw new BizException(404, "Agent 运行记录不存在");
+        List<Map<String, Object>> steps = timeline(runId);
+        List<Map<String, Object>> logs = toolLogs(runId);
+        Map<String, Object> suggestion = db.queryOne(
+                "SELECT id suggestion_id, confidence, red_flag, red_flag_level, red_flag_advice, "
+                        + "reason, status, registered, create_time "
+                        + "FROM triage_suggestion WHERE run_id=:r ORDER BY id DESC LIMIT 1",
+                Map.of("r", runId));
+        long toolTotalMs = 0;
+        long failedTools = 0;
+        Map<Integer, Integer> perTurn = new LinkedHashMap<>();
+        for (Map<String, Object> s : steps) {
+            if (s.get("cost_ms") instanceof Number c) toolTotalMs += c.longValue();
+            if (s.get("step_index") instanceof Number idx) {
+                perTurn.merge(idx.intValue(), 1, Integer::sum);
+            }
+        }
+        for (Map<String, Object> l : logs) {
+            if ("FAILED".equals(String.valueOf(l.get("status")))) failedTools++;
+        }
+        long parallelTurns = perTurn.values().stream().filter(cnt -> cnt > 1).count();
+        long totalMs = run.get("cost_ms") instanceof Number n ? n.longValue() : toolTotalMs;
+        long modelOverheadMs = Math.max(0L, totalMs - toolTotalMs);
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalMs", totalMs);
+        summary.put("toolTotalMs", toolTotalMs);
+        summary.put("modelOverheadMs", modelOverheadMs);
+        summary.put("stepCount", steps.size());
+        summary.put("parallelTurns", parallelTurns);
+        summary.put("failedTools", failedTools);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("run", run);
+        out.put("steps", steps);
+        out.put("toolLogs", logs);
+        out.put("suggestion", suggestion == null ? Map.of() : suggestion);
+        out.put("summary", summary);
+        return out;
     }
 
     public List<Map<String, Object>> toolLogs(Long runId) {
