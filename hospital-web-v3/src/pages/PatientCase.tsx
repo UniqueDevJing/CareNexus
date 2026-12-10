@@ -11,6 +11,7 @@ import { useFamilyStore } from '../app/familyStore'
 import { asBoolean, asNumber, asRows, asText, dateText, humanStatus, periodText, registrationStatus, type Row } from '../lib/types'
 import { EmptyState, KeyValue, Metric, QueryState, SectionHeading, StatusPill } from '../components/Primitives'
 import { PaymentCountdown } from '../components/PaymentCountdown'
+import { sanitizeForPatient } from '../app/evidence'
 
 import {
   type Message, symptomStarters, journeySteps,
@@ -471,7 +472,7 @@ export function PatientCase() {
                     <span className="text-xs text-[var(--action)] font-medium">诊区位置：{asText(suggestion.location_guide)}</span>
                   )}
                 </div>
-                <p className="text-xs text-[var(--muted)] leading-relaxed">{asText(suggestion.reason)}</p>
+                <p className="text-xs text-[var(--muted)] leading-relaxed">{sanitizeForPatient(asText(suggestion.reason))}</p>
                 {Boolean(suggestion.alt_department_name) && (
                   <div className="mt-2 p-2 rounded-lg bg-[#fef5e7]/60 text-xs text-[#9a4a06]">
                     <strong>备选鉴别科室：</strong>{asText(suggestion.alt_department_name)}
@@ -643,17 +644,17 @@ export function PatientCase() {
               )}
               <div className="review-reason">
                 <span>分流依据</span>
-                <p>{asText(suggestion.reason, '系统未返回可回看的依据，已保留人工复核边界。')}</p>
+                <p>{sanitizeForPatient(asText(suggestion.reason, '系统未返回可回看的依据，已保留人工复核边界。'))}</p>
               </div>
               {Array.isArray(suggestion.knowledge_citations) && suggestion.knowledge_citations.length > 0 && (
                 <div className="mt-2.5 p-2.5 rounded-lg border border-[var(--line)] bg-[var(--surface-sunk)] space-y-1.5 text-xs">
                   <div className="font-semibold text-[var(--action)]">循证医学指南引用（RAG 知识库召回）</div>
                   {(suggestion.knowledge_citations as Row[]).map((c, idx) => (
                     <div key={idx} className="text-[11px] text-[var(--muted)]">
-                      <strong>《{asText(c.title)}》</strong>
+                      <strong>《{sanitizeForPatient(asText(c.title))}》</strong>
                       {Boolean(c.organization) && <span> · {asText(c.organization)}</span>}
                       {Boolean(c.score) && <span className="text-[var(--success)]">（匹配度 {asText(c.score)}）</span>}
-                      {Boolean(c.excerpt) && <p className="text-[var(--subtle)] mt-0.5">{asText(c.excerpt)}</p>}
+                      {Boolean(c.excerpt) && <p className="text-[var(--subtle)] mt-0.5">{sanitizeForPatient(asText(c.excerpt))}</p>}
                     </div>
                   ))}
                 </div>

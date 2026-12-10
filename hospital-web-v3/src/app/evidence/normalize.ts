@@ -1,0 +1,68 @@
+import type { AgentRunDTO, EvidenceStep, EvidenceView, ViewScope } from './types'
+import { canSee, sanitizeForPatient } from './roleScope'
+import { deriveFailure } from './failure'
+
+const TITLE: Record<string, string> = {
+  department_query: '科室查询',
+  doctor_query: '医生查询',
+  schedule_query: '号源核验',
+  knowledge_retrieve: '循证检索',
+  red_flag_check: '红旗核验'
+}
+
+const safeSummary = (step: AgentRunDTO['steps'][number]): string => {
+  const title = TITLE[step.toolCode ?? ''] ?? '确定性核验'
+  return step.failed
+    ? `${title} 未通过，等待人工确认`
+    : `${title} 已完成，耗时 ${step.costMs} ms`
+}
+
+export function normalizeRun(raw: AgentRunDTO, scope: ViewScope, now = Date.now()): EvidenceView {
+  const steps: EvidenceStep[] = raw.steps.map((step, i) => {
+    const baseTitle = TITLE[step.toolCode ?? ''] ?? '确定性核验'
+    const title = scope === 'PATIENT' ? sanitizeForPatient(baseTitle) : baseTitle
+    const summary = scope === 'PATIENT'
+      ? sanitizeForPatient(safeSummary(step))
+      : safeSummary(step)
+    return {
+      id: `${raw.runId}-${i}`,
+      index: step.stepIndex || i + 1,
+      kind: step.toolCode ? 'TOOL' : 'VERIFY',
+      title,
+      summary,
+      detail: canSee(scope, 'toolDetail') ? (step.outputJson ?? step.inputJson) : undefined,
+      costMs: step.costMs,
+      status: step.failed ? 'FAILED' : 'DONE',
+      citation: canSee(scope, 'citation') && raw.citations?.length
+        ? {
+            // 患者端连证据标题与摘录也要剥离疾病名，避免绕过 summary 的白名单
+            title: scope === 'PATIENT' ? sanitizeForPatient(raw.citations[0].title) : raw.citations[0].title,
+            organization: raw.citations[0].organization ?? '',
+            score: raw.citations[0].score ?? 0,
+            excerpt: scope === 'PATIENT'
+              ? sanitizeForPatient(raw.citations[0].excerpt ?? '')
+              : raw.citations[0].excerpt ?? ''
+          }
+        : undefined
+    }
+  })
+
+  const failure = deriveFailure(raw, now)
+  return {
+    runId: raw.runId,
+    steps: scope === 'PATIENT'
+      ? steps.filter(step => step.kind !== 'TOOL' || step.status === 'DONE')
+      : steps,
+    failure,
+    facts: [],
+    confidence: {
+      redFlag: raw.steps.some(step => step.toolCode === 'red_flag_check' && !step.failed),
+      tool: raw.steps.some(step => Boolean(step.toolCode) && !step.failed),
+      knowledge: raw.steps.some(step => step.toolCode === 'knowledge_retrieve' && !step.failed),
+      slot: Boolean(raw.canRegister)
+    },
+    canRegister: Boolean(raw.canRegister) && failure.kind === 'OK',
+    departmentName: sanitizeForPatient(raw.departmentName ?? ''),
+    nextAction: raw.nextAction ?? ''
+  }
+}

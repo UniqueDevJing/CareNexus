@@ -12,6 +12,7 @@ import { EvidenceCapsules } from '../components/clinical/EvidenceCapsules'
 import { Badge } from '../components/ui/badge'
 import { DoctorScheduleTab } from './doctor/DoctorScheduleTab'
 import { DoctorTasksTab } from './doctor/DoctorTasksTab'
+import { PRINT_STYLE_ID, printStyles } from '../app/evidence'
 
 export function DoctorConsultWorkbench() {
   const client = useQueryClient()
@@ -87,6 +88,14 @@ export function DoctorConsultWorkbench() {
     enabled: Boolean(activeRegId),
     queryFn: () => api.get<Row[]>('/doctor/prescriptions', { registrationId: activeRegId })
   })
+
+  useEffect(() => {
+    if (document.getElementById(PRINT_STYLE_ID)) return
+    const style = document.createElement('style')
+    style.id = PRINT_STYLE_ID
+    style.textContent = printStyles
+    document.head.appendChild(style)
+  }, [])
 
   useEffect(() => {
     if (!selected) return
@@ -491,7 +500,10 @@ export function DoctorConsultWorkbench() {
                 </div>
               )}
               {!isLocked && (
-                <div className="flex justify-end gap-2 mt-2">
+                <div className="flex flex-wrap justify-end gap-2 mt-2">
+                  <button type="button" className="button button--quiet" onClick={() => window.print()}>
+                    打印病历
+                  </button>
                   <button type="button" className="button button--quiet" disabled={saveDraft.isPending} onClick={() => saveDraft.mutate()}>
                     {saveDraft.isPending ? '保存中…' : '保存草稿'}
                   </button>

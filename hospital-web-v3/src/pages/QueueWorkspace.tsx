@@ -5,8 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Calendar, Check, ClipboardCheck, Clock3, FileClock, FileText, Filter, PackageCheck, RefreshCw, Search, UserRound, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
-import { asBoolean, asNumber, asRows, asText, dateText, humanStatus, parseServerTime, periodText, registrationStatus, type Row } from '../lib/types'
+import { asBoolean, asNumber, asRows, asText, dateText, humanStatus, periodText, registrationStatus, type Row } from '../lib/types'
 import { useNow } from '../lib/useNow'
+import { waitingText } from '../app/evidence'
 import { EmptyState, KeyValue, PageHeader, Panel, ProcessingNotice, QueryState, SectionHeading, StatusPill } from '../components/Primitives'
 
 type QueueMode = 'frontdesk' | 'triage' | 'doctor'
@@ -47,14 +48,14 @@ function queueKey(row: Row) {
 
 function waitText(row: Row, now: number) {
   const explicit = row.waiting_minutes ?? row.wait_minutes
-  const mins = hasValue(explicit) ? asNumber(explicit, 0) : (() => {
-    const timestamp = parseServerTime(row.create_time ?? row.created_at)
-    return Number.isNaN(timestamp) ? -1 : Math.max(0, Math.floor((now - timestamp) / 60000))
-  })()
+  if (!hasValue(explicit)) {
+    return waitingText(row.create_time ?? row.created_at, now)
+  }
+  const mins = asNumber(explicit, 0)
   if (mins < 0) return '等待时间未提供'
-  if (mins < 60) return `等待 ${mins} 分钟`
-  if (mins < 1440) return `等待 ${Math.floor(mins / 60)} 小时 ${mins % 60} 分钟`
-  return `历史待办（${Math.floor(mins / 1440)} 天前）`
+  if (mins < 60) return `已等待 ${mins} 分钟`
+  if (mins < 1440) return `已等待 ${Math.floor(mins / 60)} 小时 ${mins % 60} 分钟`
+  return `已等待 ${Math.floor(mins / 1440)} 天 ${Math.floor((mins % 1440) / 60)} 小时 · 可催办`
 }
 
 function completeness(row: Row, mode: QueueMode) {
