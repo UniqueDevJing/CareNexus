@@ -53,10 +53,10 @@ function Rules({ data }: { data: Row }) {
   const mapCount = new Map(maps.map(row => [asText(row.symptom_keyword, ''), asNumber(row.weight)]))
   return <div className="governance-page governance-page--rules">
     <div className="governance-intro"><div><span className="eyebrow">证据关系</span><h2>从规则到可回看的分流依据</h2><p>红旗规则负责安全拦截，症状标签负责结构化描述，映射记录只提供候选路径，不替代临床判断。</p></div><div className="governance-chain"><span>红旗规则</span><b>→</b><span>症状标签</span><b>→</b><span>科室映射</span></div></div>
-    <div className="governance-grid governance-grid--rules">
-      <Panel><SectionHeading eyebrow="红旗警示" title="红旗规则" meta="规则命中后进入人工安全边界。" />{flags.length ? <div className="governance-list">{flags.map(row => <div className="governance-row governance-row--rule" key={String(row.id)}><span className="severity-mark" /><div className="governance-copy"><div className="governance-row-title"><strong>{asText(row.name)}</strong><StatusPill value={`等级 ${asText(row.level)}`} tone="danger" /></div><small>规则编号 {asText(row.id)} · 登记于 {dateText(row.create_time)}</small><p>适用关键词：{asText(row.keywords)}</p><p>处置建议：{asText(row.advice, '未提供处置建议')}</p></div></div>)}</div> : <EmptyState icon={<CircleAlert size={18} />} title="当前没有记录" description="规则接口当前没有返回红旗规则。" />}</Panel>
-      <Panel><SectionHeading eyebrow="症状体系" title="症状标签" meta="用于把患者原话整理为可追踪事实。" />{symptoms.length ? <div className="governance-list">{symptoms.map(row => { const keyword = asText(row.name, ''); const mapped = mapCount.get(keyword); return <div className="governance-row governance-row--symptom" key={String(row.id)}><span className="tag-mark" /><div className="governance-copy"><div className="governance-row-title"><strong>{asText(row.name)}</strong><StatusPill value={mapped === undefined ? '未建立映射' : `映射权重 ${mapped}`} tone={mapped === undefined ? 'warning' : 'positive'} /></div><small>标签编号 {asText(row.id)}</small><p>{asText(row.description, '未提供标签说明')}</p></div></div>})}</div> : <EmptyState icon={<BookOpenCheck size={18} />} title="当前没有记录" description="症状标签接口当前没有返回记录。" />}</Panel>
-    </div>
+    <Panel className="overflow-hidden grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[var(--line)] mb-4">
+      <div className="pb-5"><SectionHeading eyebrow="红旗警示" title="红旗规则" meta="规则命中后进入人工安全边界。" />{flags.length ? <div className="governance-list">{flags.map(row => <div className="governance-row governance-row--rule" key={String(row.id)}><span className="severity-mark" /><div className="governance-copy"><div className="governance-row-title"><strong>{asText(row.name)}</strong><StatusPill value={`等级 ${asText(row.level)}`} tone="danger" /></div><small>规则编号 {asText(row.id)} · 登记于 {dateText(row.create_time)}</small><p>适用关键词：{asText(row.keywords)}</p><p>处置建议：{asText(row.advice, '未提供处置建议')}</p></div></div>)}</div> : <EmptyState icon={<CircleAlert size={18} />} title="当前没有记录" description="规则接口当前没有返回红旗规则。" />}</div>
+      <div className="pb-5"><SectionHeading eyebrow="症状体系" title="症状标签" meta="用于把患者原话整理为可追踪事实。" />{symptoms.length ? <div className="governance-list">{symptoms.map(row => { const keyword = asText(row.name, ''); const mapped = mapCount.get(keyword); return <div className="governance-row governance-row--symptom" key={String(row.id)}><span className="tag-mark" /><div className="governance-copy"><div className="governance-row-title"><strong>{asText(row.name)}</strong><StatusPill value={mapped === undefined ? '未建立映射' : `映射权重 ${mapped}`} tone={mapped === undefined ? 'warning' : 'positive'} /></div><small>标签编号 {asText(row.id)}</small><p>{asText(row.description, '未提供标签说明')}</p></div></div>})}</div> : <EmptyState icon={<BookOpenCheck size={18} />} title="当前没有记录" description="症状标签接口当前没有返回记录。" />}</div>
+    </Panel>
     <Panel className="governance-relation-panel"><SectionHeading eyebrow="科室映射" title="症状到科室的证据映射" meta="仅展示接口返回的关键词、科室编号和权重。" />{maps.length ? <div className="evidence-list">{maps.map(row => <div className="evidence-row" key={String(row.id)}><div className="evidence-icon"><Link2 size={17} /></div><div className="evidence-copy"><strong>{asText(row.symptom_keyword)}</strong><span>科室编号 {asText(row.department_id)} · 创建于 {dateText(row.create_time)}</span></div><StatusPill value={`权重 ${asText(row.weight)}`} tone="neutral" /></div>)}</div> : <EmptyState icon={<Link2 size={18} />} title="当前没有记录" description="接口当前没有返回症状到科室的映射关系。" />}</Panel>
   </div>
 }
@@ -90,8 +90,8 @@ function Evidence({ data, review, confirmingDoc, setConfirmingDoc }: { data: Row
   return <div className="governance-page governance-page--evidence space-y-4">
     <Panel>
       <SectionHeading eyebrow="RAG 知识检索引擎" title="循证知识库实时检索与录入" meta="仅已通过来源核验或临床审核的指南片段可被 RAG 召回。" />
-      <div className="px-6 pb-5 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-        <div className="space-y-2.5 p-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+      <div className="mx-6 mb-5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)] grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[var(--line)] text-xs">
+        <div className="space-y-2.5 p-4">
           <div className="font-semibold text-[var(--text)]">测试 RAG 混合检索召回</div>
           <div className="flex gap-2">
             <input className="flex-1 px-3 py-1.5 rounded-lg border border-[var(--line)] bg-white" value={ragQuery} onChange={e => setRagQuery(e.target.value)} placeholder="输入主诉或临床关键词（如：胸痛、头痛、哮喘）" />
@@ -114,7 +114,7 @@ function Evidence({ data, review, confirmingDoc, setConfirmingDoc }: { data: Row
             </div>
           )}
         </div>
-        <div className="space-y-2 p-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunk)]">
+        <div className="space-y-2 p-4">
           <div className="font-semibold text-[var(--text)]">录入新指南摘要（入库后需审核才进入 RAG）</div>
           <div className="flex gap-2">
             <select className="px-2.5 py-1.5 rounded-lg border border-[var(--line)] bg-white" value={newBaseId} onChange={e => setNewBaseId(e.target.value)}>
