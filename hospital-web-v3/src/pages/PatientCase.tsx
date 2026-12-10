@@ -557,7 +557,7 @@ export function PatientCase() {
           </div>
         </section>
 
-        {drawerOpen && <aside className="bg-[#FAFCFC] lg:h-[calc(100vh-148px)] max-h-[780px] overflow-y-auto divide-y divide-[#E2E8F0] min-w-0">
+        {drawerOpen && <aside className="patient-side-stack bg-[#FAFCFC] lg:h-[calc(100vh-148px)] max-h-[780px] overflow-y-auto divide-y divide-[#E2E8F0] min-w-0" style={{ display: 'block' }}>
           <div className="pb-4">
             <SectionHeading
               eyebrow="症状确认单"
