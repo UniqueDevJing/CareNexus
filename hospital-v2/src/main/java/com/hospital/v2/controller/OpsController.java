@@ -4,6 +4,7 @@ import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.service.DashboardService;
 import com.hospital.v2.service.FhirR4Service;
+import com.hospital.v2.service.GoldenEvalService;
 import com.hospital.v2.service.UsageService;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,9 +18,10 @@ public class OpsController {
     private final UsageService usage;
     private final Db db;
     private final FhirR4Service fhir;
+    private final GoldenEvalService goldenEval;
 
-    public OpsController(DashboardService dashboard, UsageService usage, Db db, FhirR4Service fhir) {
-        this.dashboard = dashboard; this.usage = usage; this.db = db; this.fhir = fhir;
+    public OpsController(DashboardService dashboard, UsageService usage, Db db, FhirR4Service fhir, GoldenEvalService goldenEval) {
+        this.dashboard = dashboard; this.usage = usage; this.db = db; this.fhir = fhir; this.goldenEval = goldenEval;
     }
 
     @GetMapping("/overview")
@@ -30,6 +32,9 @@ public class OpsController {
 
     @GetMapping("/runs/{runId}/trace")
     public Result<?> runTrace(@PathVariable long runId) { return Result.ok(dashboard.runTrace(runId)); }
+
+    @PostMapping("/eval/run")
+    public Result<?> runGoldenEval() { return Result.ok(goldenEval.evaluate()); }
 
     @GetMapping("/audit")
     public Result<?> audit() { return Result.ok(db.query("SELECT id, operator, action, target, detail, create_time FROM operation_audit ORDER BY id DESC LIMIT 100", Map.of())); }
