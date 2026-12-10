@@ -206,7 +206,7 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
     <div className="min-h-screen bg-[#F6F8FA] text-[#0F172A] flex">
       {/* Desktop & Mobile Modern Clinical Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 shrink-0 ${
           navOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
         aria-label={`${workspace.label}导航`}
@@ -266,19 +266,11 @@ export function AppFrame({ user, onLogout, children }: { user: User; onLogout: (
           </nav>
         </div>
 
-        <div className="p-3 border-t border-[#E2E8F0] space-y-2.5 bg-[#FAFBFC]">
+        <div className="p-3 border-t border-[#E2E8F0] bg-[#FAFBFC]">
           <div className="rounded-xl bg-[#F0FDFA]/70 border border-[#99F6E4]/60 px-3 py-2 text-[11px]">
             <span className="text-[#0B5D66] font-semibold block">安全边界受控</span>
             <span className="text-[#475569] block mt-0.5">临床判断由医护完成，系统不替代诊断</span>
           </div>
-          <button
-            type="button"
-            onClick={logout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs font-medium text-[#475569] hover:bg-[#FEF2F2] hover:text-[#DC2626] hover:border-[#FECACA] transition-colors cursor-pointer"
-          >
-            <LogOut size={14} />
-            退出登录
-          </button>
         </div>
       </aside>
 
