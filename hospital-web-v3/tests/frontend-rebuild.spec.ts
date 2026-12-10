@@ -337,7 +337,9 @@ test('real manual collaboration actions complete through the role workspaces', a
   await expect(page).toHaveURL(/\/patient\/progress$/)
   const payButton = page.getByRole('button', { name: '余额支付', exact: true }).first()
   await expect(payButton).toBeVisible()
+  const payResponse = page.waitForResponse(r => r.url().includes('/v2/api/patient/payment/pay') && r.request().method() === 'POST')
   await payButton.click()
+  expect((await payResponse).status()).toBe(200)
   await expect(page.getByRole('button', { name: '余额支付', exact: true })).toHaveCount(0, { timeout: 30000 })
 
   // 真实门诊闭环要求先由服务台核验到院，再允许医生结诊。
