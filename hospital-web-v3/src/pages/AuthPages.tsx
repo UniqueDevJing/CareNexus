@@ -117,7 +117,7 @@ function AuthShell({ mode, children }: { mode: 'login' | 'register'; children: R
               className={`text-center py-2 rounded-lg text-xs font-medium transition-all ${
                 mode === 'login'
                   ? 'bg-white text-[var(--text)] shadow-xs'
-                  : 'text-[var(--subtle)] hover:text-[var(--text)]'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
               工作台登录
@@ -129,7 +129,7 @@ function AuthShell({ mode, children }: { mode: 'login' | 'register'; children: R
               className={`text-center py-2 rounded-lg text-xs font-medium transition-all ${
                 mode === 'register'
                   ? 'bg-white text-[var(--text)] shadow-xs'
-                  : 'text-[var(--subtle)] hover:text-[var(--text)]'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
               注册患者账号
