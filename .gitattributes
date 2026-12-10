@@ -1,0 +1,26 @@
+# 行尾统一：仓库里一律 LF，任何平台检出也用 LF。
+#
+# 起因：Windows 工作区的源 index.html 是 CRLF，Vite 会把它原样复制进 dist，
+# 而 Linux CI 检出的是 LF，于是同一个 commit 在两边构建出不同哈希的 index.html——
+# 曾因此误判「线上跑的不是这次构建」（其实只是 15 个 \r 的差别）。
+#
+# 注意：这里只统一「文本」文件；二进制与 Windows 专用脚本单独放行。
+* text=auto eol=lf
+
+# Windows 批处理与 PowerShell 保留 CRLF（cmd.exe 对 LF 结尾的批处理兼容性不稳）
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 二进制：禁止任何行尾转换
+*.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.zip binary
