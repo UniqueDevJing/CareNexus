@@ -408,10 +408,10 @@ public class ReActTriageAgent {
         } else if (missingToolEvidence || demographicViolation || invalidSelection || invalidConfidence) {
             calibratedConf = Math.round(Math.min(conf, 0.45) * 100.0) / 100.0;
         } else {
-            double score = (deptVerifiedByTool ? 0.35 : 0.10)
-                    + (date != null ? 0.25 : 0.05)
-                    + (context.knowledgeRetrieved() ? 0.15 : 0.0)
-                    + (0.25 * conf);
+            // 临床置信度只反映证据与工具核验强度，不因号源暂满（date == null）而降低临床判断分
+            double score = (deptVerifiedByTool ? 0.45 : 0.15)
+                    + (context.knowledgeRetrieved() ? 0.20 : 0.0)
+                    + (0.35 * conf);
             calibratedConf = Math.round(Math.max(0.0, Math.min(0.98, score)) * 100.0) / 100.0;
         }
         suggestion.put("confidence", calibratedConf);
