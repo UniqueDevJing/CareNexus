@@ -51,4 +51,6 @@ v3 页面默认关闭（走旧页面），通过灰度开关启用。两种方�
 - 共享外壳 `AppFrame.tsx` 与 `App.tsx` 的 81 处硬编码色已全部迁移为语义类（它们是所有页面的外壳，直接影响 v3 暗色）。遗留 128 处集中在旧业务页内部（`pages/` 与 `components/clinical/`），只在 flag 关闭的回退路径使用，v3 不依赖；全部切换后可删除旧目录并开启 guard 全量严格模式。
 - 验证：后端 `mvn compile` 通过；前端 `tsc -b`、`npm run guard`（TOKEN_GUARD:0，遗留 128）、领域 13/13 + 契约 7/7、`npm run build` 全部通过；产物 CSS 确认包含 `bg-surface`、`bg-action-soft`、`text-action` 等语义类与暗色变量。
 - CI 门禁已真实写入 `.github/workflows/ci.yml`（guard + test:domain + build）；旧的恒真断言已删除，`evidence-accessibility-v3.spec.ts` 增加了源码级接线断言。`CI-V3-PATCH.md` 保留作变更记录。
-- 本沙箱无法启动浏览器（进程 fork 限制），axe 扫描需在正常 CI 环境执行。
+- 浏览器验证：用 `node node_modules/vite/bin/vite.js` 直起前端、`mvn spring-boot:run` 起后端（默认 H2），`node scripts/smoke-v3.mjs` 完成三页 × 明暗双主题的真实登录渲染验证。冒烟发现并修复了本地 AppFrame 缺暗色切换的 bug（远端 b186856 有、本地基线没有），现在 `data-theme` 正确切换，暗色下零亮色块。截图在 `smoke-shots/`（已 gitignore）。
+- axe 三页扫描仍需在正常 CI 环境执行（本沙箱可跑 Playwright，但未接入认证态扫描）。
+- 已知 UX 瑕疵（既有 normalize 逻辑，非本次引入）：证据步骤的 citation 会重复附加到每一步摘要下，视觉上略啰嗦。
