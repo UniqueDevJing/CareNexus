@@ -13,15 +13,6 @@ type AuthWire = {
   capabilities?: string[]
 }
 
-const DEMO_ROLES = [
-  { label: '患者', username: 'patient' },
-  { label: '医生', username: 'doctor' },
-  { label: '护士', username: 'nurse' },
-  { label: '服务台', username: 'frontdesk' },
-  { label: '临床', username: 'clinical' },
-  { label: '运维', username: 'ops' }
-]
-
 export function AuthWorkstation({
   initialMode = 'login',
   onSignedIn
@@ -68,18 +59,16 @@ export function AuthWorkstation({
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-8 text-ink">
-      <Panel className="w-full max-w-sm p-6">
-        <div className="mb-5 flex items-center justify-between border-b border-line pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-signal text-on-signal text-xs font-bold">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10 text-ink">
+      <Panel className="w-full max-w-[440px] p-8 shadow-sm">
+        <div className="mb-6 flex items-center justify-between border-b border-line pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-signal text-on-signal text-sm font-bold">
               CN
             </div>
-            <div>
-              <h1 className="text-sm font-semibold text-ink">
-                {mode === 'login' ? 'CareNexus · 仁和医院' : '患者建档注册'}
-              </h1>
-            </div>
+            <h1 className="text-base font-semibold tracking-tight text-ink">
+              {mode === 'login' ? 'CareNexus' : '患者注册'}
+            </h1>
           </div>
           <button
             type="button"
@@ -93,9 +82,10 @@ export function AuthWorkstation({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <Field label="账号" required>
             <Input
+              className="h-10 px-3 text-sm"
               value={username}
               onChange={e => setUsername(e.target.value)}
               placeholder="请输入账号"
@@ -104,6 +94,7 @@ export function AuthWorkstation({
           </Field>
           <Field label="密码" required>
             <Input
+              className="h-10 px-3 text-sm"
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
@@ -115,49 +106,27 @@ export function AuthWorkstation({
           {mode === 'register' ? (
             <>
               <Field label="真实姓名" required>
-                <Input value={realName} onChange={e => setRealName(e.target.value)} required />
+                <Input className="h-10 px-3 text-sm" value={realName} onChange={e => setRealName(e.target.value)} required />
               </Field>
               <Field label="手机号" required>
-                <Input value={phone} onChange={e => setPhone(e.target.value)} required />
+                <Input className="h-10 px-3 text-sm" value={phone} onChange={e => setPhone(e.target.value)} required />
               </Field>
               <Field label="身份证号" required>
-                <Input value={idCard} onChange={e => setIdCard(e.target.value)} required />
+                <Input className="h-10 px-3 text-sm" value={idCard} onChange={e => setIdCard(e.target.value)} required />
               </Field>
             </>
           ) : null}
 
           {error ? (
-            <div className="rounded border border-critical-line bg-critical-wash px-3 py-2 text-xs text-critical">
+            <div className="rounded border border-critical-line bg-critical-wash px-3 py-2.5 text-xs text-critical">
               {error}
             </div>
           ) : null}
 
-          <Button type="submit" variant="primary" size="md" loading={busy} className="w-full">
-            {mode === 'login' ? '登录进入工作台' : '注册并登录'}
+          <Button type="submit" variant="primary" loading={busy} className="mt-2 h-11 w-full text-sm font-semibold">
+            {mode === 'login' ? '登录' : '注册'}
           </Button>
         </form>
-
-        {mode === 'login' ? (
-          <div className="mt-4 border-t border-line pt-3">
-            <div className="mb-2 text-[11px] text-ink-tertiary">演示角色一键填入（密码 123456）</div>
-            <div className="flex flex-wrap gap-1.5">
-              {DEMO_ROLES.map(r => (
-                <button
-                  key={r.username}
-                  type="button"
-                  onClick={() => {
-                    setUsername(r.username)
-                    setPassword('123456')
-                    setError('')
-                  }}
-                  className="rounded border border-line bg-raised px-2 py-1 text-[11px] text-ink-secondary hover:border-signal hover:text-signal cursor-pointer"
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
       </Panel>
     </main>
   )

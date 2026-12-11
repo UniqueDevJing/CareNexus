@@ -93,7 +93,7 @@ export function WorkstationShell({
               CN
             </div>
             <div className="hidden sm:block leading-tight">
-              <div className="text-xs font-semibold text-ink">CareNexus · 仁和医院</div>
+              <div className="text-xs font-semibold text-ink">CareNexus</div>
               <div className="text-[10px] text-ink-tertiary">{ROLE_WORKSTATION[user.role]}</div>
             </div>
           </div>

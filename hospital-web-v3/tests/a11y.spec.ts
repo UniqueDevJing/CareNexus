@@ -33,7 +33,7 @@ async function login(page: import('@playwright/test').Page, user: string) {
   await page.goto(`${base}/login`)
   await page.getByLabel(/账号/).fill(user)
   await page.getByLabel(/密码/).fill('123456')
-  await page.getByRole('button', { name: /登录进入工作台/ }).click()
+  await page.getByRole('button', { name: '登录', exact: true }).click()
   await page.waitForTimeout(1400)
 }
 

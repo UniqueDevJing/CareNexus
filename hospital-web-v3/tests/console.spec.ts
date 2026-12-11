@@ -50,7 +50,7 @@ test('医生与患者分别落到各自的工作面', async ({ page }, testInfo)
   await page.goto(`${base}/login`)
   await page.getByLabel(/账号/).fill('doctor')
   await page.getByLabel(/密码/).fill('123456')
-  await page.getByRole('button', { name: /登录进入工作台/ }).click()
+  await page.getByRole('button', { name: '登录', exact: true }).click()
 
   // 候诊队列是一个有名字的 complementary 区域
   const spine = page.getByRole('complementary', { name: '候诊队列' })
@@ -62,7 +62,7 @@ test('移动端患者页不产生横向滚动', async ({ page }) => {
   await page.goto(`${base}/login`)
   await page.getByLabel(/账号/).fill('patient')
   await page.getByLabel(/密码/).fill('123456')
-  await page.getByRole('button', { name: /登录进入工作台/ }).click()
+  await page.getByRole('button', { name: '登录', exact: true }).click()
 
   await expect(page.getByText('智能预问诊对话')).toBeVisible({ timeout: 20_000 })
 
