@@ -2,10 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   LogOut,
-  Moon,
   Search,
   Sparkles,
-  Sun,
   Type,
   X
 } from 'lucide-react'
@@ -47,8 +45,6 @@ export function WorkstationShell({
   banner,
   statusText,
   commands = [],
-  theme,
-  onToggleTheme,
   careToggle,
   onLogout,
   children
@@ -60,8 +56,6 @@ export function WorkstationShell({
   banner?: ReactNode
   statusText?: ReactNode
   commands?: CommandAction[]
-  theme: 'light' | 'dark'
-  onToggleTheme: () => void
   careToggle?: { on: boolean; toggle: () => void }
   onLogout: () => void
   children: ReactNode
@@ -161,15 +155,6 @@ export function WorkstationShell({
               <span className="hidden sm:inline">{careToggle.on ? '关怀大字' : '标准字号'}</span>
             </button>
           ) : null}
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:text-ink cursor-pointer"
-          >
-            {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-          </button>
 
           <div className="flex items-center gap-2 rounded-md border border-line bg-surface px-2.5 py-1">
             <span className="text-xs font-medium text-ink">{user.name}</span>

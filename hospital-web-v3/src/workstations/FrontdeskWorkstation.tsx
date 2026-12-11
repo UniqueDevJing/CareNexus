@@ -4,11 +4,12 @@ import { CalendarDays, CheckSquare, PlusCircle, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { useRouteTab } from '../app/useRouteTab'
 import { Badge, Button, EmptyState, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
 
 export function FrontdeskWorkstation() {
   const qc = useQueryClient()
-  const [tab, setTab] = useState('requests')
+  const { tab, setTab } = useRouteTab('/frontdesk', 'requests')
   const [rescheduleTarget, setRescheduleTarget] = useState<Record<number, string>>({})
   const [newSched, setNewSched] = useState({ doctorId: '', workDate: '', shiftType: 'AM', totalQuota: '20' })
 

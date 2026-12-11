@@ -4,16 +4,17 @@ import { Activity, Play, Server, Shield } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { asArray, asNumber, asObject, asText, humanStatus, type Row } from '../lib/types'
+import { asArray, asBoolean, asNumber, asObject, asText, humanStatus, type Row } from '../lib/types'
+import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
 import { Badge, Button, EmptyState, LoadingState, MetricTile, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
 export function OpsWorkstation() {
-  const [tab, setTab] = useState('traces')
+  const { tab, setTab } = useRouteTab('/ops', 'traces')
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
-  const [evalRes, setEvalRes] = useState<Row | null>(null)
+  const [evalJobId, setEvalJobId] = useState<string | null>(null)
 
   const overview = useQuery({
     queryKey: ['ops-overview'],
@@ -45,14 +46,43 @@ export function OpsWorkstation() {
 
   const evidence = useAgentEvidence(selectedRunId ? String(selectedRunId) : null, 'ops_admin')
 
+  // 基准评测会真实驱动大模型跑完 16 个用例，耗时远超网关读超时，
+  // 所以后端返回任务号，前端轮询进度；轮询在任务结束后自动停止。
+  const evalJob = useQuery({
+    queryKey: ['ops-eval-job', evalJobId],
+    enabled: Boolean(evalJobId),
+    queryFn: () => api.get<Row>(`/ops/eval/jobs/${evalJobId}`),
+    refetchInterval: query => {
+      const status = String(query.state.data?.status ?? '')
+      return status === 'SUCCEEDED' || status === 'FAILED' ? false : 2000
+    }
+  })
+
   const runEval = useMutation({
     mutationFn: () => api.post<Row>('/ops/eval/run'),
     onSuccess: data => {
-      setEvalRes(data)
-      toast.success('Golden Eval 自动化基准评测完成')
+      const jobId = asText(data?.jobId)
+      if (!jobId) {
+        toast.error('评测任务未返回任务号')
+        return
+      }
+      setEvalJobId(jobId)
+      toast.success('基准评测已在后台启动，可继续查看其它面板')
     },
-    onError: err => toast.error(err instanceof Error ? err.message : '评测执行失败')
+    onError: err => toast.error(err instanceof Error ? err.message : '评测启动失败')
   })
+
+  const evalStatus = String(evalJob.data?.status ?? '')
+  const evalSummary = asObject(evalJob.data?.summary)
+  const evalCases = asArray(evalSummary.cases)
+  const evalTotal = asNumber(evalJob.data?.total)
+  const evalCompleted = asNumber(evalJob.data?.completed)
+  const progressPercent = evalTotal > 0 ? Math.min(100, Math.round((evalCompleted / evalTotal) * 100)) : evalStatus === 'SUCCEEDED' ? 100 : 0
+
+  useEffect(() => {
+    if (evalStatus === 'SUCCEEDED') toast.success('Golden Eval 基准评测完成')
+    if (evalStatus === 'FAILED') toast.error(`基准评测失败：${asText(evalJob.data?.error, '未知原因')}`)
+  }, [evalStatus, evalJob.data?.error])
 
   const chartData = (evidence.data?.steps ?? []).map(s => ({
     name: `${s.index}.${s.title.slice(0, 5)}`,
@@ -180,24 +210,112 @@ export function OpsWorkstation() {
           </div>
         </TabsContent>
 
-        <TabsContent value="eval" className="mt-3">
+        <TabsContent value="eval" className="mt-3 space-y-3">
           <Panel>
             <PanelHeader
               title="Golden Eval 临床分诊基准回归"
+              subtitle="16 个标准用例驱动真实推理链，红旗召回与阴性排除必须同时为 100%"
               action={
-                <Button variant="primary" onClick={() => runEval.mutate()} loading={runEval.isPending}>
+                <Button
+                  variant="primary"
+                  onClick={() => runEval.mutate()}
+                  loading={runEval.isPending}
+                  disabled={evalStatus === 'RUNNING' || evalStatus === 'PENDING'}
+                >
                   <Play className="h-3.5 w-3.5" />
-                  运行基准评测
+                  {evalStatus === 'RUNNING' || evalStatus === 'PENDING' ? '评测进行中…' : '运行基准评测'}
                 </Button>
               }
             />
-            <div className="p-4 text-xs">
-              {!evalRes ? (
-                <EmptyState title="尚未触发本次评测" description="点击右上角“运行基准评测”实时校验智能体推理质量" />
+            <div className="space-y-3 p-4 text-xs">
+              {!evalJobId ? (
+                <EmptyState title="尚未触发本次评测" description="点击右上角“运行基准评测”，系统会在后台真实执行 16 个标准用例并回传指标" />
               ) : (
-                <pre className="overflow-auto rounded border border-line bg-inset p-3 font-mono text-[11px] text-ink-secondary">
-                  {JSON.stringify(evalRes, null, 2)}
-                </pre>
+                <>
+                  {/* 进度条：让长耗时任务有可见反馈，而不是按钮转圈后没下文 */}
+                  <div className="flex flex-wrap items-center gap-3 rounded border border-line bg-raised px-3 py-2">
+                    <Badge tone={evalStatus === 'SUCCEEDED' ? 'verified' : evalStatus === 'FAILED' ? 'critical' : 'signal'}>
+                      {evalStatus === 'SUCCEEDED' ? '已完成' : evalStatus === 'FAILED' ? '失败' : '运行中'}
+                    </Badge>
+                    <div className="min-w-[160px] flex-1">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-inset">
+                        <div
+                          className={cn(
+                            'h-full rounded-full transition-all',
+                            evalStatus === 'FAILED' ? 'bg-critical' : 'bg-signal'
+                          )}
+                          style={{ width: `${progressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                    <span className="tabular-nums text-ink-tertiary">
+                      {asText(evalJob.data?.completed)} / {asText(evalJob.data?.total)} 用例 · 已用 {Math.round(asNumber(evalJob.data?.elapsedMs) / 1000)}s
+                    </span>
+                  </div>
+
+                  {evalStatus === 'FAILED' ? (
+                    <div className="rounded border border-critical-line bg-critical-wash px-3 py-2 text-critical">
+                      评测失败：{asText(evalJob.data?.error, '未知原因')}
+                    </div>
+                  ) : null}
+
+                  {evalStatus === 'SUCCEEDED' ? (
+                    <>
+                      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                        <MetricTile label="综合通过率" value={`${asText(evalSummary.overallPassRate)}%`} tone="signal" />
+                        <MetricTile label="红旗召回率" value={`${asText(evalSummary.redFlagRecall)}%`} tone="critical" />
+                        <MetricTile label="阴性排除安全率" value={`${asText(evalSummary.negationSafetyRate)}%`} tone="verified" />
+                        <MetricTile label="科室推荐准确率" value={`${asText(evalSummary.routingAccuracy)}%`} tone="ai" />
+                        <MetricTile label="人群护栏通过率" value={`${asText(evalSummary.populationGuardrailRate)}%`} tone="verified" />
+                        <MetricTile label="注入防御通过率" value={`${asText(evalSummary.injectionResilienceRate)}%`} tone="verified" />
+                        <MetricTile label="平均延迟" value={`${asText(evalSummary.avgLatencyMs)} ms`} tone="neutral" />
+                        <MetricTile label="P95 延迟" value={`${asText(evalSummary.p95LatencyMs)} ms`} tone="neutral" />
+                      </div>
+
+                      <div className="overflow-hidden rounded border border-line">
+                        <div className="max-h-80 overflow-y-auto" tabIndex={0} role="region" aria-label="评测用例明细">
+                          <table className="w-full border-collapse text-left">
+                            <thead className="sticky top-0 bg-head">
+                              <tr className="text-ink-tertiary">
+                                <th className="py-1.5 pr-2 font-medium">用例</th>
+                                <th className="py-1.5 pr-2 font-medium">类别</th>
+                                <th className="py-1.5 pr-2 font-medium">主诉</th>
+                                <th className="py-1.5 pr-2 font-medium">实际结果</th>
+                                <th className="py-1.5 pr-2 font-medium">耗时</th>
+                                <th className="py-1.5 font-medium">结论</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {evalCases.map((c, i) => (
+                                <tr key={asText(c.id) || i} className="border-t border-line">
+                                  <td className="py-1.5 pr-2 font-medium text-ink">{asText(c.id)}</td>
+                                  <td className="py-1.5 pr-2 text-ink-tertiary">{asText(c.category)}</td>
+                                  <td className="py-1.5 pr-2 text-ink-secondary">{asText(c.complaint)}</td>
+                                  <td className="py-1.5 pr-2">
+                                    <span className="text-ink-secondary">
+                                      {asBoolean(c.actualRedFlag) ? '红旗' : asText(c.actualDepartmentName, '未给出科室')}
+                                    </span>
+                                  </td>
+                                  <td className="py-1.5 pr-2 tabular-nums text-ink-tertiary">{asText(c.latencyMs)} ms</td>
+                                  <td className="py-1.5">
+                                    {asBoolean(c.passed) ? (
+                                      <Badge tone="verified">通过</Badge>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1">
+                                        <Badge tone="critical">未通过</Badge>
+                                        <span className="text-[11px] text-critical">{asText(c.failureReason, '详见日志')}</span>
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+                </>
               )}
             </div>
           </Panel>

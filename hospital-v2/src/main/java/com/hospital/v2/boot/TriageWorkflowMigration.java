@@ -51,6 +51,7 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         migrateMedicalRecordUniqueness();
         migrateOwnershipIndexes();
         normalizeUnpaidRegistrations();
+        backfillUrgencyLevel();
         resizeSensitiveColumns();
         validateScheduleData();
         normalizeRedFlagRules();
@@ -88,6 +89,20 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             statement.executeUpdate("UPDATE registration SET status='AWAITING_PAYMENT' "
                     + "WHERE status='PAID' AND payment_status='UNPAID'");
+        }
+    }
+
+    /**
+     * urgency_level 列是后加的，老数据一律为 NULL。
+     * 护士复核队列按这个字段分诊级，前端拿不到值只能显示占位符，
+     * 这里按「命中红旗即急诊、否则常规」回填，避免队列里出现无意义的空级。
+     */
+    private void backfillUrgencyLevel() throws SQLException {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE triage_suggestion SET urgency_level='EMERGENCY' "
+                    + "WHERE (urgency_level IS NULL OR urgency_level='') AND red_flag=1");
+            statement.executeUpdate("UPDATE triage_suggestion SET urgency_level='ROUTINE' "
+                    + "WHERE urgency_level IS NULL OR urgency_level=''");
         }
     }
 

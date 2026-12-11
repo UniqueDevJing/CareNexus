@@ -583,19 +583,31 @@ public class ReActTriageAgent {
 
     private Long firstDoctor(long deptId) {
         Map<String, Object> row = db.queryOne(
-                "SELECT id FROM doctor WHERE department_id=:d ORDER BY id LIMIT 1", Map.of("d", deptId));
+                "SELECT id FROM doctor WHERE department_id=:d "
+                        + "ORDER BY CASE WHEN user_id IS NULL THEN 1 ELSE 0 END, id LIMIT 1", Map.of("d", deptId));
         return row == null ? null : ((Number) row.get("id")).longValue();
     }
 
+    /**
+     * 选科室内当前有号源的医生。
+     *
+     * 排序里把「已开通登录账号」排在最前：只有开通了账号的医生才可能真正接诊，
+     * 把患者挂到无账号的医生名下会让「患者挂号 → 医生端接诊」这条链路在系统里断开
+     * （医生工作台按账号过滤，看不到挂到别人名下的患者）。
+     * 无账号医生仍作为兜底保留，避免账号开通范围之外的科室完全无法出号。
+     */
     private long firstAvailableDoctor(long deptId, long patientId) {
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
         List<Map<String, Object>> rows = db.query(
-                "SELECT doctor_id FROM doctor_schedule WHERE department_id=:d AND status=1 "
-                        + "AND remain_num>0 AND work_date>=:today "
+                "SELECT s.doctor_id FROM doctor_schedule s "
+                        + "LEFT JOIN doctor d ON d.id=s.doctor_id "
+                        + "WHERE s.department_id=:d AND s.status=1 "
+                        + "AND s.remain_num>0 AND s.work_date>=:today "
                         + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
-                        + "AND r.work_date=doctor_schedule.work_date AND r.period=doctor_schedule.period "
+                        + "AND r.work_date=s.work_date AND r.period=s.period "
                         + "AND r.status NOT IN ('CANCEL','CANCELLED','EXPIRED')) "
-                        + "ORDER BY work_date, period, doctor_id",
+                        + "ORDER BY s.work_date, s.period, "
+                        + "CASE WHEN d.user_id IS NULL THEN 1 ELSE 0 END, s.doctor_id",
                 Map.of("d", deptId, "today", today, "patient", patientId));
         Map<String, Object> row = rows.stream()
                 .filter(candidate -> ScheduleAvailabilityPolicy.isBookable(candidate.get("work_date"), candidate.get("period")))

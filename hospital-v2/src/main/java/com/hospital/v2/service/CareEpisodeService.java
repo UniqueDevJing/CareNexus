@@ -135,7 +135,7 @@ public class CareEpisodeService {
     /** 医生只看到分配给自己或尚未认领的临床接管任务。 */
     public List<Map<String, Object>> doctorTasks(long doctorId) {
         return db.query("SELECT t.id task_id,t.episode_id,s.id suggestion_id,t.task_type,t.status,t.priority,t.title,t.detail,"
-                + "t.assigned_id,t.create_time,e.status episode_status,e.patient_id,p.name patient_name,"
+                + "t.detail description,t.assigned_id,t.create_time,e.status episode_status,e.patient_id,p.name patient_name,"
                 + "s.red_flag,s.reason,s.confidence FROM agent_task t "
                 + "JOIN care_episode e ON e.id=t.episode_id LEFT JOIN patient_profile p ON p.id=e.patient_id "
                 + "LEFT JOIN pre_triage_session ps ON ps.episode_id=e.id "

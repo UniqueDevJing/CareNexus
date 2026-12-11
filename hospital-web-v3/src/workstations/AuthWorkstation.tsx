@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Moon, Sun } from 'lucide-react'
 import { api } from '../lib/api'
 import { canonicalRole } from '../app/workspaces'
-import { useTheme } from '../console/theme'
 import type { User } from '../lib/types'
 import { Button, Field, Input, Panel, Select } from '../components/ui/primitives'
 
@@ -15,6 +13,11 @@ type AuthWire = {
   capabilities?: string[]
 }
 
+/**
+ * 登录 / 注册共用一张卡。
+ * 版面只保留必要信息：品牌标识、账号密码、提交按钮、注册入口。
+ * 说明性文案与演示提示一律不上页面——登录页的唯一任务是让用户完成认证。
+ */
 export function AuthWorkstation({
   initialMode = 'login',
   onSignedIn
@@ -22,7 +25,6 @@ export function AuthWorkstation({
   initialMode?: 'login' | 'register'
   onSignedIn: (user: User) => void
 }) {
-  const { theme, toggle } = useTheme('patient')
   const [mode, setMode] = useState<'login' | 'register'>(initialMode)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -66,65 +68,56 @@ export function AuthWorkstation({
     }
   }
 
-  return (
-    <div
-      className="relative flex min-h-screen flex-col bg-canvas text-ink"
-      style={{
-        backgroundImage: 'radial-gradient(var(--line) 1px, transparent 1px)',
-        backgroundSize: '24px 24px'
-      }}
-    >
-      <div className="flex h-14 items-center justify-end px-6">
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={theme === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-line-strong bg-surface text-ink-secondary hover:text-ink cursor-pointer"
-        >
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
-      </div>
+  const switchMode = () => {
+    setMode(m => (m === 'login' ? 'register' : 'login'))
+    setError('')
+  }
 
-      <main className="flex flex-1 items-center justify-center px-4 pb-14">
-        <Panel className="w-full max-w-[520px] rounded-xl border-line-strong p-10 shadow-lg sm:p-12">
-          <div className="mb-8 flex items-center justify-between border-b border-line pb-5">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-signal text-on-signal text-base font-bold">
+  return (
+    <div className="cx-atmosphere relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-12 text-ink">
+      {/* 背景特效层：漂移光斑 + 暗角，均在内容之下，不参与信息层级 */}
+      <div className="cx-aurora" aria-hidden="true" />
+      <div className="cx-vignette" aria-hidden="true" />
+
+      <div className="relative w-full max-w-[720px]">
+        <div className="cx-auth-glow" aria-hidden="true" />
+        <Panel className="relative w-full rounded-3xl border-line-strong bg-surface/95 p-8 shadow-[var(--shadow-auth)] backdrop-blur-xl sm:p-16">
+          {/* 卡头：品牌标识 + 注册入口，下方细线与表单区分隔 */}
+          <div className="mb-10 flex items-center justify-between gap-4 border-b border-line pb-8">
+            <div className="flex items-center gap-5">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-signal text-on-signal text-2xl font-bold shadow-lg">
                 CN
               </div>
-              <h1 className="text-xl font-bold tracking-tight text-ink">
-                {mode === 'login' ? 'CareNexus' : '患者注册'}
-              </h1>
+              <h1 className="text-[34px] font-bold leading-none tracking-tight text-ink">CareNexus</h1>
             </div>
             <button
               type="button"
-              onClick={() => {
-                setMode(m => (m === 'login' ? 'register' : 'login'))
-                setError('')
-              }}
-              className="text-sm font-medium text-signal hover:underline cursor-pointer"
+              onClick={switchMode}
+              className="shrink-0 text-[15px] font-medium text-signal hover:underline cursor-pointer"
             >
               {mode === 'login' ? '新患者注册' : '返回登录'}
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-6">
             <Field label="账号" required>
               <Input
-                className="h-12 px-3.5 text-sm"
+                className="h-14 px-4 text-[15px]"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 placeholder="请输入账号"
+                autoComplete="username"
                 required
               />
             </Field>
             <Field label="密码" required>
               <Input
-                className="h-12 px-3.5 text-sm"
+                className="h-14 px-4 text-[15px]"
                 type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="请输入密码"
+                autoComplete="current-password"
                 required
               />
             </Field>
@@ -132,40 +125,68 @@ export function AuthWorkstation({
             {mode === 'register' ? (
               <>
                 <Field label="真实姓名" required>
-                  <Input className="h-12 px-3.5 text-sm" value={realName} onChange={e => setRealName(e.target.value)} required />
+                  <Input
+                    className="h-14 px-4 text-[15px]"
+                    value={realName}
+                    onChange={e => setRealName(e.target.value)}
+                    required
+                  />
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="性别">
-                    <Select aria-label="性别" className="h-12 px-3.5 text-sm" value={gender} onChange={e => setGender(e.target.value)}>
+                    <Select
+                      aria-label="性别"
+                      className="h-14 px-4 text-[15px]"
+                      value={gender}
+                      onChange={e => setGender(e.target.value)}
+                    >
                       <option value="男">男</option>
                       <option value="女">女</option>
                     </Select>
                   </Field>
                   <Field label="年龄">
-                    <Input className="h-12 px-3.5 text-sm" type="number" min={0} max={130} value={age} onChange={e => setAge(e.target.value)} placeholder="如 34" />
+                    <Input
+                      className="h-14 px-4 text-[15px]"
+                      type="number"
+                      min={0}
+                      max={130}
+                      value={age}
+                      onChange={e => setAge(e.target.value)}
+                      placeholder="如 34"
+                    />
                   </Field>
                 </div>
                 <Field label="手机号" required>
-                  <Input className="h-12 px-3.5 text-sm" value={phone} onChange={e => setPhone(e.target.value)} required />
+                  <Input
+                    className="h-14 px-4 text-[15px]"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                    required
+                  />
                 </Field>
                 <Field label="身份证号" required>
-                  <Input className="h-12 px-3.5 text-sm" value={idCard} onChange={e => setIdCard(e.target.value)} required />
+                  <Input
+                    className="h-14 px-4 text-[15px]"
+                    value={idCard}
+                    onChange={e => setIdCard(e.target.value)}
+                    required
+                  />
                 </Field>
               </>
             ) : null}
 
             {error ? (
-              <div className="rounded-md border border-critical-line bg-critical-wash px-3.5 py-2.5 text-sm text-critical">
+              <div className="rounded-md border border-critical-line bg-critical-wash px-4 py-3 text-sm text-critical" role="alert">
                 {error}
               </div>
             ) : null}
 
-            <Button type="submit" variant="primary" loading={busy} className="mt-2 h-12 w-full text-sm font-semibold">
+            <Button type="submit" variant="primary" loading={busy} className="mt-2 h-14 w-full text-[15px] font-semibold">
               {mode === 'login' ? '登录' : '注册'}
             </Button>
           </form>
         </Panel>
-      </main>
+      </div>
     </div>
   )
 }

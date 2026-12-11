@@ -1,18 +1,30 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Role } from '../lib/types'
 
-export type Theme = 'dark' | 'light'
+export type Theme = 'dark'
 
 const THEME_KEY = 'carenexus_theme'
 const CARE_KEY = 'carenexus_care_size'
 
 /**
- * 院内系统的默认是浅色，不是暗色。
- * 真实一流医院（Epic Hyperspace / Cerner / 国内三甲 HIS）全部以浅色为主界面：
- * 白底工作表 + 低对比灰底外壳，长时间阅读病历与检验报告时对比度更稳。
- * 暗色仅作为值班室弱光环境的可选项，由用户主动切换并记住。
+ * 全站只保留暗色主题。
+ *
+ * 值班室与夜间场景是临床工作站的主场景：医生夜班、护士分诊台、
+ * 急诊与住院部的屏幕常驻暗色环境，一套暗色令牌可以保证长时间盯屏时
+ * 既有足够的信息层级，又不出现「白天界面刺眼 / 夜里界面刺眼」的双份维护成本。
+ * 因此这里不再提供明暗切换，只保留唯一主题；历史遗留的浅色偏好写入会被忽略。
  */
-const defaultTheme = (_role: Role | undefined): Theme => 'light'
+export function useTheme(_role?: Role | undefined): Theme {
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', 'dark')
+    try {
+      localStorage.setItem(THEME_KEY, 'dark')
+    } catch {
+      // 隐私模式下静默失败，不影响渲染
+    }
+  }, [])
+  return 'dark'
+}
 
 function read(key: string): string | null {
   try { return localStorage.getItem(key) } catch { return null }
@@ -25,28 +37,6 @@ function write(key: string, value: string | null) {
   } catch {
     // 隐私模式下静默失败，不影响渲染
   }
-}
-
-export function useTheme(role: Role | undefined) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const stored = read(THEME_KEY)
-    if (stored === 'dark' || stored === 'light') return stored
-    return defaultTheme(role)
-  })
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-  }, [theme])
-
-  const toggle = useCallback(() => {
-    setTheme(current => {
-      const next: Theme = current === 'dark' ? 'light' : 'dark'
-      write(THEME_KEY, next)
-      return next
-    })
-  }, [])
-
-  return { theme, setTheme, toggle }
 }
 
 /** 关怀大字：只对患者开放，变量级生效，不需要任何组件配合。 */

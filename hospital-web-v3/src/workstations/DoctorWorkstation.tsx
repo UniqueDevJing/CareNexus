@@ -15,7 +15,8 @@ import {
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { asArray, asNumber, asRawText, asText, humanStatus, type Row } from '../lib/types'
+import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
 import { AiBadge, Badge, Button, EmptyState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
@@ -26,7 +27,8 @@ export function DoctorWorkstation() {
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'PAID' | 'DONE'>('ALL')
   const [search, setSearch] = useState('')
   const [selectedRegId, setSelectedRegId] = useState<number | null>(null)
-  const [centerTab, setCenterTab] = useState('emr')
+  // 中栏标签与顶栏导航同源：URL 即状态，刷新与直达链接都落到同一个视图
+  const { tab: centerTab, setTab: setCenterTab } = useRouteTab('/doctor', 'emr')
   const [recordId, setRecordId] = useState<number | null>(null)
 
   // 病历七段：字段名与后端 medical_record 表严格一致，避免"存了但读不出来"
@@ -279,18 +281,20 @@ export function DoctorWorkstation() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-ink">{asText(activeReg.patient_name)}</span>
-                <Badge tone="neutral">{asText(activeReg.gender)} · {asText(activeReg.age)}岁</Badge>
-                <Badge tone="signal">{asText(activeReg.department_name)}</Badge>
+                <span className="text-sm font-bold text-ink">{asText(activeReg.patient_name, '未登记姓名')}</span>
+                <Badge tone="neutral">
+                  {asText(activeReg.gender, '性别未登记')} · {asText(activeReg.age, '年龄未登记')}岁
+                </Badge>
+                <Badge tone="signal">{asText(activeReg.department_name ?? activeReg.department, '未分科')}</Badge>
                 <Badge tone={isDone ? 'verified' : 'caution'}>{humanStatus(asText(activeReg.status))}</Badge>
                 {asText(activeReg.status) === 'PAID' ? (
                   <Badge tone="caution">待患者到院签到后方可归档病历</Badge>
                 ) : null}
               </div>
-              {asText(activeReg.allergic_history) ? (
+              {asRawText(activeReg.allergic_history) ? (
                 <Badge tone="critical">
                   <AlertTriangle className="h-3 w-3" />
-                  过敏：{asText(activeReg.allergic_history)}
+                  过敏：{asRawText(activeReg.allergic_history)}
                 </Badge>
               ) : (
                 <Badge tone="verified">暂无已知过敏</Badge>
@@ -303,7 +307,7 @@ export function DoctorWorkstation() {
               挂号单 #{asText(activeReg.registration_id)}
             </div>
           </div>
-          {asText(activeReg.present_illness_draft) ? (
+          {asRawText(activeReg.present_illness_draft) ? (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-agent-line bg-agent-wash/40 px-3 py-1.5 text-xs">
               <div className="min-w-0 flex-1">
                 <span className="mr-2 font-semibold text-agent">AI 预问诊摘要：</span>
@@ -407,8 +411,10 @@ export function DoctorWorkstation() {
               ) : (
                 asArray(agentTasks.data).map(t => (
                   <div key={asNumber(t.id)} className="rounded border border-line bg-raised p-2.5 text-xs space-y-1.5">
-                    <div className="font-medium text-ink">{asText(t.title ?? t.task_type)}</div>
-                    <div className="text-[11px] text-ink-tertiary">{asText(t.description ?? t.payload_json)}</div>
+                    <div className="font-medium text-ink">{asText(t.title ?? t.task_type, '未命名协同任务')}</div>
+                    <div className="text-[11px] text-ink-tertiary">
+                      {asText(t.description ?? t.detail ?? t.payload_json, '任务详情未填写')}
+                    </div>
                     <Button size="xs" variant="primary" onClick={() => resolveTask.mutate(asNumber(t.id))}>
                       确认接管
                     </Button>

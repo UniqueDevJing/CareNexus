@@ -37,6 +37,8 @@ public class ManualReviewService {
                 "SELECT s.id suggestion_id, s.run_id, s.session_id, s.patient_id, s.department_id, s.doctor_id, "
                         + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                         + "dep.name department_name, doc.name doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, "
+                        // urgency_level 必须由后端给出：前端只是渲染层，不该靠占位符兜底临床分诊级别
+                        + "COALESCE(s.urgency_level, CASE WHEN s.red_flag=1 THEN 'EMERGENCY' ELSE 'ROUTINE' END) urgency_level, "
                         + "s.status, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time, s.create_time, "
                         + "(SELECT MIN(t.due_time) FROM agent_task t WHERE t.episode_id=ps.episode_id "
                         + "AND t.status IN ('OPEN','IN_PROGRESS','WAITING_PATIENT')) due_time "

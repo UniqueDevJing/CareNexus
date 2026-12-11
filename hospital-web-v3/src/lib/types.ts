@@ -13,7 +13,19 @@ export type User = {
 export const asRows = (value: unknown): Row[] => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') as Row[] : []
 export const asArray = asRows
 
-export const asText = (value: unknown, fallback = '—') => value === undefined || value === null || value === '' ? fallback : String(value)
+/** 空值一律返回兜底文案；纯空白也按空处理，避免把 "  " 渲染成一段空白。 */
+export const asText = (value: unknown, fallback = '—') => {
+  if (value === undefined || value === null) return fallback
+  const text = String(value)
+  return text.trim() === '' ? fallback : text
+}
+
+/** 只要原始文本，不要兜底符。用于「有没有过敏史」这类真假判断。 */
+export const asRawText = (value: unknown) => {
+  if (value === undefined || value === null) return ''
+  return String(value).trim()
+}
+
 
 export const asNumber = (value: unknown, fallback = 0) => {
   const parsed = Number(value)
@@ -35,6 +47,8 @@ const statusLabels: Record<string, string> = {
   // 分诊建议
   PENDING: '待复核', NEED_MORE_INFO: '等待补充', CONFIRMED: '已确认', REGISTERED: '已预约',
   REJECTED: '已转人工', SUPERSEDED: '已作废',
+  // 分诊紧急度（triage_suggestion.urgency_level）
+  EMERGENCY: '急诊', URGENT_TODAY: '当日优先', ROUTINE: '常规分诊', URGENT: '紧急', HIGH: '高', MEDIUM: '中', LOW: '低',
   // 事实确认
   EXTRACTED: '待确认', CONFIRMED_BY_PATIENT: '患者已确认', CLINICIAN_APPROVED: '临床已审核',
   // 病历

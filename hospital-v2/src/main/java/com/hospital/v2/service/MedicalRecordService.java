@@ -239,8 +239,10 @@ public class MedicalRecordService {
         List<Map<String, Object>> rows = db.query("SELECT r.id registration_id, r.patient_id, r.work_date, r.period, r.status, r.payment_status, "
                 + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                 + "(SELECT m.content FROM pre_triage_message m WHERE m.session_id=s.session_id AND m.role='user' "
-                + "ORDER BY m.id ASC LIMIT 1) first_user_message, ps.episode_id, s.reason, s.red_flag, s.urgency_level, "
-                + "dep.name department, mr.id record_id, mr.status record_status, mr.present_illness, mr.assistant_exam, "
+                + "ORDER BY m.id ASC LIMIT 1) first_user_message, ps.episode_id, s.reason, s.red_flag, "
+                // urgency_level 由后端兜底：红旗为急诊，其余为常规分诊，前端不应看到空值
+                + "COALESCE(s.urgency_level, CASE WHEN s.red_flag=1 THEN 'EMERGENCY' ELSE 'ROUTINE' END) urgency_level, "
+                + "dep.name department, dep.name department_name, mr.id record_id, mr.status record_status, mr.present_illness, mr.assistant_exam, "
                 + "mr.diagnosis, mr.treatment, "
                 + "(SELECT ar.id FROM agent_run ar WHERE ar.session_id=s.session_id ORDER BY ar.id DESC LIMIT 1) agent_run_id "
                 + "FROM registration r LEFT JOIN patient_profile p ON p.id=r.patient_id "

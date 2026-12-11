@@ -94,7 +94,8 @@ INSERT INTO patient_profile (id, user_id, name, gender, age, allergic_history, p
 -- 患者演示余额：仅用于本地支付闭环演示，生产环境不得使用固定余额。
 UPDATE patient_profile SET balance=100.00 WHERE id IN (1, 2);
 
--- 6. 症状标签（20 个，细粒度）
+-- 6. 症状标签（20 个基础标签，细粒度）
+-- 说明：完整权威目录（81 个标签）由 ClinicalCatalogMigration 按 db/clinical_catalog.json 幂等补齐。
 INSERT INTO symptom_tag (id, name, department_id, description) VALUES
     (1,  '咳嗽咳痰',     1,  '呼吸道症状：干咳、湿咳、痰量与性状'),
     (2,  '喘息呼吸困难', 1,  '呼吸做功增加、哮鸣音、端坐呼吸'),
@@ -117,7 +118,8 @@ INSERT INTO symptom_tag (id, name, department_id, description) VALUES
     (19, '体重下降',     8,  '非刻意减重，需排查糖尿病甲亢肿瘤'),
     (20, '咽喉肿痛',     10, '急慢性咽炎、扁桃体炎');
 
--- 7. 危急征象规则（10 条，命中即硬转急诊科）
+-- 7. 危急征象规则（14 条基础规则，命中即硬转急诊科）
+-- 说明：完整权威目录（18 条）由 ClinicalCatalogMigration 按 db/clinical_catalog.json 幂等补齐。
 INSERT INTO red_flag_rule (id, name, keywords, level, advice) VALUES
     (1,  '急性胸痛',     '胸痛,压榨感,放射痛,濒死感',             1, '立即转急诊科，启动胸痛中心绿色通道，10 分钟内完成心电图'),
     (2,  '呼吸困难',     '呼吸困难,喘憋,紫绀,窒息感,端坐呼吸',   1, '立即转急诊科，评估气道、氧合，备气管插管'),
@@ -149,7 +151,8 @@ INSERT INTO mcp_tool (tool_code, name, description, param_schema, enabled, sort)
     ('knowledge_retrieve', '医学知识检索', '从医学知识库检索相关片段辅助分诊',
         '[{"name":"query","type":"string","required":true,"desc":"检索问句"},{"name":"top_k","type":"integer","required":false,"desc":"召回条数"}]', 1, 60);
 
--- 12. 症状→科室映射（28 条，二次核验与容错查询参考）
+-- 12. 症状→科室映射（50 条，二次核验与容错查询参考）
+-- 说明：权重口径为 60-100，由 ClinicalCatalogMigration 统一刷新；完整目录共 98 条。
 INSERT INTO symptom_department_map (symptom_keyword, department_id, weight) VALUES
     ('咳嗽', 1, 3), ('咳痰', 1, 2), ('哮喘', 1, 3), ('喘息', 1, 3), ('气促', 1, 2), ('咯血', 1, 3), ('慢阻肺', 1, 3),
     ('胸闷', 2, 3), ('胸痛', 2, 3), ('心悸', 2, 2), ('高血压', 2, 2), ('心律不齐', 2, 3), ('冠心病', 2, 3),
@@ -172,8 +175,9 @@ INSERT INTO ai_model_config (id, name, provider, base_url, model, purpose, promp
     (3, 'Qwen-Plus（备用对话）', 'dashscope', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus', 'CHAT',
      NULL, 0, 30);
 
--- 14. 循证知识库（4 个）+ 文档（7 个）+ 片段（30 个）
+-- 14. 循证知识库（4 个基础库）+ 文档（7 篇）+ 片段（30 个）
 -- 说明：这里只保存来源可追溯的中文摘要，不复制受版权保护的指南全文。
+-- 完整权威目录（8 个库 / 31 篇文档 / 82 个片段）由 ClinicalCatalogMigration 幂等补齐。
 INSERT INTO knowledge_base (id, name, description) VALUES
     (1, '呼吸系统疾病库', '哮喘、慢阻肺、肺炎等常见呼吸疾病诊疗要点'),
     (2, '心血管疾病库',   '高血压、冠心病、急性胸痛识别与处理'),

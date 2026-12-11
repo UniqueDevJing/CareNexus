@@ -4,13 +4,14 @@ import { FlaskConical, Pill, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
 import { Badge, Button, Drawer, EmptyState, Input, LoadingState, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
 
 export function NurseWorkstation() {
   const qc = useQueryClient()
-  const [tab, setTab] = useState('inbox')
+  const { tab, setTab } = useRouteTab('/triage', 'inbox')
   const [selectedItem, setSelectedItem] = useState<Row | null>(null)
   const [note, setNote] = useState('')
   const [examResultMap, setExamResultMap] = useState<Record<number, string>>({})
@@ -100,15 +101,18 @@ export function NurseWorkstation() {
                   {inboxRows.map(item => {
                     const sid = asNumber(item.suggestion_id)
                     const isRed = asNumber(item.red_flag) === 1
+                    // urgency_level 可能是空值（老数据未回填），此时按常规分诊呈现，
+                    // 不能把占位符直接甩给护士看。
+                    const urgency = asText(item.urgency_level, 'ROUTINE')
                     return (
                       <div key={sid} className="flex flex-wrap items-center justify-between gap-3 rounded border border-line bg-raised p-3 text-xs">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-ink">{asText(item.patient_name, '匿名患者')}</span>
-                            <Badge tone={isRed ? 'critical' : 'signal'}>{isRed ? '红旗高危' : humanStatus(asText(item.urgency_level))}</Badge>
-                            <Badge tone="neutral">建议：{asText(item.department_name)}</Badge>
+                            <Badge tone={isRed ? 'critical' : 'signal'}>{isRed ? '红旗高危' : humanStatus(urgency)}</Badge>
+                            <Badge tone="neutral">建议：{asText(item.department_name, '待定科室')}</Badge>
                           </div>
-                          <div className="text-ink-secondary">{asText(item.reason ?? item.complaint)}</div>
+                          <div className="text-ink-secondary">{asText(item.reason ?? item.complaint, '未记录分诊理由')}</div>
                         </div>
                         <Button size="xs" variant="primary" onClick={() => setSelectedItem(item)}>
                           审阅证据并处置

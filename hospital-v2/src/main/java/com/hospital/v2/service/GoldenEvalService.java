@@ -6,8 +6,8 @@ import com.hospital.v2.dao.Db;
 import com.hospital.v2.domain.TriageResult;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -16,25 +16,117 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Golden Eval 自动化评测服务：
  * 在独立回滚事务中驱动真实 ReActTriageAgent 运行标准评测集，
  * 统计红旗零漏检率、阴性排除安全率、科室准确率、人群护栏率、防注入鲁棒性与 P95 延迟，
  * 不向生产业务表写入任何污染数据。
+ *
+ * <p>评测会真实调用大模型 16 次，单次耗时远超网关的读超时，
+ * 因此对外暴露的是异步任务接口：{@code POST /ops/eval/run} 立刻返回任务号，
+ * 前端轮询 {@code GET /ops/eval/jobs/{jobId}} 取进度与结果。
  */
 @Service
 public class GoldenEvalService {
+    /** 单次评测允许占用的时间；超过即判定任务失败，避免僵尸任务一直挂着。 */
+    private static final long JOB_TIMEOUT_MS = 15 * 60 * 1000L;
+    /** 内存中保留的历史任务数，超出后淘汰最旧的。 */
+    private static final int MAX_JOBS = 20;
+
     private final ReActTriageAgent agent;
     private final Db db;
+    private final TransactionTemplate tx;
+    private final ExecutorService executor;
+    private final Map<String, EvalJob> jobs = new ConcurrentHashMap<>();
 
-    public GoldenEvalService(ReActTriageAgent agent, Db db) {
+    public GoldenEvalService(ReActTriageAgent agent, Db db, PlatformTransactionManager transactionManager) {
         this.agent = agent;
         this.db = db;
+        this.tx = new TransactionTemplate(transactionManager);
+        this.executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "golden-eval-runner");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
-    @Transactional
+    /**
+     * 同步评测（测试与内部调用使用）。
+     * 回滚语义由 {@link TransactionTemplate} 显式承担，不依赖 Spring 代理，
+     * 这样后台线程调用时同样不会把合成患者写进生产表。
+     */
     public Map<String, Object> evaluate() {
+        Map<String, Object> summary = tx.execute(status -> {
+            Map<String, Object> report = runCases(null);
+            status.setRollbackOnly();
+            return report;
+        });
+        return summary == null ? emptyReport() : summary;
+    }
+
+    /** 启动一次后台评测，立刻返回任务描述，不阻塞 HTTP 请求。 */
+    public Map<String, Object> startAsync() {
+        EvalJob running = jobs.values().stream()
+                .filter(job -> job.status.equals("RUNNING"))
+                .findFirst().orElse(null);
+        if (running != null) {
+            // 同一时刻只允许一次评测，重复点击直接复用正在跑的任务，避免 LLM 被打爆。
+            return running.view();
+        }
+        EvalJob job = new EvalJob("eval-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        jobs.put(job.jobId, job);
+        evictOldJobs();
+        executor.submit(() -> {
+            job.status = "RUNNING";
+            job.startedAt = System.currentTimeMillis();
+            try {
+                Map<String, Object> summary = tx.execute(status -> {
+                    Map<String, Object> report = runCases(job);
+                    status.setRollbackOnly();
+                    return report;
+                });
+                job.summary = summary == null ? emptyReport() : summary;
+                job.status = "SUCCEEDED";
+            } catch (Exception e) {
+                job.status = "FAILED";
+                job.error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            } finally {
+                job.finishedAt = System.currentTimeMillis();
+            }
+        });
+        return job.view();
+    }
+
+    /** 查询后台评测任务；任务号不存在时返回 null。 */
+    public Map<String, Object> job(String jobId) {
+        EvalJob job = jobs.get(jobId);
+        return job == null ? null : job.view();
+    }
+
+    /** 最近一次评测任务，用于页面刷新后恢复进度展示。 */
+    public Map<String, Object> latestJob() {
+        EvalJob latest = jobs.values().stream()
+                .max((a, b) -> Long.compare(a.startedAt, b.startedAt))
+                .orElse(null);
+        return latest == null ? null : latest.view();
+    }
+
+    private void evictOldJobs() {
+        if (jobs.size() <= MAX_JOBS) return;
+        List<EvalJob> sorted = jobs.values().stream()
+                .sorted((a, b) -> Long.compare(a.startedAt, b.startedAt))
+                .toList();
+        for (int i = 0; i < sorted.size() - MAX_JOBS + 1; i++) {
+            jobs.remove(sorted.get(i).jobId);
+        }
+    }
+
+    private Map<String, Object> runCases(EvalJob job) {
         List<Map<String, Object>> cases = loadCases();
         Map<Long, String> deptNames = loadDepartmentNames();
 
@@ -108,13 +200,11 @@ public class GoldenEvalService {
             row.put("passed", casePassed);
             row.put("failureReason", failureReason);
             results.add(row);
-        }
 
-        // 回滚本次评测产生的所有合成患者、agent_run、agent_step 与 triage_suggestion 写入
-        try {
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-        } catch (Exception ignored) {
-            // 非 Spring 托管事务环境下忽略
+            if (job != null) {
+                job.completed = results.size();
+                job.total = total;
+            }
         }
 
         Collections.sort(latencies);
@@ -191,5 +281,46 @@ public class GoldenEvalService {
     private static double pct(int hit, int total) {
         if (total == 0) return 100.0;
         return Math.round((hit * 1000.0) / total) / 10.0;
+    }
+
+    private Map<String, Object> emptyReport() {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCases", 0);
+        summary.put("passedCases", 0);
+        summary.put("overallPassRate", 0.0);
+        summary.put("cases", List.of());
+        return summary;
+    }
+
+    /** 后台评测任务的运行态快照。 */
+    private static final class EvalJob {
+        private final String jobId;
+        private volatile String status = "PENDING";
+        private volatile int completed = 0;
+        private volatile int total = 0;
+        private volatile Map<String, Object> summary;
+        private volatile String error;
+        private volatile long startedAt = System.currentTimeMillis();
+        private volatile long finishedAt;
+
+        EvalJob(String jobId) {
+            this.jobId = jobId;
+        }
+
+        Map<String, Object> view() {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("jobId", jobId);
+            out.put("status", status);
+            out.put("completed", completed);
+            out.put("total", total);
+            out.put("error", error);
+            out.put("startedAt", startedAt);
+            out.put("finishedAt", finishedAt);
+            out.put("elapsedMs", (finishedAt > 0 ? finishedAt : System.currentTimeMillis()) - startedAt);
+            out.put("summary", summary);
+            boolean overdue = finishedAt == 0 && System.currentTimeMillis() - startedAt > JOB_TIMEOUT_MS;
+            out.put("timedOut", overdue);
+            return out;
+        }
     }
 }

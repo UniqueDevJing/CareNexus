@@ -44,8 +44,27 @@ public class OpsController {
         return data == null ? Result.fail(404, "运行记录不存在") : Result.ok(data);
     }
 
+    /**
+     * 启动 Golden Eval 基准评测。
+     * 评测会真实驱动大模型跑完 16 个标准用例，耗时远超网关读超时，
+     * 因此这里只负责受理并返回任务号，结果由前端轮询 {@code /eval/jobs/{jobId}} 获取。
+     */
     @PostMapping("/eval/run")
-    public Result<?> runGoldenEval() { return Result.ok(goldenEval.evaluate()); }
+    public Result<?> runGoldenEval() { return Result.ok(goldenEval.startAsync()); }
+
+    /** 评测任务进度与结果。 */
+    @GetMapping("/eval/jobs/{jobId}")
+    public Result<?> goldenEvalJob(@PathVariable String jobId) {
+        Map<String, Object> job = goldenEval.job(jobId);
+        return job == null ? Result.fail(404, "评测任务不存在或已过期") : Result.ok(job);
+    }
+
+    /** 最近一次评测任务，用于页面刷新后恢复进度。 */
+    @GetMapping("/eval/jobs/latest")
+    public Result<?> latestGoldenEvalJob() {
+        Map<String, Object> job = goldenEval.latestJob();
+        return job == null ? Result.fail(404, "暂无评测任务") : Result.ok(job);
+    }
 
     @GetMapping("/audit")
     public Result<?> audit() { return Result.ok(db.query("SELECT id, operator, action, target, detail, create_time FROM operation_audit ORDER BY id DESC LIMIT 100", Map.of())); }

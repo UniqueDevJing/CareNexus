@@ -3,12 +3,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BarChart3, BookOpen, Search, ShieldAlert, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { asArray, asNumber, asRawText, asText, humanStatus, type Row } from '../lib/types'
+import { useRouteTab } from '../app/useRouteTab'
 import { Badge, Button, EmptyState, Input, MetricTile, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
+
+/** red_flag_rule.level：1 紧急硬拦截、2 高危需急诊评估、3 提示关注。 */
+const RED_FLAG_LEVELS: Record<string, { label: string; tone: 'critical' | 'caution' | 'neutral' }> = {
+  '1': { label: '紧急硬拦截', tone: 'critical' },
+  '2': { label: '高危转急诊', tone: 'caution' },
+  '3': { label: '提示关注', tone: 'neutral' }
+}
 
 export function GovernanceWorkstation() {
   const qc = useQueryClient()
-  const [tab, setTab] = useState('evidence')
+  const { tab, setTab } = useRouteTab('/clinical', 'evidence')
   const [ragQuery, setRagQuery] = useState('')
   const [ragHits, setRagHits] = useState<Row[]>([])
   const [docForm, setDocForm] = useState({ baseId: '1', title: '', content: '' })
@@ -86,6 +94,10 @@ export function GovernanceWorkstation() {
   const docs = asArray(evidence.data?.documents)
   const bases = asArray(evidence.data?.bases)
   const overview = (quality.data?.overview ?? {}) as Row
+  // 规则与症状标签都挂在 department 上，直接展示科室名，避免「科室 #7」这种半截信息
+  const departmentNames = new Map(
+    asArray(rules.data?.departments).map(d => [asNumber(d.id), asText(d.name, '未命名科室')])
+  )
 
   return (
     <div className="space-y-3">
@@ -191,7 +203,7 @@ export function GovernanceWorkstation() {
                         <Badge tone={st === 'CLINICIAN_APPROVED' ? 'verified' : st === 'SOURCE_VERIFIED' ? 'signal' : 'caution'}>
                           {humanStatus(st)}
                         </Badge>
-                        {asText(d.reviewed_by) ? <Badge tone="neutral">审核人：{asText(d.reviewed_by)}</Badge> : null}
+                        {asRawText(d.reviewed_by) ? <Badge tone="neutral">审核人：{asRawText(d.reviewed_by)}</Badge> : null}
                       </div>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-4">
@@ -226,25 +238,56 @@ export function GovernanceWorkstation() {
           </Panel>
         </TabsContent>
 
-        <TabsContent value="rules" className="mt-3">
+        <TabsContent value="rules" className="mt-3 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <MetricTile label="危急红旗规则" value={asArray(rules.data?.redFlags).length} tone="critical" />
+            <MetricTile label="症状标签" value={asArray(rules.data?.symptoms).length} tone="signal" />
+            <MetricTile label="症状科室映射" value={asArray(rules.data?.maps).length} tone="ai" />
+          </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <Panel>
-              <PanelHeader title={`危急红旗规则（${asArray(rules.data?.redFlags).length} 条）`} />
-              <div className="max-h-96 space-y-1.5 overflow-y-auto p-4 text-xs">
-                {asArray(rules.data?.redFlags).map((rf, i) => (
-                  <div key={i} className="rounded border border-critical-line bg-critical-wash/30 p-2.5">
-                    <div className="font-semibold text-critical">{asText(rf.rule_name ?? rf.keywords)}</div>
-                    <div className="mt-0.5 text-ink-secondary">{asText(rf.advice)}</div>
-                  </div>
-                ))}
+              <PanelHeader title={`危急红旗规则（${asArray(rules.data?.redFlags).length} 条）`} subtitle="命中任一关键词即硬转急诊科，由规则引擎裁决，模型不得自行断言" />
+              <div
+                className="max-h-96 space-y-1.5 overflow-y-auto p-4 text-xs"
+                tabIndex={0}
+                role="region"
+                aria-label="危急红旗规则列表"
+              >
+                {asArray(rules.data?.redFlags).map((rf, i) => {
+                  const level = RED_FLAG_LEVELS[String(asNumber(rf.level))] ?? RED_FLAG_LEVELS['3']
+                  return (
+                    <div key={i} className="rounded border border-critical-line bg-critical-wash/30 p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {/* 后端列名是 name，不是 rule_name；读错会把整串关键词当成标题 */}
+                        <span className="font-semibold text-critical">{asText(rf.name ?? rf.rule_name, '未命名规则')}</span>
+                        <Badge tone={level.tone}>{level.label}</Badge>
+                      </div>
+                      <div className="mt-1 text-[11px] text-ink-tertiary">
+                        触发词：{asText(rf.keywords, '未配置关键词')}
+                      </div>
+                      <div className="mt-0.5 text-ink-secondary">{asText(rf.advice, '未配置处置建议')}</div>
+                    </div>
+                  )
+                })}
               </div>
             </Panel>
 
             <Panel>
-              <PanelHeader title={`症状标签库（${asArray(rules.data?.symptoms).length} 个）`} />
-              <div className="flex max-h-96 flex-wrap gap-1.5 overflow-y-auto p-4">
+              <PanelHeader title={`症状标签库（${asArray(rules.data?.symptoms).length} 个）`} subtitle="标签只表达症状与归属科室，不做诊断结论" />
+              <div
+                className="max-h-96 space-y-1.5 overflow-y-auto p-4"
+                tabIndex={0}
+                role="region"
+                aria-label="症状标签列表"
+              >
                 {asArray(rules.data?.symptoms).map((s, i) => (
-                  <Badge key={i} tone="neutral">{asText(s.name)}</Badge>
+                  <div key={i} className="flex items-start justify-between gap-2 rounded border border-line bg-raised px-2.5 py-1.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-ink">{asText(s.name)}</div>
+                      <div className="text-[11px] text-ink-tertiary">{asText(s.description, '暂无描述')}</div>
+                    </div>
+                    <Badge tone="neutral">{departmentNames.get(asNumber(s.department_id)) ?? '待归属'}</Badge>
+                  </div>
                 ))}
               </div>
             </Panel>

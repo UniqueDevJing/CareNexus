@@ -44,6 +44,33 @@ test('Console 页面不得伪造置信度、可挂号状态或证据时间', () 
   }
 })
 
+/**
+ * asText() 对空值返回兜底符 '—'，因此它永远为真值。
+ * 拿它做「有没有内容」的真假判断，会把空字段渲染成 "审核人：—" 这类裸占位符——
+ * 正是用户截图里那类刺眼的「-」符号。
+ * 此类判断必须使用 asRawText()（返回空串而非兜底符）。
+ */
+test('占位符不得用 asText 做真假判断', () => {
+  const files: string[] = []
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) walk(path)
+      else if (/\.tsx?$/.test(path)) files.push(path)
+    }
+  }
+  walk('src/workstations')
+
+  // 匹配「条件判断里直接调用 asText(...)」的写法
+  const guardPattern = /(?<![A-Za-z0-9_.])asText\([^()]*\)\s*\?/g
+
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8')
+    const hits = source.match(guardPattern)
+    expect(hits, `${file} 不得用 asText(...) 做真假判断，请改用 asRawText(...)`).toBeNull()
+  }
+})
+
 /** 真实角色路由：医生进入病案控制台，患者进入我的就医。 */
 test('医生与患者分别落到各自的工作面', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', '窄屏下病案脊收进抽屉，由移动端用例覆盖')

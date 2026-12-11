@@ -216,7 +216,8 @@ public class PatientController {
         Map<String, Object> suggestion = db.queryOne(
                 "SELECT s.id AS suggestion_id, s.run_id, s.department_id, dep.name AS department_name, dep.location_guide, "
                         + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, "
-                        + "s.urgency_level, s.alt_department_id, alt.name AS alt_department_name, s.alt_condition, s.pre_visit_advice, "
+                        + "COALESCE(s.urgency_level, CASE WHEN s.red_flag=1 THEN 'EMERGENCY' ELSE 'ROUTINE' END) urgency_level, "
+                        + "s.alt_department_id, alt.name AS alt_department_name, s.alt_condition, s.pre_visit_advice, "
                         + "s.reason, s.status, s.registered, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time "
                 + "FROM triage_suggestion s "
                 + "LEFT JOIN department dep ON dep.id=s.department_id "

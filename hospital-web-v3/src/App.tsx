@@ -76,6 +76,8 @@ const useSession = create<SessionState>(set => ({
 export default function App() {
   const navigate = useNavigate()
   const setUser = useSession(s => s.setUser)
+  // 全站单轨暗色：useTheme 负责把 data-theme 写到 <html> 上，登录页同样生效
+  useTheme()
 
   const handleSignedIn = (user: User) => {
     setUser(user)
@@ -148,7 +150,6 @@ function Protected() {
 function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const { theme, toggle } = useTheme(user.role)
   const care = useCareSize(user.role === 'patient')
   const workspace = workspaceFor(user.role)
 
@@ -172,29 +173,28 @@ function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
       user={user}
       nav={nav}
       commands={commands}
-      theme={theme}
-      onToggleTheme={toggle}
       onLogout={onLogout}
       careToggle={user.role === 'patient' ? care : undefined}
     >
       <ErrorBoundary>
         <Suspense fallback={<LoadingState />}>
           <Routes>
-            <Route path="/doctor" element={<Gate user={user} role="doctor"><DoctorWorkstation /></Gate>} />
-            <Route path="/frontdesk" element={<Gate user={user} role="receptionist"><FrontdeskWorkstation /></Gate>} />
-            <Route path="/triage" element={<Gate user={user} role="triage_nurse"><NurseWorkstation /></Gate>} />
-            <Route path="/care" element={<Gate user={user} role="patient"><PatientWorkstation /></Gate>} />
-            <Route path="/ops" element={<Gate user={user} role="ops_admin"><OpsWorkstation /></Gate>} />
-            <Route path="/clinical" element={<Navigate to="/clinical/rules" replace />} />
-            <Route path="/clinical/rules" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
-            <Route path="/clinical/evidence" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
-            <Route path="/clinical/quality" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
+            <Route path="/doctor" element={<Navigate to="/doctor/emr" replace />} />
+            <Route path="/doctor/:tab" element={<Gate user={user} role="doctor"><DoctorWorkstation /></Gate>} />
+            <Route path="/frontdesk" element={<Navigate to="/frontdesk/requests" replace />} />
+            <Route path="/frontdesk/:tab" element={<Gate user={user} role="receptionist"><FrontdeskWorkstation /></Gate>} />
+            <Route path="/triage" element={<Navigate to="/triage/inbox" replace />} />
+            <Route path="/triage/:tab" element={<Gate user={user} role="triage_nurse"><NurseWorkstation /></Gate>} />
+            <Route path="/care" element={<Navigate to="/care/triage" replace />} />
+            <Route path="/care/:tab" element={<Gate user={user} role="patient"><PatientWorkstation /></Gate>} />
+            <Route path="/ops" element={<Navigate to="/ops/traces" replace />} />
+            <Route path="/ops/:tab" element={<Gate user={user} role="ops_admin"><OpsWorkstation /></Gate>} />
+            <Route path="/clinical" element={<Navigate to="/clinical/evidence" replace />} />
+            <Route path="/clinical/:tab" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
 
-            <Route path="/doctor/queue" element={<Navigate to="/doctor" replace />} />
-            <Route path="/frontdesk/requests" element={<Navigate to="/frontdesk" replace />} />
-            <Route path="/triage/inbox" element={<Navigate to="/triage" replace />} />
-            <Route path="/patient/*" element={<Navigate to="/care" replace />} />
-            <Route path="/ops/*" element={<Navigate to="/ops" replace />} />
+            {/* 旧深链继续可用，避免历史书签落到 404 */}
+            <Route path="/doctor/queue" element={<Navigate to="/doctor/emr" replace />} />
+            <Route path="/patient/*" element={<Navigate to="/care/triage" replace />} />
 
             <Route path="*" element={<Navigate to={workspace.nav[0].path} replace />} />
           </Routes>

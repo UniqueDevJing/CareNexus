@@ -1,0 +1,1689 @@
+{
+ "symptomTags": [
+  {
+   "name": "呕血",
+   "departmentId": 5,
+   "description": "呕吐鲜血或咖啡样物，急诊消化道出血红旗征象"
+  },
+  {
+   "name": "黑便",
+   "departmentId": 5,
+   "description": "柏油样黑便，提示上消化道出血风险"
+  },
+  {
+   "name": "严重外伤",
+   "departmentId": 5,
+   "description": "高处坠落、车祸撞击或开放性出血伤口"
+  },
+  {
+   "name": "高热惊厥",
+   "departmentId": 7,
+   "description": "儿童高热伴抽搐或精神萎靡"
+  },
+  {
+   "name": "小儿腹泻",
+   "departmentId": 7,
+   "description": "儿童水样便或粘液便伴脱水风险"
+  },
+  {
+   "name": "小儿喘息",
+   "departmentId": 7,
+   "description": "儿童呼吸急促、三凹征或夜间喘鸣"
+  },
+  {
+   "name": "腹胀纳差",
+   "departmentId": 3,
+   "description": "上腹饱胀、早饱或食欲减退"
+  },
+  {
+   "name": "肢体麻木",
+   "departmentId": 4,
+   "description": "单侧或双侧肢体麻木无力，需排查脑卒中或颈腰椎病变"
+  },
+  {
+   "name": "睡眠障碍",
+   "departmentId": 4,
+   "description": "长期入睡困难、早醒或睡眠节律紊乱"
+  },
+  {
+   "name": "抽搐震颤",
+   "departmentId": 4,
+   "description": "肢体不自主抖动或局灶性抽搐"
+  },
+  {
+   "name": "心悸心慌",
+   "departmentId": 2,
+   "description": "自觉心跳加快、漏搏或心前区不适"
+  },
+  {
+   "name": "下肢水肿",
+   "departmentId": 2,
+   "description": "双下肢凹陷性水肿，需排查心衰或肾源性水肿"
+  },
+  {
+   "name": "咽干咽痒",
+   "departmentId": 1,
+   "description": "刺激性干咳伴咽部不适"
+  },
+  {
+   "name": "甲状腺肿大",
+   "departmentId": 8,
+   "description": "颈前区肿大伴心慌、手抖或怕热多汗"
+  },
+  {
+   "name": "颈肩痛",
+   "departmentId": 6,
+   "description": "颈部僵硬酸痛伴上肢放射性麻木"
+  },
+  {
+   "name": "外伤骨折",
+   "departmentId": 6,
+   "description": "跌倒扭伤后局部剧痛、肿胀及活动障碍"
+  },
+  {
+   "name": "转移性右下腹痛",
+   "departmentId": 9,
+   "description": "脐周转移至右下腹压痛反跳痛，需排查急性阑尾炎"
+  },
+  {
+   "name": "肛周疼痛便血",
+   "departmentId": 9,
+   "description": "排便疼痛伴鲜血滴落或肛周肿物"
+  },
+  {
+   "name": "甲状腺结节评估",
+   "departmentId": 9,
+   "description": "体检发现甲状腺结节或乳腺结节需外科评估"
+  },
+  {
+   "name": "鼻塞流涕",
+   "departmentId": 10,
+   "description": "鼻腔通气不畅、清水样或脓性鼻涕"
+  },
+  {
+   "name": "耳鸣听力下降",
+   "departmentId": 10,
+   "description": "单侧或双侧耳鸣、耳闷或突发听力下降"
+  },
+  {
+   "name": "声嘶咽痛",
+   "departmentId": 10,
+   "description": "声音嘶哑伴吞咽疼痛"
+  },
+  {
+   "name": "孕期腹痛流血",
+   "departmentId": 11,
+   "description": "妊娠期阴道流血或下腹阵痛，需立即妇产/急诊评估"
+  },
+  {
+   "name": "月经紊乱",
+   "departmentId": 11,
+   "description": "经期延长、闭经或经量异常增多"
+  },
+  {
+   "name": "下腹坠胀白带异常",
+   "departmentId": 11,
+   "description": "盆腔炎或妇科炎症常见表现"
+  },
+  {
+   "name": "皮疹风团",
+   "departmentId": 12,
+   "description": "皮肤红斑、风团伴明显瘙痒（荨麻疹/过敏）"
+  },
+  {
+   "name": "湿疹瘙痒",
+   "departmentId": 12,
+   "description": "皮肤干燥脱屑、丘疹伴反复瘙痒"
+  },
+  {
+   "name": "皮肤红肿化脓",
+   "departmentId": 12,
+   "description": "局部皮肤疖肿或感染渗液"
+  },
+  {
+   "name": "眼红眼痛",
+   "departmentId": 13,
+   "description": "结膜充血、畏光流泪或眼部异物感"
+  },
+  {
+   "name": "视力模糊",
+   "departmentId": 13,
+   "description": "视物不清、视野缺损或眼前黑影飘动"
+  },
+  {
+   "name": "眼胀伴头痛",
+   "departmentId": 13,
+   "description": "眼压升高表现，需排查急性闭角型青光眼"
+  },
+  {
+   "name": "喘憋",
+   "departmentId": 1,
+   "description": "呼吸费力伴胸闷气短"
+  },
+  {
+   "name": "眼干涩异物感",
+   "departmentId": 13,
+   "description": "眼干涩、异物感、烧灼感，需排查干眼与睑缘炎"
+  },
+  {
+   "name": "眼睑红肿疼痛",
+   "departmentId": 13,
+   "description": "眼睑局部红肿压痛，常见麦粒肿与睑腺炎"
+  },
+  {
+   "name": "飞蚊闪光感",
+   "departmentId": 13,
+   "description": "突发飞蚊、闪光感或视野幕帘遮挡，需排查视网膜脱离"
+  },
+  {
+   "name": "鼻出血",
+   "departmentId": 10,
+   "description": "单侧或反复鼻出血，需排查鼻前区损伤与凝血异常"
+  },
+  {
+   "name": "耳痛流脓",
+   "departmentId": 10,
+   "description": "耳痛伴耳道流脓、听力下降，需排查中耳炎与胆脂瘤"
+  },
+  {
+   "name": "咽部异物感",
+   "departmentId": 10,
+   "description": "咽部异物感、吞咽梗阻感，需排查咽炎与鼻后滴流"
+  },
+  {
+   "name": "带状疱疹",
+   "departmentId": 12,
+   "description": "沿单侧神经节段分布的水疱伴神经痛，需尽早抗病毒"
+  },
+  {
+   "name": "皮肤紫癜",
+   "departmentId": 12,
+   "description": "可压退不褪色的紫癜，需排查血小板与凝血异常"
+  },
+  {
+   "name": "脱发",
+   "departmentId": 12,
+   "description": "弥漫性或斑片状脱发，需排查甲状腺与免疫相关病因"
+  },
+  {
+   "name": "停经与早孕反应",
+   "departmentId": 11,
+   "description": "停经后恶心乏力等早孕表现，需评估妊娠与异位妊娠"
+  },
+  {
+   "name": "外阴瘙痒",
+   "departmentId": 11,
+   "description": "外阴瘙痒伴分泌物异常，需排查阴道炎与外阴白斑"
+  },
+  {
+   "name": "盆腔包块",
+   "departmentId": 11,
+   "description": "妇科检查或超声提示盆腔包块，需鉴别卵巢囊肿与肿瘤"
+  },
+  {
+   "name": "胆囊炎右上腹痛",
+   "departmentId": 9,
+   "description": "右上腹持续痛并向肩背放射，需排查急性胆囊炎"
+  },
+  {
+   "name": "乳腺肿块",
+   "departmentId": 9,
+   "description": "乳腺可触及肿块伴乳头溢液，需乳腺专科评估"
+  },
+  {
+   "name": "腹股沟疝",
+   "departmentId": 9,
+   "description": "腹股沟包块在用力时突出、平卧回纳，需外科评估"
+  },
+  {
+   "name": "足跟痛",
+   "departmentId": 6,
+   "description": "晨起第一步足跟疼痛明显，常见跟痛症与足底筋膜炎"
+  },
+  {
+   "name": "跛行与关节畸形",
+   "departmentId": 6,
+   "description": "行走疼痛伴跛行或关节变形，需排查骨关节炎与畸形"
+  },
+  {
+   "name": "低血糖表现",
+   "departmentId": 8,
+   "description": "心慌、出冷汗、饥饿感甚至意识障碍，需即时补糖并排查用药"
+  },
+  {
+   "name": "甲减怕冷乏力",
+   "departmentId": 8,
+   "description": "怕冷、乏力、颜面浮肿，需排查甲状腺功能减退"
+  },
+  {
+   "name": "便秘",
+   "departmentId": 3,
+   "description": "排便次数减少、粪便干结，需排查功能性便秘与器质性梗阻"
+  },
+  {
+   "name": "吞咽困难",
+   "departmentId": 3,
+   "description": "吞咽哽噎感或进食困难，需排查食管器质性病变"
+  },
+  {
+   "name": "黄疸",
+   "departmentId": 3,
+   "description": "皮肤巩膜黄染，需排查肝胆系统疾病与溶血"
+  },
+  {
+   "name": "夜间阵发性呼吸困难",
+   "departmentId": 2,
+   "description": "夜间憋醒、端坐呼吸，需排查左心衰竭"
+  },
+  {
+   "name": "心前区不适",
+   "departmentId": 2,
+   "description": "心前区闷胀或不适感，需与急性冠脉综合征鉴别"
+  },
+  {
+   "name": "晕厥",
+   "departmentId": 5,
+   "description": "短暂意识丧失伴自行恢复，需排查心源性晕厥与神经体位性低血压"
+  },
+  {
+   "name": "持续大量出血",
+   "departmentId": 5,
+   "description": "持续出血不止或短时间内大量失血，属急诊红旗"
+  },
+  {
+   "name": "儿童食欲不振",
+   "departmentId": 7,
+   "description": "儿童长期食欲下降伴体重不增，需评估生长与喂养问题"
+  },
+  {
+   "name": "儿童皮疹",
+   "departmentId": 7,
+   "description": "儿童出疹伴发热，需排查手足口、猩红热与过敏"
+  },
+  {
+   "name": "打鼾与睡眠呼吸暂停",
+   "departmentId": 1,
+   "description": "夜间打鼾伴日间嗜睡，需排查阻塞性睡眠呼吸暂停"
+  }
+ ],
+ "redFlagRules": [
+  {
+   "name": "蛛网膜下腔出血",
+   "keywords": "雷击样头痛,爆裂样头痛,蛛网膜下腔出血",
+   "level": 1,
+   "advice": "立即转急诊或神经外科，急查头颅CT，必要时腰椎穿刺，严禁按普通头痛在门诊候诊"
+  },
+  {
+   "name": "重症中暑（热射病）",
+   "keywords": "热射病,重症中暑,高温昏迷,核心体温超过40度",
+   "level": 1,
+   "advice": "立即转急诊，快速降温与液体复苏同步进行，警惕多器官功能障碍"
+  },
+  {
+   "name": "感染性休克",
+   "keywords": "感染性休克,脓毒症,感染性休克伴血压下降",
+   "level": 1,
+   "advice": "立即转急诊，启动脓毒症集束化处理，血培养与乳酸检测同步送检"
+  },
+  {
+   "name": "急性闭角型青光眼",
+   "keywords": "突发眼痛伴视力骤降,眼球胀痛伴恶心,虹视伴视力下降",
+   "level": 2,
+   "advice": "急诊眼科，先降眼压再散瞳，禁止自行使用散瞳眼药"
+  }
+ ],
+ "knowledgeBases": [
+  {
+   "name": "消化系统疾病库",
+   "description": "中华医学会消化病学分会等权威指南摘要，覆盖急性腹痛、胃食管反流、消化性溃疡及消化道出血鉴别"
+  },
+  {
+   "name": "神经系统疾病库",
+   "description": "中华医学会神经病学分会权威指南，覆盖急性脑卒中识别、偏头痛及眩晕鉴别"
+  },
+  {
+   "name": "妇产与急危重症库",
+   "description": "中华医学会妇产科学分会与急诊医学分会临床路径，覆盖妊娠期急症与急危重症分诊"
+  },
+  {
+   "name": "皮肤五官与骨科库",
+   "description": "中华医学会皮肤性病学、骨科学、耳鼻咽喉头颈外科及眼科学常见门诊诊疗要点"
+  }
+ ],
+ "knowledgeDocs": [
+  {
+   "title": "中国特应性皮炎诊疗指南",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会皮肤性病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2024/2/1/guideline_ad.html",
+   "sourceVersion": "2024版",
+   "jurisdiction": "中国大陆",
+   "population": "慢性复发性湿疹瘙痒患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "临床负责人审核通过",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-01-01",
+     "content": "对称性屈侧皮肤干燥、苔藓样变伴剧烈瘙痒反复发作者，提示特应性皮炎，基础治疗为规律保湿修复皮肤屏障并外用局部抗炎药膏。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国特应性皮炎诊疗指南-01",
+     "content": "特应性皮炎常与过敏性鼻炎、哮喘构成过敏进程；出现哮喘样喘息、反复呼吸道感染或全身大面积皮疹伴发热时需转专科评估。"
+    },
+    {
+     "sectionRef": "用药边界",
+     "citationKey": "中国特应性皮炎诊疗指南-02",
+     "content": "外用糖皮质激素的强度选择、面部与皱褶部位的特殊用药以及系统治疗，均需由皮肤科医生按病情分层决定，患者不应自行长期使用激素药膏。"
+    }
+   ]
+  },
+  {
+   "title": "中国心房颤动诊断和治疗指南",
+   "base": "心血管疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会心血管病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2024/1/10/guideline_af.html",
+   "sourceVersion": "2024版",
+   "jurisdiction": "中国大陆",
+   "population": "阵发性心悸、脉搏不齐患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "临床负责人审核通过",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-02-01",
+     "content": "心悸伴脉搏绝对不齐、心率明显增快者需排查心房颤动，重点评估 CHA2DS2-VASc 卒中风险并规范抗凝。"
+    },
+    {
+     "sectionRef": "诊断要点",
+     "citationKey": "中国心房颤动诊断和治疗指南-01",
+     "content": "心房颤动确诊依赖心电图或动态心电图记录，不能仅凭脉搏“绝对不齐”的主观描述；需同时评估卒中与出血风险、甲状腺功能及合并症。"
+    },
+    {
+     "sectionRef": "处置边界",
+     "citationKey": "中国心房颤动诊断和治疗指南-02",
+     "content": "新发心悸伴胸闷、黑矇或晕厥属于急诊红旗，需立即就医；抗凝与抗心律失常药物必须由医生评估出血风险后开具，不可自行服用或停药。"
+    }
+   ]
+  },
+  {
+   "title": "急性肾绞痛与泌尿系结石急诊分诊专家共识",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会急诊医学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/9/18/guideline_urolithiasis.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "突发腰腹部绞痛伴血尿患者",
+   "evidenceGrade": "1B",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "已核验批准",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-03-01",
+     "content": "突发单侧腰背部剧烈绞痛并向会阴部放射、伴恶心呕吐或肉眼血尿者，典型提示输尿管结石肾绞痛，应优先急诊镇痛解痉并完善泌尿系超声。"
+    },
+    {
+     "sectionRef": "鉴别要点",
+     "citationKey": "急性肾绞痛与泌尿系结石急诊分诊专家共识-01",
+     "content": "腰腹痛伴发热、寒战或尿路刺激症状时需警惕急性肾盂肾炎或梗阻合并感染，单纯镇痛可能延误抗感染与引流时机。"
+    },
+    {
+     "sectionRef": "处置边界",
+     "citationKey": "急性肾绞痛与泌尿系结石急诊分诊专家共识-02",
+     "content": "突发肾绞痛伴意识改变、休克或无法排尿者属急诊，需立即急诊外科处理；不宜在无影像学依据时长期自行服用止痛药。"
+    }
+   ]
+  },
+  {
+   "title": "中国甲状腺功能亢进症和甲状腺结节诊治指南",
+   "base": "内分泌疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会内分泌学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/8/5/guideline_thyroid.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "心慌怕热消瘦或颈前区结节患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "已核验批准",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-04-01",
+     "content": "心慌手抖、怕热多汗、食欲亢进伴体重下降或甲状腺肿大者，高度提示甲状腺功能亢进症，建议内分泌科检测 FT3、FT4、TSH 及甲状腺超声。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国甲状腺功能亢进症和甲状腺结节诊治指南-01",
+     "content": "心悸伴明显消瘦、持续高热、心房颤动或甲状腺危象表现（高热、呕吐、心率极快伴意识改变）属急诊红旗，需立即急诊处理。"
+    },
+    {
+     "sectionRef": "结节评估",
+     "citationKey": "中国甲状腺功能亢进症和甲状腺结节诊治指南-02",
+     "content": "甲状腺结节需结合超声分级、甲状腺功能与细针穿刺指征综合判断，随访间隔应按结节风险分层确定，不宜自行判断“良性”并长期不复查。"
+    }
+   ]
+  },
+  {
+   "title": "中国儿童急性感染性腹泻病临床实践指南",
+   "base": "儿科疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会儿科学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/2/14/guideline_ped_diarrhea.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "0-14岁腹泻伴脱水评估患儿",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "已核验批准",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-05-01",
+     "content": "儿童急性腹泻需重点评估哭时无泪、眼窝凹陷、尿量减少等脱水征象，轻中度脱水首选低渗口服补液盐（ORS），若出现高热、脓血便或精神萎靡立即转儿科急诊。"
+    },
+    {
+     "sectionRef": "家庭处理",
+     "citationKey": "中国儿童急性感染性腹泻病临床实践指南-01",
+     "content": "轻中度脱水首选低渗口服补液盐（ORS）少量多次饮用，并继续喂养；不使用含高浓度糖分的饮料补液，以免加重渗透性腹泻。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国儿童急性感染性腹泻病临床实践指南-02",
+     "content": "出现高热、脓血便、频繁呕吐无法口服补液、精神萎靡或尿量明显减少时，须立即转儿科急诊，不能继续居家观察。"
+    }
+   ]
+  },
+  {
+   "title": "中国成人急性感染性腹泻病诊疗专家共识",
+   "base": "消化系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会消化病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2022/11/20/guideline_diarrhea.html",
+   "sourceVersion": "2022版",
+   "jurisdiction": "中国大陆",
+   "population": "成人急性水样便或黏液便患者",
+   "evidenceGrade": "1B",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "已核验批准",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-06-01",
+     "content": "成人急性水样便无发热脓血者多为病毒性或轻症细菌性胃肠炎，治疗核心为口服补液盐预防脱水及蒙脱石散保护肠黏膜，不盲目滥用广谱抗菌药。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国成人急性感染性腹泻病诊疗专家共识-01",
+     "content": "高热、脓血便、持续剧烈腹痛、板状腹或每日水样便超过 6 次并伴脱水者需立即就医，警惕侵袭性细菌感染与中毒性巨结肠。"
+    },
+    {
+     "sectionRef": "处置边界",
+     "citationKey": "中国成人急性感染性腹泻病诊疗专家共识-02",
+     "content": "抗菌药物使用需结合粪便性状、近期抗菌药暴露与旅行史由医生判断；过度使用广谱抗菌药会造成耐药与菌群紊乱。"
+    }
+   ]
+  },
+  {
+   "title": "稳定性冠心病与急性冠脉综合征门诊筛查指南",
+   "base": "心血管疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会心血管病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/7/12/guideline_cad_acs.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "成人劳力性胸闷胸痛患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "已核验批准",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-07-01",
+     "content": "冠心病二级预防核心包括阿司匹林抗血小板（排查消化道出血与水杨酸过敏）及他汀类调脂稳斑块治疗（如阿托伐他汀）。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-07-02",
+     "content": "劳力性胸骨后闷痛、休息或含服硝酸甘油数分钟缓解者，符合稳定型心绞痛特征，建议心血管内科完善心电图、心脏超声及冠脉CTA；若静息胸痛持续>20分钟伴大汗濒死感，立即启动胸痛中心急诊绿色通道。"
+    },
+    {
+     "sectionRef": "用药边界",
+     "citationKey": "稳定性冠心病与急性冠脉综合征门诊筛查指南-01",
+     "content": "阿司匹林与他汀类需长期服用并定期复查肝功能与肌酸激酶；出现消化道出血、黑便或肌痛、乏力时应及时就诊调整方案。"
+    },
+    {
+     "sectionRef": "随访管理",
+     "citationKey": "稳定性冠心病与急性冠脉综合征门诊筛查指南-02",
+     "content": "二级预防还包括戒烟限酒、血压血糖血脂综合管理与心脏康复；症状控制良好不等于可以停药，随访调整必须由心血管专科完成。"
+    }
+   ]
+  },
+  {
+   "title": "中国成人社区获得性肺炎诊断和治疗指南",
+   "base": "呼吸系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会呼吸病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/3/1/guideline_cap.html",
+   "sourceVersion": "2023修订版",
+   "jurisdiction": "中国大陆",
+   "population": "成人发热咳嗽伴肺部浸润影患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "已核验批准",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-08-01",
+     "content": "成人发热伴咳嗽咳脓痰、胸膜性胸痛或听诊湿啰音者，提示社区获得性肺炎（CAP），首诊呼吸内科；若呼吸频率>=30次/分、指氧饱和度<90%或意识障碍，须立即急诊收治。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-08-02",
+     "content": "轻症 CAP 患者门诊经验性抗感染可结合大环内酯类或呼吸喹诺酮类评估，同时常规排查青霉素/头孢过敏史，避免交叉过敏风险。"
+    },
+    {
+     "sectionRef": "重症征象",
+     "citationKey": "中国成人社区获得性肺炎诊断和治疗指南-01",
+     "content": "呼吸频率≥30 次/分、指氧饱和度<90%、意识障碍或需机械通气提示重症肺炎，属急诊收治指征，不宜在普通门诊按普通感冒处理。"
+    },
+    {
+     "sectionRef": "随访管理",
+     "citationKey": "中国成人社区获得性肺炎诊断和治疗指南-02",
+     "content": "治疗结束后需评估症状缓解与影像吸收情况；持续发热或咳嗽加重者应复诊并排查肺栓塞、肺结核与肿瘤等合并病因。"
+    }
+   ]
+  },
+  {
+   "title": "急性咽喉炎、中耳炎与红眼症门诊鉴别要点",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会耳鼻咽喉头颈外科学分会 / 眼科学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/5/8/guideline_ent_oph.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "咽痛、耳鸣、眼红视物模糊患者",
+   "evidenceGrade": "2A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-09-01",
+     "content": "急性咽痛、吞咽痛伴扁桃体红肿但无呼吸困难及张口受限者，可就诊耳鼻喉科或呼吸内科；若出现声音嘶哑伴吸气性呼吸困难需警惕急性会厌炎（急诊）。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-09-02",
+     "content": "眼红、眼痛、异物感或突发视力下降、视物模糊，应及时就诊眼科，排查急性结膜炎、角膜炎或急性闭角型青光眼（伴剧烈眼胀头痛需急诊）。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "急性咽喉炎、中耳炎与红眼症门诊鉴别要点-01",
+     "content": "声音嘶哑伴吸气性呼吸困难、吞咽困难不能进食或流涎提示急性会厌炎，属急诊；张口困难伴高热需警惕扁桃体周围脓肿。"
+    },
+    {
+     "sectionRef": "用药边界",
+     "citationKey": "急性咽喉炎、中耳炎与红眼症门诊鉴别要点-02",
+     "content": "中耳炎鼓膜穿孔者禁用耳部滴耳液；红眼患者不得自行使用含激素或抗生素的复方滴眼液，需先由眼科明确病因。"
+    }
+   ]
+  },
+  {
+   "title": "非特异性下腰痛与急性腰扭伤诊治指南",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会骨科学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2022/8/18/guideline_lbp.html",
+   "sourceVersion": "2022版",
+   "jurisdiction": "中国大陆",
+   "population": "成人腰痛、下肢放射痛患者",
+   "evidenceGrade": "1B",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-10-01",
+     "content": "单纯腰痛不伴下肢麻木放射痛、大小便功能障碍者，多为急性腰肌劳损或退行性变，建议骨科门诊评估，避免久坐及负重；若伴下肢放射痛（坐骨神经痛）需排查腰椎间盘突出症。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-10-02",
+     "content": "高处坠落、车祸或明确外伤后出现畸形、不能负重或剧痛者，需立即急诊科/骨科急诊排除骨折或内脏损伤。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "非特异性下腰痛与急性腰扭伤诊治指南-01",
+     "content": "腰痛伴发热、体重下降、既往肿瘤或免疫抑制病史者需排查感染与肿瘤性腰痛，不能按普通腰肌劳损处理。"
+    },
+    {
+     "sectionRef": "就医边界",
+     "citationKey": "非特异性下腰痛与急性腰扭伤诊治指南-02",
+     "content": "出现下肢无力、会阴麻木或大小便功能障碍提示马尾综合征，属急诊外科指征，须立即就医。"
+    }
+   ]
+  },
+  {
+   "title": "中国荨麻疹与急性过敏性皮炎诊疗指南",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会皮肤性病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2022/10/12/guideline_urticaria.html",
+   "sourceVersion": "2022版",
+   "jurisdiction": "中国大陆",
+   "population": "皮疹、风团、瘙痒患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-11-01",
+     "content": "皮肤出现风团、红斑伴剧烈瘙痒且24小时内此起彼伏者，多为急性荨麻疹，首诊皮肤科，一线推荐二代非镇静抗组胺药（如氯雷他定）；若伴喉头水肿、呼吸困难或血压下降则属过敏性休克，必须立即急诊抢救。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-11-02",
+     "content": "局部皮肤红肿热痛伴脓性分泌物，提示细菌性皮肤软组织感染，可于皮肤科或普外科门诊清创评估。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国荨麻疹与急性过敏性皮炎诊疗指南-01",
+     "content": "风团伴喉头水肿、声音嘶哑、呼吸困难、血压下降或意识改变属过敏性休克，必须立即急诊抢救。"
+    },
+    {
+     "sectionRef": "用药边界",
+     "citationKey": "中国荨麻疹与急性过敏性皮炎诊疗指南-02",
+     "content": "二代非镇静抗组胺药需按医嘱规律服用而非症状发作时自行加量；糖皮质激素与免疫抑制剂的使用必须由皮肤科医生决定。"
+    }
+   ]
+  },
+  {
+   "title": "妊娠期腹痛与阴道流血急诊处置规范",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会妇产科学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/4/20/guideline_ob_emergency.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "育龄期妊娠女性",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-12-01",
+     "content": "妊娠期单纯无痛性常规产检、胎动正常且明确否认出血与腹痛者，可按常规妇产科门诊预约就诊。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-12-02",
+     "content": "【孕产红旗】妊娠期女性一旦出现阴道流血（含见红、点滴出血）或下腹痛、宫缩感，无论孕周早晚均属高危信号，应立即前往急诊科或妇产科急诊排除先兆流产、异位妊娠或胎盘早剥。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "妊娠期腹痛与阴道流血急诊处置规范-01",
+     "content": "妊娠期阴道流血或下腹痛伴头晕、心悸、面色苍白、血压下降提示失血或异位妊娠破裂，属急诊，需立即急救。"
+    },
+    {
+     "sectionRef": "处置边界",
+     "citationKey": "妊娠期腹痛与阴道流血急诊处置规范-02",
+     "content": "孕期禁用药物须由产科医生逐项核对，任何“偏方”“保胎药”均可能造成母胎损害，须先完成超声与血流评估。"
+    }
+   ]
+  },
+  {
+   "title": "中国偏头痛与眩晕鉴别诊断指南",
+   "base": "神经系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会神经病学分会头痛协作组",
+   "sourceUrl": "https://www.cma.org.cn/art/2022/12/5/guideline_migraine_vertigo.html",
+   "sourceVersion": "2022版",
+   "jurisdiction": "中国大陆",
+   "population": "成人头痛、头晕、眩晕患者",
+   "evidenceGrade": "1B",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-13-01",
+     "content": "视物旋转伴耳鸣或体位改变诱发的短暂眩晕，需在神经内科与耳鼻喉科之间鉴别良性阵发性位置性眩晕（耳石症）与后循环缺血。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-13-02",
+     "content": "反复发作的单侧搏动性头痛伴畏光、恶心，且神经系统体格检查无局灶缺损者，符合偏头痛特征，建议神经内科门诊规范评估与预防性治疗。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国偏头痛与眩晕鉴别诊断指南-01",
+     "content": "首次发作的剧烈头痛、伴发热或颈项强直、出现局灶神经缺损、意识改变或视神经症状者需排查继发性头痛，属急诊。"
+    },
+    {
+     "sectionRef": "鉴别边界",
+     "citationKey": "中国偏头痛与眩晕鉴别诊断指南-02",
+     "content": "眩晕伴耳鸣、听力下降需同时评估梅尼埃病与前庭神经炎；反复发作且药物无效时应转专科做系统评估。"
+    }
+   ]
+  },
+  {
+   "title": "中国急性缺血性脑卒中早期识别与急诊处理指南",
+   "base": "神经系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会神经病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/11/1/guideline_ais.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "突发偏瘫、失语、意识障碍患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-14-01",
+     "content": "【卒中FAST识别】突发一侧面部麻木或口角歪斜（Face）、一侧肢体无力或麻木（Arm）、言语不清或失语（Speech），应立即拨打120或走急诊卒中绿色通道（Time），发病4.5小时内为静脉溶栓黄金时间窗。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-14-02",
+     "content": "突发剧烈头痛如炸裂样、伴喷射性呕吐或意识障碍者，需高度警惕蛛网膜下腔出血或脑出血，严禁在普通门诊候诊。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国急性缺血性脑卒中早期识别与急诊处理指南-01",
+     "content": "突发剧烈头痛如炸裂样、伴喷射性呕吐、颈项强直或意识障碍者，需高度警惕蛛网膜下腔出血或脑出血，严禁在普通门诊候诊。"
+    },
+    {
+     "sectionRef": "线上边界",
+     "citationKey": "中国急性缺血性脑卒中早期识别与急诊处理指南-02",
+     "content": "线上分诊无法确定发病时间、是否适合溶栓或取栓；所有疑似卒中描述都必须直接给出 120 与卒中绿色通道路径。"
+    }
+   ]
+  },
+  {
+   "title": "中国胃食管反流病与消化性溃疡诊疗指南",
+   "base": "消化系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会消化病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2022/9/10/guideline_gerd_pud.html",
+   "sourceVersion": "2022版",
+   "jurisdiction": "中国大陆",
+   "population": "成人上腹痛、反酸、烧心患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-15-01",
+     "content": "典型反酸、烧心、餐后上腹饱胀或空腹痛多提示胃食管反流病或消化性溃疡，首诊推荐消化内科，常用质子泵抑制剂（如奥美拉唑）或胃黏膜保护剂（如铝碳酸镁）对症，同时建议碳13呼气试验或胃镜评估。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-15-02",
+     "content": "伴随腹泻、水样便或脐周阵发性绞痛且无发热脱水者，多见于急性胃肠炎，注意补液并排查不洁饮食史；若每日水样便>6次或高热脓血便需立即就医。"
+    },
+    {
+     "sectionRef": "危险信号",
+     "citationKey": "中国胃食管反流病与消化性溃疡诊疗指南-01",
+     "content": "黑便、呕血、进行性吞咽困难、贫血或体重下降提示消化道出血或恶性病变，需尽快完成胃镜与病理检查。"
+    },
+    {
+     "sectionRef": "用药边界",
+     "citationKey": "中国胃食管反流病与消化性溃疡诊疗指南-02",
+     "content": "质子泵抑制剂需按疗程使用并逐步减量，擅自长期服用可能掩盖病情；根除幽门螺杆菌必须完成规范联合用药疗程。"
+    }
+   ]
+  },
+  {
+   "title": "中国消化道出血急诊诊治专家共识",
+   "base": "消化系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会消化病学分会 / 急诊医学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/6/15/guideline_gi_bleed.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "成人急性上/下消化道出血患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "要点 1",
+     "citationKey": "CN-GUIDELINE-16-01",
+     "content": "【急诊红旗】患者出现呕血、咖啡样呕吐物、黑便（柏油样便）或伴头晕心悸出冷汗时，高度提示急性上消化道出血，应立即转急诊科建立静脉通路并禁食，禁止普通门诊排队等待。"
+    },
+    {
+     "sectionRef": "要点 2",
+     "citationKey": "CN-GUIDELINE-16-02",
+     "content": "急性腹痛伴板状腹、反跳痛或持续性剧烈腹痛不能缓解者，需警惕消化道穿孔、急性胰腺炎或肠梗阻，应优先急诊外科/急诊科评估。"
+    },
+    {
+     "sectionRef": "评估要求",
+     "citationKey": "中国消化道出血急诊诊治专家共识-01",
+     "content": "出血量评估需结合生命体征、血红蛋白与休克指数；活动性出血者需建立双静脉通路并备血，禁食并留置胃管准备内镜。"
+    },
+    {
+     "sectionRef": "线上边界",
+     "citationKey": "中国消化道出血急诊诊治专家共识-02",
+     "content": "线上分诊不能判断出血量与是否需要内镜；所有呕血、黑便、便血描述都必须给出立即急诊路径，不得建议门诊排队。"
+    }
+   ]
+  },
+  {
+   "title": "中国颅内动脉瘤与蛛网膜下腔出血诊治指南",
+   "base": "神经系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会神经病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2024/3/12/guideline_sah.html",
+   "sourceVersion": "2024版",
+   "jurisdiction": "中国大陆",
+   "population": "突发剧烈头痛、喷射性呕吐或意识障碍的成人患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "神经科",
+     "citationKey": "SAH-RED-FLAG",
+     "content": "【急诊红旗】突发“雷击样”“炸裂样”头痛，常伴喷射性呕吐、颈项强直、畏光或短暂意识丧失，是蛛网膜下腔出血的典型表现，属急诊红旗，严禁在普通门诊候诊。"
+    },
+    {
+     "sectionRef": "影像诊断",
+     "citationKey": "SAH-IMAGING",
+     "content": "急性期首选头颅 CT（发病 6 小时内阴性不能完全排除），必要时行腰椎穿刺检查脑脊液红细胞，或行头颅 CTA/MRA/DSA 明确动脉瘤位置与形态。"
+    },
+    {
+     "sectionRef": "处置边界",
+     "citationKey": "SAH-BOUNDARY",
+     "content": "怀疑蛛网膜下腔出血需绝对卧床、避免用力与情绪波动，由神经外科评估是否介入或夹闭；镇痛不得掩盖病情变化，禁止自行服用阿司匹林等可能增加出血风险的药物。"
+    }
+   ]
+  },
+  {
+   "title": "中国脓毒症与感染性休克早期识别与治疗指南",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会急诊医学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2024/1/22/guideline_sepsis.html",
+   "sourceVersion": "2024版",
+   "jurisdiction": "中国大陆",
+   "population": "疑似感染伴器官功能障碍的成人与儿童患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "急诊红旗",
+     "citationKey": "SEPSIS-RED-FLAG",
+     "content": "【急诊红旗】疑似感染基础上出现意识改变、少尿或乳酸升高、低血压、皮肤花斑或呼吸窘迫，提示脓毒症甚至感染性休克，属急诊红旗，需立即转入急诊或重症监护单元。"
+    },
+    {
+     "sectionRef": "集束化治疗",
+     "citationKey": "SEPSIS-BUNDLE",
+     "content": "集束化处理强调 1 小时内完成血培养、乳酸与广谱抗生素，并按指南进行液体复苏与血管活性药物滴定；抗生素方案需结合感染灶、当地耐药谱与肝肾功能个体化选择。"
+    },
+    {
+     "sectionRef": "线上边界",
+     "citationKey": "SEPSIS-BOUNDARY",
+     "content": "线上分诊不能判断感染严重程度，也不能排除脓毒症；任何提示器官功能障碍的描述都必须直接给出线下急诊与急诊科评估路径，不得建议居家观察等待。"
+    }
+   ]
+  },
+  {
+   "title": "中国重症中暑（热射病）诊疗规范",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华人民共和国国家卫生健康委员会 / 中华医学会急诊医学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/8/2/guideline_heatstroke.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "高温环境下作业或运动后出现高体温与中枢神经系统异常的患者",
+   "evidenceGrade": "1B",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "急诊红旗",
+     "citationKey": "HEATSTROKE-RED-FLAG",
+     "content": "【急诊红旗】高温暴露后核心体温明显升高伴意识模糊、抽搐、幻觉或皮肤灼热干滚，属重症中暑（热射病），属急诊红旗，需立即转移至阴凉处并同步呼叫急救。"
+    },
+    {
+     "sectionRef": "首要处置",
+     "citationKey": "HEATSTROKE-COOLING",
+     "content": "降温优先于转运途中的一切处理：迅速脱离热环境、脱去衣物、凉水擦拭与冰敷大血管处，目标在 30 分钟内将核心体温降至 39℃ 以下，同时建立静脉通路补液。"
+    },
+    {
+     "sectionRef": "处置边界",
+     "citationKey": "HEATSTROKE-BOUNDARY",
+     "content": "热射病可并发多器官功能障碍与弥散性血管内凝血，重症需转重症监护；恢复期需评估电解质紊乱与肝肾功能，不可在普通门诊按“中暑”简单对症处理。"
+    }
+   ]
+  },
+  {
+   "title": "中国原发性闭角型青光眼诊疗规范",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会眼科学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/9/6/guideline_pacg.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "急性眼痛、虹视、视力骤降的成人患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "眼科红旗",
+     "citationKey": "PACG-RED-FLAG",
+     "content": "【眼科急诊红旗】急性眼红眼痛伴虹视、视力骤降、剧烈头痛与恶心呕吐，是急性闭角型青光眼的典型表现，属眼科急诊，需尽快降眼压，延误可造成不可逆视神经损害。"
+    },
+    {
+     "sectionRef": "处理原则",
+     "citationKey": "PACG-TREATMENT",
+     "content": "急性期处理顺序为先降眼压再散瞳：遵医嘱使用降眼压滴眼液并按规范口服/静滴降压药，缩瞳后需在裂隙灯下评估前房深度与晶状体位置。"
+    },
+    {
+     "sectionRef": "用药边界",
+     "citationKey": "PACG-BOUNDARY",
+     "content": "患者常自行使用散瞳类滴眼液或“眼药水”导致眼压进一步升高，禁止在未就诊前使用散瞳眼药；急性期后需评估双眼青光眼易感性并安排长期随访。"
+    }
+   ]
+  },
+  {
+   "title": "中国儿童社区获得性肺炎诊疗规范",
+   "base": "儿科疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会儿科学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/4/18/guideline_ped_cap.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "0-14 岁发热咳嗽伴肺部感染证据的患儿",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "初筛框架",
+     "citationKey": "PEDCAP-SCREEN",
+     "content": "儿童发热咳嗽需结合呼吸频率、发绀、三凹征、精神反应、脱水与肺部体征综合判断；出现呼吸增快费力、口唇发绀、呻吟、拒食、尿量减少或精神差时须尽快就诊。"
+    },
+    {
+     "sectionRef": "用药边界",
+     "citationKey": "PEDCAP-ANTIBIOTIC",
+     "content": "抗生素使用应结合年龄、病情严重程度、近期住院与抗生素暴露史由医生选择，不能因发热或咳嗽自行判断为细菌感染并自行购药。"
+    },
+    {
+     "sectionRef": "家庭观察",
+     "citationKey": "PEDCAP-HOME",
+     "content": "居家观察需记录体温、呼吸与精神状态变化；出现呼吸困难、持续高热不退、抽搐、意识改变或脱水表现时，应停止线上分诊并立即线下就医。"
+    }
+   ]
+  },
+  {
+   "title": "中国急性胰腺炎诊治指南",
+   "base": "消化系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会消化病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/2/8/guideline_acute_pancreatitis.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "急性上腹痛伴血清胰酶升高的成人患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "急诊红旗",
+     "citationKey": "AP-RED-FLAG",
+     "content": "持续剧烈上腹痛并向背部放射、伴恶心呕吐与上腹压痛时需警惕急性胰腺炎，属急诊红旗；合并低血压、少尿或意识改变提示重症倾向，须立即急诊。"
+    },
+    {
+     "sectionRef": "诊断与病因",
+     "citationKey": "AP-DIAGNOSIS",
+     "content": "诊断需结合临床表现、血清胰酶与影像学；胆源性、酒精性与高甘油三酯血症等病因需分别评估，病因不同则后续治疗与复发预防策略不同。"
+    },
+    {
+     "sectionRef": "处置边界",
+     "citationKey": "AP-BOUNDARY",
+     "content": "急性期以支持治疗为主，早期肠内营养与镇痛、抑制胰液分泌等措施需由医生决定；禁食、灌肠或服用止痛药自行处理可能延误病情。"
+    }
+   ]
+  },
+  {
+   "title": "中国类风湿关节炎诊疗指南",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会风湿病学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2022/12/20/guideline_ra.html",
+   "sourceVersion": "2022版",
+   "jurisdiction": "中国大陆",
+   "population": "对称性多关节肿痛伴晨僵的成人患者",
+   "evidenceGrade": "1A",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "鉴别要点",
+     "citationKey": "RA-DIFFERENTIAL",
+     "content": "对称性小关节肿痛、晨僵超过 1 小时并持续数周者需排查类风湿关节炎；出现单关节剧痛红肿伴发热应优先排查痛风或化脓性关节炎而非类风湿。"
+    },
+    {
+     "sectionRef": "诊断与治疗",
+     "citationKey": "RA-TREATMENT",
+     "content": "诊断需结合临床表现、抗体与影像学，疾病活动度评估决定治疗强度；早期使用改善病情抗风湿药可减少关节破坏，具体方案由风湿免疫科制定。"
+    },
+    {
+     "sectionRef": "用药安全",
+     "citationKey": "RA-SAFETY",
+     "content": "使用改善病情抗风湿药需定期复查血常规、肝肾功能与感染风险评估；妊娠、备孕及合并感染时的用药方案必须由医生评估，不能自行增减药物。"
+    }
+   ]
+  },
+  {
+   "title": "中国围绝经期管理与激素治疗指南",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "中华医学会妇产科学分会",
+   "sourceUrl": "https://www.cma.org.cn/art/2023/6/20/guideline_menopause.html",
+   "sourceVersion": "2023版",
+   "jurisdiction": "中国大陆",
+   "population": "40 岁以上出现潮热、盗汗、失眠与月经改变的女性",
+   "evidenceGrade": "1B",
+   "reviewStatus": "CLINICIAN_APPROVED",
+   "reviewNote": "符合中华医学会临床指南规范，批准进入 RAG 循证检索链路",
+   "licenseNote": "仅保存来源摘要和引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "识别与鉴别",
+     "citationKey": "MP-IDENTIFY",
+     "content": "潮热盗汗、睡后易醒、心悸情绪波动与月经周期紊乱是围绝经期常见表现，需排除甲状腺疾病、贫血与其他内分泌疾病后再作诊断。"
+    },
+    {
+     "sectionRef": "管理原则",
+     "citationKey": "MP-MANAGEMENT",
+     "content": "生活方式干预与心理支持是基础管理；激素治疗需结合年龄、绝经年限、子宫与乳腺情况及血栓风险个体化评估，方案与疗程由妇科医生决定。"
+    },
+    {
+     "sectionRef": "就医边界",
+     "citationKey": "MENO-BOUNDARY",
+     "content": "异常子宫出血、绝经后出血、持续盆腔疼痛或乳腺肿块不是围绝经期常规表现，须尽快就诊排查器质性病变，不可自行长期服用激素类药物。"
+    }
+   ]
+  }
+ ],
+ "departmentMaps": [
+  {
+   "keyword": "呕血",
+   "departmentId": 5,
+   "weight": 100
+  },
+  {
+   "keyword": "昏迷",
+   "departmentId": 5,
+   "weight": 100
+  },
+  {
+   "keyword": "黑便",
+   "departmentId": 5,
+   "weight": 100
+  },
+  {
+   "keyword": "便血",
+   "departmentId": 5,
+   "weight": 95
+  },
+  {
+   "keyword": "吐血",
+   "departmentId": 5,
+   "weight": 95
+  },
+  {
+   "keyword": "外伤",
+   "departmentId": 5,
+   "weight": 95
+  },
+  {
+   "keyword": "持续出血",
+   "departmentId": 5,
+   "weight": 95
+  },
+  {
+   "keyword": "晕厥",
+   "departmentId": 5,
+   "weight": 95
+  },
+  {
+   "keyword": "皮疹",
+   "departmentId": 12,
+   "weight": 95
+  },
+  {
+   "keyword": "眼痛",
+   "departmentId": 13,
+   "weight": 95
+  },
+  {
+   "keyword": "耳鸣",
+   "departmentId": 10,
+   "weight": 95
+  },
+  {
+   "keyword": "视力模糊",
+   "departmentId": 13,
+   "weight": 95
+  },
+  {
+   "keyword": "阑尾",
+   "departmentId": 9,
+   "weight": 95
+  },
+  {
+   "keyword": "风团",
+   "departmentId": 12,
+   "weight": 95
+  },
+  {
+   "keyword": "骨折",
+   "departmentId": 6,
+   "weight": 95
+  },
+  {
+   "keyword": "乳腺肿块",
+   "departmentId": 9,
+   "weight": 90
+  },
+  {
+   "keyword": "低血糖",
+   "departmentId": 8,
+   "weight": 90
+  },
+  {
+   "keyword": "偏瘫",
+   "departmentId": 5,
+   "weight": 90
+  },
+  {
+   "keyword": "停经",
+   "departmentId": 11,
+   "weight": 90
+  },
+  {
+   "keyword": "儿童咳嗽",
+   "departmentId": 7,
+   "weight": 90
+  },
+  {
+   "keyword": "关节痛",
+   "departmentId": 6,
+   "weight": 90
+  },
+  {
+   "keyword": "冠心病",
+   "departmentId": 2,
+   "weight": 90
+  },
+  {
+   "keyword": "吞咽困难",
+   "departmentId": 3,
+   "weight": 90
+  },
+  {
+   "keyword": "咯血",
+   "departmentId": 1,
+   "weight": 90
+  },
+  {
+   "keyword": "咳嗽",
+   "departmentId": 1,
+   "weight": 90
+  },
+  {
+   "keyword": "哮喘",
+   "departmentId": 1,
+   "weight": 90
+  },
+  {
+   "keyword": "喘息",
+   "departmentId": 1,
+   "weight": 90
+  },
+  {
+   "keyword": "多饮多尿",
+   "departmentId": 8,
+   "weight": 90
+  },
+  {
+   "keyword": "夜间阵发性呼吸困难",
+   "departmentId": 2,
+   "weight": 90
+  },
+  {
+   "keyword": "头痛",
+   "departmentId": 4,
+   "weight": 90
+  },
+  {
+   "keyword": "孕期",
+   "departmentId": 11,
+   "weight": 90
+  },
+  {
+   "keyword": "小儿",
+   "departmentId": 7,
+   "weight": 90
+  },
+  {
+   "keyword": "小儿发热",
+   "departmentId": 7,
+   "weight": 90
+  },
+  {
+   "keyword": "带状疱疹",
+   "departmentId": 12,
+   "weight": 90
+  },
+  {
+   "keyword": "心律不齐",
+   "departmentId": 2,
+   "weight": 90
+  },
+  {
+   "keyword": "怀孕",
+   "departmentId": 11,
+   "weight": 90
+  },
+  {
+   "keyword": "慢阻肺",
+   "departmentId": 1,
+   "weight": 90
+  },
+  {
+   "keyword": "扭伤",
+   "departmentId": 6,
+   "weight": 90
+  },
+  {
+   "keyword": "月经",
+   "departmentId": 11,
+   "weight": 90
+  },
+  {
+   "keyword": "湿疹",
+   "departmentId": 12,
+   "weight": 90
+  },
+  {
+   "keyword": "甲状腺",
+   "departmentId": 8,
+   "weight": 90
+  },
+  {
+   "keyword": "疝气",
+   "departmentId": 9,
+   "weight": 90
+  },
+  {
+   "keyword": "痔疮",
+   "departmentId": 9,
+   "weight": 90
+  },
+  {
+   "keyword": "痛经",
+   "departmentId": 11,
+   "weight": 90
+  },
+  {
+   "keyword": "瘙痒",
+   "departmentId": 12,
+   "weight": 90
+  },
+  {
+   "keyword": "白带",
+   "departmentId": 11,
+   "weight": 90
+  },
+  {
+   "keyword": "眩晕",
+   "departmentId": 4,
+   "weight": 90
+  },
+  {
+   "keyword": "眼胀",
+   "departmentId": 13,
+   "weight": 90
+  },
+  {
+   "keyword": "糖尿病",
+   "departmentId": 8,
+   "weight": 90
+  },
+  {
+   "keyword": "紫癜",
+   "departmentId": 12,
+   "weight": 90
+  },
+  {
+   "keyword": "红眼",
+   "departmentId": 13,
+   "weight": 90
+  },
+  {
+   "keyword": "胆囊炎",
+   "departmentId": 9,
+   "weight": 90
+  },
+  {
+   "keyword": "胆结石",
+   "departmentId": 9,
+   "weight": 90
+  },
+  {
+   "keyword": "胸痛",
+   "departmentId": 2,
+   "weight": 90
+  },
+  {
+   "keyword": "胸闷",
+   "departmentId": 2,
+   "weight": 90
+  },
+  {
+   "keyword": "腰痛",
+   "departmentId": 6,
+   "weight": 90
+  },
+  {
+   "keyword": "腹痛",
+   "departmentId": 3,
+   "weight": 90
+  },
+  {
+   "keyword": "腹股沟疝",
+   "departmentId": 9,
+   "weight": 90
+  },
+  {
+   "keyword": "荨麻疹",
+   "departmentId": 12,
+   "weight": 90
+  },
+  {
+   "keyword": "血糖",
+   "departmentId": 8,
+   "weight": 90
+  },
+  {
+   "keyword": "阑尾炎",
+   "departmentId": 9,
+   "weight": 90
+  },
+  {
+   "keyword": "飞蚊",
+   "departmentId": 13,
+   "weight": 90
+  },
+  {
+   "keyword": "黄疸",
+   "departmentId": 3,
+   "weight": 90
+  },
+  {
+   "keyword": "鼻出血",
+   "departmentId": 10,
+   "weight": 90
+  },
+  {
+   "keyword": "鼻塞",
+   "departmentId": 10,
+   "weight": 90
+  },
+  {
+   "keyword": "儿童皮疹",
+   "departmentId": 7,
+   "weight": 85
+  },
+  {
+   "keyword": "咽喉痛",
+   "departmentId": 10,
+   "weight": 85
+  },
+  {
+   "keyword": "咽痛",
+   "departmentId": 10,
+   "weight": 85
+  },
+  {
+   "keyword": "外阴瘙痒",
+   "departmentId": 11,
+   "weight": 85
+  },
+  {
+   "keyword": "怕冷乏力",
+   "departmentId": 8,
+   "weight": 85
+  },
+  {
+   "keyword": "盆腔包块",
+   "departmentId": 11,
+   "weight": 85
+  },
+  {
+   "keyword": "眼睑肿痛",
+   "departmentId": 13,
+   "weight": 85
+  },
+  {
+   "keyword": "结节",
+   "departmentId": 9,
+   "weight": 85
+  },
+  {
+   "keyword": "耳痛",
+   "departmentId": 10,
+   "weight": 85
+  },
+  {
+   "keyword": "跛行",
+   "departmentId": 6,
+   "weight": 85
+  },
+  {
+   "keyword": "儿童食欲不振",
+   "departmentId": 7,
+   "weight": 80
+  },
+  {
+   "keyword": "咽部异物感",
+   "departmentId": 10,
+   "weight": 80
+  },
+  {
+   "keyword": "心前区不适",
+   "departmentId": 2,
+   "weight": 80
+  },
+  {
+   "keyword": "打鼾",
+   "departmentId": 1,
+   "weight": 80
+  },
+  {
+   "keyword": "眼干涩",
+   "departmentId": 13,
+   "weight": 80
+  },
+  {
+   "keyword": "红肿",
+   "departmentId": 12,
+   "weight": 80
+  },
+  {
+   "keyword": "脱发",
+   "departmentId": 12,
+   "weight": 80
+  },
+  {
+   "keyword": "足跟痛",
+   "departmentId": 6,
+   "weight": 80
+  },
+  {
+   "keyword": "便秘",
+   "departmentId": 3,
+   "weight": 70
+  },
+  {
+   "keyword": "便血",
+   "departmentId": 3,
+   "weight": 60
+  },
+  {
+   "keyword": "反酸",
+   "departmentId": 3,
+   "weight": 60
+  },
+  {
+   "keyword": "发热",
+   "departmentId": 7,
+   "weight": 60
+  },
+  {
+   "keyword": "呕吐",
+   "departmentId": 3,
+   "weight": 60
+  },
+  {
+   "keyword": "咳痰",
+   "departmentId": 1,
+   "weight": 60
+  },
+  {
+   "keyword": "头晕",
+   "departmentId": 4,
+   "weight": 60
+  },
+  {
+   "keyword": "心悸",
+   "departmentId": 2,
+   "weight": 60
+  },
+  {
+   "keyword": "气促",
+   "departmentId": 1,
+   "weight": 60
+  },
+  {
+   "keyword": "烧心",
+   "departmentId": 3,
+   "weight": 60
+  },
+  {
+   "keyword": "胃镜",
+   "departmentId": 3,
+   "weight": 60
+  },
+  {
+   "keyword": "腹泻",
+   "departmentId": 3,
+   "weight": 60
+  },
+  {
+   "keyword": "高血压",
+   "departmentId": 2,
+   "weight": 60
+  },
+  {
+   "keyword": "麻木",
+   "departmentId": 4,
+   "weight": 60
+  },
+  {
+   "keyword": "鼻炎",
+   "departmentId": 10,
+   "weight": 60
+  }
+ ]
+}

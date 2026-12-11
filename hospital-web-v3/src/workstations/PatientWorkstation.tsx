@@ -17,7 +17,8 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { asArray, asNumber, asObject, asText, humanStatus, type Row } from '../lib/types'
+import { asArray, asNumber, asObject, asRawText, asText, humanStatus, type Row } from '../lib/types'
+import { useRouteTab } from '../app/useRouteTab'
 import { relationLabel } from '../console/labels'
 import { clockTime, text } from '../console/format'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
@@ -70,7 +71,7 @@ function phaseIndex(status: string): number {
 
 export function PatientWorkstation() {
   const qc = useQueryClient()
-  const [tab, setTab] = useState('triage')
+  const { tab, setTab } = useRouteTab('/care', 'triage')
   const [selectedProfileId, setSelectedProfileId] = useState<number | null>(null)
   const [chatInput, setChatInput] = useState('')
   const [streamingText, setStreamingText] = useState('')
@@ -159,10 +160,14 @@ export function PatientWorkstation() {
   const deptId = asNumber(suggestion?.department_id ?? suggestion?.departmentId)
   const doctorId = asNumber(suggestion?.doctor_id ?? suggestion?.doctorId)
   const runId = asNumber(suggestion?.run_id ?? suggestion?.runId)
+  // 后端只在建议状态为 CONFIRMED 时受理号源与挂号查询；
+  // 已挂号（REGISTERED）或待人工复核（PENDING）时再发请求只会拿到 400。
+  const suggestionStatus = asText(suggestion?.status).toUpperCase()
+  const slotsQueryable = suggestionId > 0 && suggestionStatus === 'CONFIRMED'
 
   const slots = useQuery({
     queryKey: ['patient-slots', suggestionId],
-    enabled: suggestionId > 0,
+    enabled: slotsQueryable,
     // 后端按分诊建议检索号源（内部再按科室兜底），只传 departmentId 会 400
     queryFn: () => api.get<Row[]>('/patient/available-slots', { suggestionId })
   })
@@ -587,7 +592,7 @@ export function PatientWorkstation() {
                   />
                   <div className="space-y-3 p-4">
                     <p className="text-xs leading-relaxed text-ink-secondary">{asText(suggestion.reason)}</p>
-                    {asNumber(suggestion.red_flag) === 1 && asText(suggestion.red_flag_advice) ? (
+                    {asNumber(suggestion.red_flag) === 1 && asRawText(suggestion.red_flag_advice) ? (
                       <div className="rounded border border-critical-line bg-critical-wash p-3 text-xs font-medium text-critical">
                         危急处置指引：{asText(suggestion.red_flag_advice)}
                       </div>
@@ -596,7 +601,22 @@ export function PatientWorkstation() {
                     {deptId > 0 ? (
                       <div className="space-y-2">
                         <div className="text-xs font-semibold text-ink">可预约医师号源（实时院内排班）：</div>
-                        {slots.isLoading ? (
+                        {!slotsQueryable ? (
+                          <EmptyState
+                            title={
+                              suggestionStatus === 'REGISTERED'
+                                ? '该分诊建议已完成挂号'
+                                : suggestionStatus === 'PENDING' || suggestionStatus === 'NEED_MORE_INFO'
+                                  ? '分诊建议待人工复核'
+                                  : '当前建议暂不可预约'
+                            }
+                            description={
+                              suggestionStatus === 'REGISTERED'
+                                ? '可在「就诊记录」中查看挂号单与缴费状态'
+                                : '复核完成后即可预约，或联系门诊服务台协助办理'
+                            }
+                          />
+                        ) : slots.isLoading ? (
                           <LoadingState label="正在检索实时号源…" />
                         ) : slots.isError ? (
                           <EmptyState
