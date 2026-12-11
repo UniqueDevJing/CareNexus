@@ -63,6 +63,7 @@ const STATUS: Record<string, { label: string; tone: 'neutral' | 'caution' | 'ver
   AWAITING_PAYMENT: { label: '待缴费', tone: 'caution' },
   UNPAID: { label: '待缴费', tone: 'caution' },
   PAID: { label: '已挂号', tone: 'verified' },
+  CHECKED_IN: { label: '到院已签到', tone: 'verified' },
   DONE: { label: '已完成', tone: 'neutral' },
   CANCEL: { label: '已取消', tone: 'neutral' },
   CANCELLED: { label: '已取消', tone: 'neutral' },
@@ -445,7 +446,7 @@ function QueueDetail({
     mode === 'frontdesk'
       ? [
           { label: '主诉', value: text(row.chief_complaint) ?? text(row.last_user_message) ?? '' },
-          { label: '就诊时段', value: [calendarDate(row.work_date), periodOf(row.period)].filter(Boolean).join(' ') },
+          { label: '就诊时段', value: [calendarDate(row.work_date), periodOf(row.period)].filter(Boolean).join(' · ') },
           { label: '号源', value: text(row.queue_code) ?? '' },
           { label: '到院', value: text(row.episode_status) ? (alreadyCheckedIn ? '已签到' : '未签到') : '' }
         ]

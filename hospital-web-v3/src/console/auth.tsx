@@ -242,7 +242,7 @@ export function AuthScreen({ mode, onSignedIn }: { mode: 'login' | 'register'; o
             <div className="cx-auth-demo">
               演示账号（密码 123456）
               <br />
-              doctor / admin / patient
+              patient · doctor · nurse · frontdesk · clinical · ops
             </div>
           ) : null}
         </div>

@@ -3,11 +3,14 @@ import { canSee, sanitizeForPatient } from './roleScope'
 import { deriveFailure } from './failure'
 
 const TITLE: Record<string, string> = {
+  symptom_tag_search: '症状标签检索',
   department_query: '科室查询',
   doctor_query: '医生查询',
   schedule_query: '号源核验',
-  knowledge_retrieve: '循证检索',
-  red_flag_check: '红旗核验'
+  knowledge_search: '临床指南召回',
+  knowledge_retrieve: '临床指南召回',
+  red_flag_guard: '红旗安全校验',
+  red_flag_check: '红旗安全校验'
 }
 
 const safeSummary = (step: AgentRunDTO['steps'][number]): string => {

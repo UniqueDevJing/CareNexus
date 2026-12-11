@@ -53,6 +53,16 @@ export const RUN_STATUS_LABEL: Record<string, string> = {
 
 export const runStatusLabel = (value: string | undefined) => (value ? RUN_STATUS_LABEL[value] ?? '状态未知' : '状态未知')
 
+export const RELATION_LABEL: Record<string, string> = {
+  SELF: '本人',
+  SPOUSE: '配偶',
+  CHILD: '子女',
+  PARENT: '父母',
+  OTHER: '其他'
+}
+
+export const relationLabel = (value: string | undefined) => (value ? RELATION_LABEL[value] ?? value : '')
+
 /** 人工复核事件状态。 */
 export const REVIEW_STATUS_LABEL: Record<string, string> = {
   PENDING: '待处理',

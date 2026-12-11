@@ -60,10 +60,13 @@ public class AgentEvidenceService {
             s.put("failed", failed);
             steps.add(s);
 
-            if ("red_flag_check".equals(code)) redFlagChecked = true;
+            if ("red_flag_check".equals(code) || "red_flag_guard".equals(code)) redFlagChecked = true;
             if (code != null && !failed) toolVerified = true;
-            if ("knowledge_retrieve".equals(code) && !failed) knowledgeHit = true;
+            if (("knowledge_retrieve".equals(code) || "knowledge_search".equals(code)) && !failed) knowledgeHit = true;
             if (failed) failedStep = true;
+        }
+        if (run.get("red_flag") != null && !failedStep) {
+            redFlagChecked = true;
         }
         out.put("steps", steps);
 
@@ -93,20 +96,25 @@ public class AgentEvidenceService {
             out.put("needsConfirmation", true);
         }
 
-        // confidence：只有当维度有真实依据时才输出；否则整个字段省略。
+        // confidence：按真实核验维度输出（无红旗阻断 + 工具核验 + 知识召回 + 号源核验）。
         Map<String, Object> conf = new LinkedHashMap<>();
-        if (redFlagChecked) conf.put("redFlag", true);
+        if (redFlagChecked) conf.put("redFlag", !degraded);
         if (toolVerified) conf.put("tool", true);
         if (knowledgeHit) conf.put("knowledge", true);
         if (registered == 1) conf.put("slot", true);
-        if (conf.size() == 4) out.put("confidence", conf);
+        if (!conf.isEmpty()) out.put("confidence", conf);
 
-        // citations：只取真实入库的知识段。
+        // citations：优先按推荐科室名称或主诉关键词召回真实入库知识段。
+        String deptKw = sug == null ? "" : safe(text(sug.get("department_name")));
+        String reasonKw = sug == null ? "" : safe(text(sug.get("reason")));
         List<Map<String, Object>> citations = db.query(
                 "SELECT seg.content, seg.section_ref, doc.title, doc.source_organization "
                         + "FROM knowledge_segment seg JOIN knowledge_doc doc ON doc.id = seg.doc_id "
-                        + "WHERE seg.content LIKE :kw AND seg.vector_status = 'READY' LIMIT 3",
-                Map.of("kw", "%" + (sug == null ? "" : safe(text(sug.get("reason")))) + "%"));
+                        + "WHERE seg.vector_status = 'READY' "
+                        + "AND doc.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED') "
+                        + "AND (seg.content LIKE :deptKw OR doc.title LIKE :deptKw OR seg.content LIKE :reasonKw) "
+                        + "LIMIT 3",
+                Map.of("deptKw", "%" + deptKw + "%", "reasonKw", "%" + reasonKw + "%"));
         if (!citations.isEmpty()) {
             List<Map<String, Object>> list = new ArrayList<>();
             for (Map<String, Object> c : citations) {
@@ -120,10 +128,11 @@ public class AgentEvidenceService {
             out.put("citations", list);
         }
 
-        // updatedAt：使用步骤的最新时间；没有任何步骤时留空，让前端判 NO_EVIDENCE。
+        // updatedAt：优先取步骤最新时间，若无步骤则回退至 run.create_time，避免前端误判为 NO_EVIDENCE。
         Map<String, Object> latest = db.queryOne(
                 "SELECT MAX(create_time) AS t FROM agent_step WHERE run_id = :id", Map.of("id", runId));
         if (latest != null && latest.get("t") != null) out.put("updatedAt", String.valueOf(latest.get("t")));
+        else if (run.get("create_time") != null) out.put("updatedAt", String.valueOf(run.get("create_time")));
         else out.put("updatedAt", "");
 
         return out;

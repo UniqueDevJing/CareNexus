@@ -62,6 +62,7 @@ import type { OutlineItem } from './shell'
 const STATUS_LABEL: Record<string, string> = {
   AWAITING_PAYMENT: '待缴费',
   PAID: '待接诊',
+  CHECKED_IN: '已签到',
   DONE: '已结诊',
   CANCELLED: '已取消',
   CANCEL: '已取消',
@@ -70,7 +71,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 const recordEmpty = (v: unknown) => text(v) === undefined
 
-export type CaseTab = 'chart' | 'evidence' | 'record'
+export type CaseTab = 'chart' | 'evidence' | 'record' | 'orders'
 
 export function DoctorConsole({ user }: { user: User }) {
   const queryClient = useQueryClient()
@@ -445,6 +446,12 @@ function CaseBody({
                 </Section>
               </div>
             </ChartPanel>
+
+            <ChartPanel tabKey="orders" active={tab}>
+              <div className="cx-main-inner">
+                <DoctorOrdersPanel reg={row} locked={locked} />
+              </div>
+            </ChartPanel>
     </>
   )
 }
@@ -514,7 +521,8 @@ function caseTabs(row: Row, hasRun: boolean): ChartTab[] {
   return [
     { key: 'chart', label: '病历', badge: facts.length || undefined },
     { key: 'evidence', label: '智能依据', badge: hasRun ? undefined : '无', tone: hasRun ? undefined : 'critical' },
-    { key: 'record', label: '接诊记录', badge: text(row.status) === 'DONE' ? '已归档' : '待填写' }
+    { key: 'record', label: '接诊记录', badge: text(row.status) === 'DONE' ? '已归档' : '待填写' },
+    { key: 'orders', label: '检查与处方' }
   ]
 }
 
@@ -624,7 +632,7 @@ function RecordEditor({
             placeholder="用患者自己的说法记录主要症状与持续时间"
           />
         </Field>
-        <Field label="现病史" hint="起病、演变、伴随症状、已做处理">
+        <Field label="现病史" hint={!locked ? '起病、演变、伴随症状、已做处理' : undefined}>
           <TextArea
             rows={2}
             value={draft.present_illness}
@@ -633,7 +641,7 @@ function RecordEditor({
             placeholder="按时间顺序描述"
           />
         </Field>
-        <Field label="辅助检查" hint="可引用上方 Agent 已核验的项目">
+        <Field label="辅助检查" hint={!locked ? '可引用上方 Agent 已核验的项目' : undefined}>
           <TextArea
             rows={2}
             value={draft.assistant_exam}
@@ -647,7 +655,7 @@ function RecordEditor({
       <div style={{ height: 1, background: 'var(--line)', margin: 'var(--s6) 0' }} />
 
       <div className="cx-deep-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(258px, 1fr))' }}>
-        <Field label="诊断" required hint="必须由医生填写，Agent 不会代填">
+        <Field label="诊断" required={!locked} hint={!locked ? '必须由医生填写，Agent 不会代填' : undefined}>
           <TextArea
             rows={2}
             value={draft.diagnosis}
@@ -657,7 +665,7 @@ function RecordEditor({
             invalid={touched && !draft.diagnosis.trim()}
           />
         </Field>
-        <Field label="处理意见" required hint="处方、检查、随访安排">
+        <Field label="处理意见" required={!locked} hint={!locked ? '处方、检查、随访安排' : undefined}>
           <TextArea
             rows={2}
             value={draft.treatment}
@@ -690,7 +698,178 @@ function RecordEditor({
             </span>
           ) : null}
         </div>
+      ) : Boolean(row.record_id) ? (
+        <RecordAmendPanel recordId={Number(row.record_id)} />
       ) : null}
+    </div>
+  )
+}
+
+function RecordAmendPanel({ recordId }: { recordId: number }) {
+  const queryClient = useQueryClient()
+  const [reason, setReason] = useState('')
+  const [content, setContent] = useState('')
+  const amend = useMutation({
+    mutationFn: () => api.post('/doctor/record/amend', { recordId, reason: reason.trim(), content: content.trim() }),
+    onSuccess: () => {
+      toast.success('已追加病历更正说明')
+      setReason('')
+      setContent('')
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'registrations'] })
+    },
+    onError: err => toast.error((err as Error)?.message || '追加失败')
+  })
+  return (
+    <div style={{ marginTop: 'var(--s6)', padding: 'var(--s5)', borderRadius: 'var(--r-sm)', border: '1px solid var(--line)', background: 'var(--surface-inset)', display: 'flex', flexDirection: 'column', gap: 'var(--s3)' }}>
+      <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 550 }}>追加更正说明</div>
+      <input className="cx-input" placeholder="更正原因（如：补充化验回报）" value={reason} onChange={e => setReason(e.target.value)} />
+      <TextArea rows={2} placeholder="补充或更正说明正文" value={content} onChange={e => setContent(e.target.value)} />
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <Button size="sm" variant="primary" disabled={amend.isPending || !reason.trim() || !content.trim()} onClick={() => amend.mutate()}>
+          {amend.isPending ? '提交中…' : '追加更正说明'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function DoctorOrdersPanel({ reg, locked }: { reg: Row; locked: boolean }) {
+  const queryClient = useQueryClient()
+  const regId = num(reg.registration_id)
+  const [examName, setExamName] = useState('')
+  const [examFee, setExamFee] = useState('120.00')
+  const [drugQuery, setDrugQuery] = useState('')
+  const [selectedDrug, setSelectedDrug] = useState<Row | null>(null)
+  const [dosage, setDosage] = useState('1片')
+  const [frequency, setFrequency] = useState('每日3次')
+  const [days, setDays] = useState('3')
+
+  const exams = useQuery({
+    queryKey: ['doctor', 'exams', 'console', regId],
+    enabled: Boolean(regId),
+    queryFn: () => api.get<Row[]>('/doctor/exam-orders', { registrationId: regId })
+  })
+  const rxList = useQuery({
+    queryKey: ['doctor', 'rx', 'console', regId],
+    enabled: Boolean(regId),
+    queryFn: () => api.get<Row[]>('/doctor/prescriptions', { registrationId: regId })
+  })
+  const drugs = useQuery({
+    queryKey: ['doctor', 'drugs', 'console', drugQuery],
+    queryFn: () => api.get<Row[]>('/doctor/drugs', { q: drugQuery.trim() })
+  })
+
+  const orderExam = useMutation({
+    mutationFn: () =>
+      api.post('/doctor/exam/order', {
+        registrationId: regId,
+        patientId: num(reg.patient_id),
+        itemName: examName.trim(),
+        fee: Number(examFee) || 120
+      }),
+    onSuccess: () => {
+      toast.success('已开立检查项目')
+      setExamName('')
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'exams', 'console', regId] })
+    },
+    onError: err => toast.error((err as Error)?.message || '检查开立失败')
+  })
+
+  const issueRx = useMutation({
+    mutationFn: () =>
+      api.post('/doctor/prescription', {
+        registrationId: regId,
+        patientId: num(reg.patient_id),
+        items: [
+          {
+            drugCode: text(selectedDrug?.code),
+            drugName: text(selectedDrug?.name),
+            dosage,
+            frequency,
+            days: Number(days) || 3,
+            quantity: 1,
+            unitPrice: Number(selectedDrug?.price) || 18
+          }
+        ]
+      }),
+    onSuccess: () => {
+      toast.success('已开具处方')
+      setSelectedDrug(null)
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'rx', 'console', regId] })
+    },
+    onError: err => toast.error((err as Error)?.message || '处方开具失败（可能触发过敏拦截）')
+  })
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s7)' }}>
+      <Section id="sec-exams" index="01" title="检验与检查开立">
+        {!locked && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s3)', marginBottom: 'var(--s4)' }}>
+            <input className="cx-input" style={{ flex: '2 1 220px' }} placeholder="检查项目（如：血常规、胸部CT、十二导联心电图）" value={examName} onChange={e => setExamName(e.target.value)} />
+            <input className="cx-input" style={{ flex: '0 0 110px' }} placeholder="费用" value={examFee} onChange={e => setExamFee(e.target.value)} />
+            <Button size="sm" variant="primary" disabled={orderExam.isPending || !examName.trim()} onClick={() => orderExam.mutate()}>
+              {orderExam.isPending ? '开立中…' : '开立检查'}
+            </Button>
+          </div>
+        )}
+        {(exams.data ?? []).length === 0 ? (
+          <Empty icon={<ClipboardCheck />} title="暂无检查项目" desc="当前就诊暂未开立检查单。" />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s3)' }}>
+            {(exams.data ?? []).map(ex => (
+              <div key={String(ex.id)} style={{ padding: 'var(--s3) var(--s4)', border: '1px solid var(--line)', borderRadius: 'var(--r-sm)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <strong style={{ fontSize: 'var(--fs-sm)' }}>{text(ex.item_name) ?? '检查项'}</strong>
+                  {text(ex.result_text) && <div className="t-meta" style={{ marginTop: 2 }}>{text(ex.result_text)}</div>}
+                </div>
+                <Pill tone={text(ex.status) === 'RESULT_READY' ? 'verified' : 'caution'} noDot>{text(ex.status) === 'RESULT_READY' ? '结果已出' : '已开立'}</Pill>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section id="sec-rx" index="02" title="药品处方（含过敏交叉拦截）">
+        {!locked && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s3)', marginBottom: 'var(--s4)', padding: 'var(--s4)', border: '1px solid var(--line)', borderRadius: 'var(--r-sm)', background: 'var(--surface-inset)' }}>
+            <input className="cx-input" placeholder="检索院内药品目录（如：氨溴索、奥美拉唑、阿莫西林）" value={drugQuery} onChange={e => setDrugQuery(e.target.value)} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s2)', maxHeight: 110, overflowY: 'auto' }}>
+              {(drugs.data ?? []).slice(0, 12).map(d => (
+                <Button key={String(d.id)} size="sm" variant={num(selectedDrug?.id) === num(d.id) ? 'primary' : 'ghost'} onClick={() => setSelectedDrug(d)}>
+                  {text(d.name)} ({text(d.spec)})
+                </Button>
+              ))}
+            </div>
+            {selectedDrug && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s2)', alignItems: 'center' }}>
+                <input className="cx-input" style={{ width: 100 }} value={dosage} onChange={e => setDosage(e.target.value)} placeholder="单次用量" />
+                <input className="cx-input" style={{ width: 110 }} value={frequency} onChange={e => setFrequency(e.target.value)} placeholder="频次" />
+                <input className="cx-input" style={{ width: 80 }} value={days} onChange={e => setDays(e.target.value)} placeholder="天数" />
+                <Button size="sm" variant="primary" disabled={issueRx.isPending} onClick={() => issueRx.mutate()}>
+                  {issueRx.isPending ? '开方中…' : `开具 ${text(selectedDrug.name)}`}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        {(rxList.data ?? []).length === 0 ? (
+          <Empty icon={<FileText />} title="暂无处方记录" desc="当前就诊暂未开具药品处方。" />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s3)' }}>
+            {(rxList.data ?? []).map(rx => (
+              <div key={String(rx.id)} style={{ padding: 'var(--s3) var(--s4)', border: '1px solid var(--line)', borderRadius: 'var(--r-sm)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <strong style={{ fontSize: 'var(--fs-sm)' }}>处方 #{String(rx.id)} · ¥{text(rx.total_amount) ?? '0.00'}</strong>
+                  <Pill tone="verified" noDot>{text(rx.status) === 'DISPENSED' ? '已发药' : '已开立'}</Pill>
+                </div>
+                <div className="t-meta">
+                  {(Array.isArray(rx.items) ? (rx.items as Row[]) : []).map(it => `${text(it.drug_name)} ${text(it.dosage)} ${text(it.frequency)}`).join('；') || text(rx.note) || '按医嘱服用'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
     </div>
   )
 }

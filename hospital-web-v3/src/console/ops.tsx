@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Activity, Clock, Cpu, Flag, Gauge, Terminal } from 'lucide-react'
+import { toast } from 'sonner'
 import { api } from '../lib/api'
 import type { Row, User } from '../lib/types'
 import { useAgentEvidence } from '../domain/evidence'
-import { Empty, ErrorState, Key, Loading, Micro, Metric, Pill, Section } from './primitives'
+import { Button, Empty, ErrorState, Key, Loading, Micro, Metric, Pill, Section, Spinner } from './primitives'
 import { ConclusionClaim, FailureNotice, RunClaims } from './evidence'
 import { Outline, Spine, SpineToggle, Workspace } from './shell'
 import { clockTime, isOn, msLabel, num, prettyJson, relTime, text } from './format'
@@ -200,11 +201,58 @@ export function OpsConsole({ user }: { user: User }) {
               <Section id="ops-tools" index="04" title="工具调用">
                 <ToolLogs trace={trace.data} />
               </Section>
+
+              <GoldenEvalSection />
             </>
           )}
         </div>
       }
     />
+  )
+}
+
+function GoldenEvalSection() {
+  const evalRun = useMutation({
+    mutationFn: () => api.post<Row>('/ops/eval/run'),
+    onSuccess: res => toast.success(`Golden Eval 完成：通过率 ${text(res?.overallPassRate) ?? '0'}%（红旗召回 ${text(res?.redFlagRecall) ?? '0'}%）`),
+    onError: err => toast.error((err as Error)?.message || 'Golden Eval 执行失败')
+  })
+  const data = (evalRun.data ?? null) as Row | null
+  const cases = Array.isArray(data?.cases) ? (data.cases as Row[]) : []
+  return (
+    <Section
+      id="ops-eval"
+      index="05"
+      title="Golden Eval 自动化评测"
+      aside={
+        <Button size="sm" variant="primary" disabled={evalRun.isPending} onClick={() => evalRun.mutate()}>
+          {evalRun.isPending ? <Spinner /> : <Activity />}
+          {evalRun.isPending ? '正在评测 16 项基准…' : '运行 Golden Eval'}
+        </Button>
+      }
+    >
+      {!data ? (
+        <Empty compact icon={<Activity />} title="尚未触发本次评测" desc="点击右上角「运行 Golden Eval」，在独立回滚事务中对 16 项临床安全基准进行实时验证。" />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s4)' }}>
+          <div className="cx-vitals">
+            <VitalBox label="综合通过率" value={`${text(data.overallPassRate) ?? '0'}% (${text(data.passedCases) ?? '0'}/${text(data.totalCases) ?? '0'})`} />
+            <VitalBox label="红旗急症召回" value={`${text(data.redFlagRecall) ?? '0'}%`} />
+            <VitalBox label="阴性排除安全" value={`${text(data.negationSafetyRate) ?? '0'}%`} />
+            <VitalBox label="平均 / P95 延迟" value={`${text(data.avgLatencyMs) ?? '0'} / ${text(data.p95LatencyMs) ?? '0'} ms`} />
+          </div>
+          {cases.slice(0, 8).map(c => (
+            <div key={String(c.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--s3)', padding: 'var(--s3) var(--s4)', border: '1px solid var(--line)', borderRadius: 'var(--r-sm)' }}>
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ fontSize: 'var(--fs-sm)' }}>{text(c.id)} · {text(c.category)}</strong>
+                <div className="t-meta">{text(c.complaint)}</div>
+              </div>
+              <Pill tone={c.passed ? 'verified' : 'critical'} noDot>{c.passed ? '通过' : '未通过'}</Pill>
+            </div>
+          ))}
+        </div>
+      )}
+    </Section>
   )
 }
 
@@ -239,11 +287,11 @@ function TraceSection({
       <Empty
         compact
         icon={<Terminal />}
-        title="没有步骤明细"
+        title="暂无步骤明细"
         desc={
           claimedSteps
-            ? `运行记录写着 ${claimedSteps} 步，但 agent_step 表里没有对应明细。可能是运行在写入明细前就中断了，详情不可作为核验依据。`
-            : 'agent_step 表里没有这次运行的记录。'
+            ? `运行记录显示共 ${claimedSteps} 步，但当前未记录到完整步骤快照（可能在中途中断或降级跳过）。`
+            : '本次运行未经过工具调用步骤。'
         }
       />
     )

@@ -1,27 +1,32 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  ArrowUpRight,
   Bell,
   Check,
   CircleDashed,
   Clock3,
   FileText,
   HeartPulse,
+  MessageSquare,
   Pill,
+  Sparkles,
   Stethoscope,
   TestTube2,
-  Users
+  Users,
+  Wallet
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import type { Row, User } from '../lib/types'
 import { useAgentEvidence } from '../domain/evidence'
-import { Button, Empty, ErrorState, Loading, Pill as Chip, Section, Spinner } from './primitives'
+import { sanitizeForPatient } from '../app/evidence'
+import { Button, Empty, ErrorState, Loading, Pill as Chip, Section, Spinner, TextArea } from './primitives'
 import { ClaimBlock, FailureNotice, RunClaims } from './evidence'
 import { Workspace } from './shell'
 import { clockTime, num, relTime, text } from './format'
-import { actorLabel, eventLabel, factLabel } from './labels'
+import { actorLabel, eventLabel, factLabel, relationLabel } from './labels'
 import { useNow } from './theme'
 
 /* ============================================================================
@@ -223,6 +228,8 @@ export function PatientConsole({ user }: { user: User }) {
             ) : null}
           </header>
 
+          <PatientTriageAndBilling />
+
           <Section id="care-timeline" title="进展记录">
             {timeline.length === 0 ? (
               <Empty icon={<CircleDashed />} title="还没有进展记录" desc="第一次分诊完成后，这里会显示每一步发生了什么。" />
@@ -332,13 +339,15 @@ export function PatientConsole({ user }: { user: User }) {
               <OrderBlock
                 icon={<Pill />}
                 title="用药"
-                rows={prescriptions.data ?? []}
+                rows={(prescriptions.data ?? []).flatMap(p =>
+                  Array.isArray(p.items) && (p.items as Row[]).length > 0 ? (p.items as Row[]) : [p]
+                )}
                 empty="暂时没有用药安排"
                 render={row => ({
-                  name: text(row.drug_name) ?? text(row.drugName) ?? '药品',
+                  name: text(row.drug_name) ?? text(row.drugName) ?? '处方药品',
                   meta: [text(row.dosage), text(row.frequency), num(row.days) ? `${num(row.days)} 天` : undefined]
                     .filter(Boolean)
-                    .join(' · ') || '用法未标注',
+                    .join(' · ') || '按医嘱服用',
                   detail: undefined
                 })}
               />
@@ -491,12 +500,266 @@ function PatientProfiles() {
           >
             <Users style={{ width: 13, height: 13, color: 'var(--ink-tertiary)' }} aria-hidden="true" />
             {text(profile.name) ?? '未命名'}
-            <span className="t-meta">{text(profile.relation) ?? ''}</span>
+            <span className="t-meta">{relationLabel(text(profile.relation))}</span>
             {isDefault ? <Chip tone="signal" noDot>默认</Chip> : null}
           </div>
         )
       })}
     </div>
+  )
+}
+
+function PatientTriageAndBilling() {
+  const queryClient = useQueryClient()
+  const [input, setInput] = useState('')
+  const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([])
+  const [streaming, setStreaming] = useState(false)
+  const [suggestion, setSuggestion] = useState<Row | null>(null)
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null)
+
+  const session = useQuery({
+    queryKey: ['patient', 'session', 'current', 'console'],
+    queryFn: () => api.get<Row>('/patient/session/current')
+  })
+  const sessionId = num(session.data?.id ?? session.data?.session_id)
+
+  const history = useQuery({
+    queryKey: ['patient', 'session', 'history', 'console', sessionId],
+    enabled: Boolean(sessionId),
+    queryFn: () => api.get<Row[]>('/patient/session/history', { sessionId })
+  })
+
+  useEffect(() => {
+    if (!history.data) return
+    setMessages(
+      history.data.map(r => ({
+        role: text(r.role) === 'user' ? 'user' : 'assistant',
+        content: text(r.content) ?? ''
+      }))
+    )
+  }, [history.data])
+
+  const bills = useQuery({
+    queryKey: ['patient', 'bills', 'console'],
+    queryFn: () => api.get<Row[]>('/patient/payment/bills')
+  })
+  const unpaidBills = useMemo(
+    () => (bills.data ?? []).filter(b => text(b.status) === 'UNPAID'),
+    [bills.data]
+  )
+
+  const slots = useQuery({
+    queryKey: ['patient', 'slots', 'console', suggestion?.id],
+    enabled: Boolean(suggestion && !suggestion.red_flag && !suggestion.needs_confirmation),
+    queryFn: () =>
+      api.get<Row[]>('/patient/available-slots', {
+        suggestionId: num(suggestion?.id),
+        departmentId: num(suggestion?.department_id)
+      })
+  })
+
+  const newSession = useMutation({
+    mutationFn: () => api.post<Row>('/patient/session/start'),
+    onSuccess: () => {
+      setMessages([])
+      setSuggestion(null)
+      setSelectedSlot(null)
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'session', 'current', 'console'] })
+      toast.success('已开启新导诊会话')
+    }
+  })
+
+  async function sendText(contentOverride?: string) {
+    const content = (contentOverride ?? input).trim()
+    if (!content || !sessionId || streaming) return
+    setInput('')
+    setStreaming(true)
+    setMessages(prev => [...prev, { role: 'user', content }, { role: 'assistant', content: '' }])
+    let acc = ''
+    try {
+      await api.stream('/patient/session/chat/stream', { sessionId, content }, rawChunk => {
+        if (!rawChunk || rawChunk === '[DONE]') return
+        let delta = rawChunk
+        try {
+          const parsed = JSON.parse(rawChunk) as { text?: string; delta?: string; content?: string }
+          delta = parsed.delta ?? parsed.text ?? parsed.content ?? ''
+        } catch {
+          // Plain text chunk
+        }
+        if (!delta) return
+        acc += delta
+        setMessages(prev => {
+          const copy = [...prev]
+          copy[copy.length - 1] = { role: 'assistant', content: acc }
+          return copy
+        })
+      })
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'episode', 'console'] })
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'facts'] })
+    } catch (err) {
+      toast.error((err as Error)?.message || '发送失败，请重试')
+    } finally {
+      setStreaming(false)
+    }
+  }
+
+  const triage = useMutation({
+    mutationFn: () => api.post<Row>('/patient/triage', { sessionId }),
+    onSuccess: res => {
+      setSuggestion(res)
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'episode', 'console'] })
+      toast.success('已生成智能分流建议')
+    },
+    onError: err => toast.error((err as Error)?.message || '分流失败')
+  })
+
+  const register = useMutation({
+    mutationFn: () =>
+      api.post<Row>('/patient/register', {
+        suggestionId: num(suggestion?.id),
+        scheduleId: selectedSlot
+      }),
+    onSuccess: () => {
+      toast.success('预约已提交，请在下方完成费用结算')
+      setSelectedSlot(null)
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'bills', 'console'] })
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'episode', 'console'] })
+    },
+    onError: err => toast.error((err as Error)?.message || '预约失败')
+  })
+
+  const payBill = useMutation({
+    mutationFn: (billId: number) => api.post('/patient/payment/pay', { billId, channel: 'BALANCE' }),
+    onSuccess: () => {
+      toast.success('费用已结算')
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'bills', 'console'] })
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'episode', 'console'] })
+    },
+    onError: err => toast.error((err as Error)?.message || '支付失败')
+  })
+
+  return (
+    <Section
+      id="care-triage"
+      title="智能预问诊与预约"
+      aside={
+        <Button size="sm" variant="ghost" disabled={newSession.isPending || streaming} onClick={() => newSession.mutate()}>
+          开始新咨询
+        </Button>
+      }
+    >
+      <div className="cx-care-card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s4)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s2)' }}>
+          {[
+            '我从昨天开始咳嗽，伴有咳痰，没有发热和呼吸困难，想预约呼吸内科门诊。',
+            '最近活动后偶尔心慌胸闷，想约心血管内科看看。',
+            '饭后胃胀反酸两天了，没有黑便和呕血。',
+            '手臂起红疹伴瘙痒两天，没有呼吸困难。'
+          ].map((preset, i) => (
+            <Button key={i} size="sm" variant="ghost" disabled={!sessionId || streaming} onClick={() => void sendText(preset)}>
+              <Sparkles style={{ width: 12, height: 12 }} aria-hidden="true" />
+              {['咳嗽咳痰', '心慌胸闷', '胃胀反酸', '皮肤红疹'][i]}
+            </Button>
+          ))}
+        </div>
+
+        {messages.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s3)', maxHeight: 240, overflowY: 'auto', padding: 'var(--s3)', background: 'var(--canvas)', borderRadius: 'var(--r-sm)', border: '1px solid var(--line)' }}>
+            {messages.map((m, idx) => (
+              <div key={idx} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '85%', padding: 'var(--s3) var(--s4)', borderRadius: 'var(--r-sm)', background: m.role === 'user' ? 'var(--signal-wash)' : 'var(--surface)', border: '1px solid var(--line)', fontSize: 'var(--fs-sm)' }}>
+                <div className="t-meta" style={{ marginBottom: 2 }}>{m.role === 'user' ? '我' : 'CareNexus 导诊助手'}</div>
+                <div>{m.content || (streaming && idx === messages.length - 1 ? '正在整理你的描述…' : '')}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s3)' }}>
+          <TextArea
+            rows={2}
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            disabled={!sessionId || streaming}
+            placeholder="用日常语言描述哪里不舒服、持续几天、有无发热胸痛…"
+          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s3)', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Stethoscope />}
+              disabled={!sessionId || triage.isPending || !messages.some(m => m.role === 'user')}
+              onClick={() => triage.mutate()}
+            >
+              {triage.isPending ? '正在分流…' : '开始智能分流'}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              icon={streaming ? <Spinner /> : <MessageSquare />}
+              disabled={!input.trim() || !sessionId || streaming}
+              onClick={() => void sendText()}
+            >
+              {streaming ? '整理中…' : '发送描述'}
+            </Button>
+          </div>
+        </div>
+
+        {suggestion && (
+          <div style={{ padding: 'var(--s4)', borderRadius: 'var(--r-sm)', border: '1px solid var(--signal-line)', background: 'var(--signal-wash)', display: 'flex', flexDirection: 'column', gap: 'var(--s3)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--s3)' }}>
+              <strong>推荐科室：{text(suggestion.department_name) ?? '待人工复核'} {text(suggestion.doctor_name) ? `· ${text(suggestion.doctor_name)}` : ''}</strong>
+              <Chip tone={suggestion.red_flag ? 'critical' : 'signal'} noDot>
+                {suggestion.red_flag ? '建议急诊' : '常规分流'}
+              </Chip>
+            </div>
+            <div className="t-meta">{sanitizeForPatient(text(suggestion.reason) ?? '')}</div>
+            {(slots.data ?? []).length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s2)', alignItems: 'center' }}>
+                {(slots.data ?? []).slice(0, 4).map(s => (
+                  <Button
+                    key={String(s.id)}
+                    size="sm"
+                    variant={selectedSlot === num(s.id) ? 'primary' : 'ghost'}
+                    onClick={() => setSelectedSlot(num(s.id) ?? null)}
+                  >
+                    {text(s.doctor_name) ?? ''} {text(s.work_date)} {text(s.period) === 'AM' ? '上午' : '下午'} (余{num(s.remain_num) ?? 0})
+                  </Button>
+                ))}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<ArrowUpRight />}
+                  disabled={!selectedSlot || register.isPending}
+                  onClick={() => register.mutate()}
+                >
+                  {register.isPending ? '预约中…' : '确认预约'}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {unpaidBills.length > 0 && (
+          <div style={{ borderTop: '1px solid var(--line)', paddingTop: 'var(--s4)', display: 'flex', flexDirection: 'column', gap: 'var(--s3)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s2)', fontSize: 'var(--fs-sm)', fontWeight: 550 }}>
+              <Wallet style={{ width: 14, height: 14, color: 'var(--caution)' }} aria-hidden="true" />
+              待支付账单 ({unpaidBills.length})
+            </div>
+            {unpaidBills.map(b => (
+              <div key={String(b.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--s3)', padding: 'var(--s3)', borderRadius: 'var(--r-sm)', background: 'var(--canvas)', border: '1px solid var(--line)' }}>
+                <div>
+                  <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>{text(b.description) ?? '医疗费用账单'}</div>
+                  <div className="t-meta">金额：¥{text(b.amount) ?? '0.00'}</div>
+                </div>
+                <Button size="sm" variant="primary" disabled={payBill.isPending} onClick={() => payBill.mutate(Number(b.id))}>
+                  {payBill.isPending ? '支付中…' : '余额支付'}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Section>
   )
 }
 
