@@ -19,8 +19,12 @@ import static org.junit.jupiter.api.Assertions.*;
  *   · 症状标签要覆盖到每个科室，不允许出现「空科室」标签；
  *   · 知识文档要挂到已存在的知识库下，并带来源与审核状态；
  *   · 进入 RAG 的文档必须真的有检索片段，否则「有文档但检索不到」等于没有。
+ *
+ * <p>使用独立内存库：默认 H2 库被多个测试类共享，其他类留下的数据
+ * （例如管理员上传的待核验草稿）会让这里的「全库断言」随执行顺序漂移。
  */
-@SpringBootTest
+@SpringBootTest(properties =
+        "spring.datasource.url=jdbc:h2:mem:clinical_catalog;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE")
 class ClinicalCatalogMigrationTest {
     @Autowired Db db;
 
@@ -77,10 +81,14 @@ class ClinicalCatalogMigrationTest {
                 + "WHERE b.id IS NULL");
         assertEquals(0L, orphan, "存在挂到不存在知识库的文档");
 
+        // 只有进入临床检索的循证文档才必须有来源机构与链接。
+        // 管理员上传但尚未核验的草稿（review_status=PENDING_REVIEW）本来就没有来源，
+        // 它被挡在检索之外是设计要求，不能算作「缺来源的循证文档」。
         long noSource = count("SELECT COUNT(*) c FROM knowledge_doc "
-                + "WHERE source_organization IS NULL OR source_organization='' "
-                + "OR source_url IS NULL OR source_url=''");
-        assertEquals(0L, noSource, "存在没有来源机构与来源链接的循证文档");
+                + "WHERE review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED') "
+                + "AND (source_organization IS NULL OR source_organization='' "
+                + "OR source_url IS NULL OR source_url='')");
+        assertEquals(0L, noSource, "存在进入临床检索但没有来源机构与来源链接的循证文档");
 
         // 进入 RAG 的文档必须真的有片段，否则治理台上的篇数是虚的
         long searchable = count("SELECT COUNT(*) c FROM knowledge_doc d WHERE d.status='READY' "
