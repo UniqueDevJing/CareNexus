@@ -315,7 +315,11 @@ export function PatientWorkstation() {
       qc.invalidateQueries({ queryKey: ['patient-registrations'] })
       toast.success('缴费成功')
     },
-    onError: err => toast.error(err instanceof Error ? err.message : '缴费失败')
+    onError: err => {
+      const msg = err instanceof Error ? err.message : '缴费失败'
+      // 余额不足是最常见的失败原因，直接指路，别让患者在页面里找充值入口
+      toast.error(msg.includes('余额不足') ? `${msg}（可在账单区右上角充值）` : msg)
+    }
   })
 
   const recharge = useMutation({
@@ -369,7 +373,7 @@ export function PatientWorkstation() {
   const factRows = asArray(facts.data)
   const regRows = asArray(registrations.data)
   const billRows = asArray(bills.data)
-  const pendingBills = billRows.filter(b => asText(b.status) === 'PENDING')
+  const pendingBills = billRows.filter(b => asText(b.status) === 'UNPAID')
   const epStatus = asText(episode.data?.status, 'INTAKE')
   const curPhase = phaseIndex(epStatus)
   const slotRows = asArray(slots.data)
@@ -699,6 +703,12 @@ export function PatientWorkstation() {
                   regRows.map(r => {
                     const rid = asNumber(r.id)
                     const st = asText(r.status)
+                    // 挂号单关联的挂号费账单：bill_type=REGISTRATION 且 source_id=挂号单号
+                    const unpaidBill = billRows.find(b =>
+                      asText(b.bill_type) === 'REGISTRATION'
+                      && asNumber(b.source_id) === rid
+                      && asText(b.status) === 'UNPAID')
+                    const awaitingPay = st === 'AWAITING_PAYMENT' || asText(r.payment_status) === 'UNPAID'
                     return (
                       <div key={rid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3">
                         <div>
@@ -711,7 +721,23 @@ export function PatientWorkstation() {
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge tone={st === 'CHECKED_IN' || st === 'DONE' ? 'verified' : 'signal'}>{humanStatus(st)}</Badge>
-                          {st === 'PAID' || st === 'BOOKED' ? (
+                          {awaitingPay ? (
+                            <Button
+                              size="xs"
+                              variant="primary"
+                              loading={payBill.isPending}
+                              onClick={() => {
+                                if (!unpaidBill) {
+                                  toast.error('挂号费账单尚未生成，请稍后刷新重试')
+                                  return
+                                }
+                                payBill.mutate(asNumber(unpaidBill.id))
+                              }}
+                            >
+                              去缴费
+                            </Button>
+                          ) : null}
+                          {(st === 'PAID' || st === 'BOOKED') ? (
                             <Button size="xs" variant="primary" onClick={() => checkInReg.mutate(rid)}>
                               到院签到
                             </Button>
@@ -756,8 +782,11 @@ export function PatientWorkstation() {
                           <div className="text-[11px] text-ink-tertiary tabular-nums">
                             金额 ¥{asText(b.amount)} · {clockTime(asText(b.create_time))}
                           </div>
+                          {st === 'UNPAID' && asNumber(b.payment_window_minutes) > 0 ? (
+                            <div className="text-[10px] text-caution">请在 {asText(b.payment_window_minutes)} 分钟内完成缴费</div>
+                          ) : null}
                         </div>
-                        {st === 'PENDING' ? (
+                        {st === 'UNPAID' ? (
                           <Button size="xs" variant="primary" onClick={() => payBill.mutate(bid)} loading={payBill.isPending}>
                             立即缴费
                           </Button>
