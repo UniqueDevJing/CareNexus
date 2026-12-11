@@ -94,9 +94,16 @@ export function PatientWorkstation() {
     queryFn: () => api.get<Row>('/patient/episode/current', selectedProfileId ? { patientId: selectedProfileId } : undefined)
   })
 
+  const episodeId = asNumber(episode.data?.id ?? episode.data?.episodeId ?? history.data?.episodeId)
+
   const facts = useQuery({
-    queryKey: ['patient-facts', selectedProfileId],
-    queryFn: () => api.get<Row[]>('/patient/episode/facts', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+    queryKey: ['patient-facts', selectedProfileId, episodeId],
+    enabled: episodeId > 0,
+    queryFn: () =>
+      api.get<Row[]>('/patient/episode/facts', {
+        episodeId,
+        ...(selectedProfileId ? { patientId: selectedProfileId } : {})
+      })
   })
 
   const registrations = useQuery({
@@ -257,7 +264,12 @@ export function PatientWorkstation() {
 
   const confirmFact = useMutation({
     mutationFn: ({ factId, action }: { factId: number; action: 'CONFIRM' | 'REJECT' }) =>
-      api.post('/patient/episode/facts/confirm', { factId, action }),
+      api.post('/patient/episode/facts/confirm', {
+        episodeId,
+        factId,
+        accepted: action === 'CONFIRM',
+        ...(selectedProfileId ? { patientId: selectedProfileId } : {})
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['patient-facts'] })
       toast.success('症状记忆已更新')

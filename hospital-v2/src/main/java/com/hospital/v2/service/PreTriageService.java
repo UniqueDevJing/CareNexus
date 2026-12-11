@@ -132,17 +132,36 @@ public class PreTriageService {
         if (llm != null && llm.isReal()) {
             String systemPrompt = buildClinicalIntakeSystemPrompt(sessionId, readiness);
             List<ChatMessage> conversation = buildConversation(sessionId);
-            boolean started = llm.streamText(systemPrompt, conversation, onToken, full -> {
-                String safe = full == null || full.isBlank() ? nextQuestion(readiness) : full.trim();
-                appendAssistant(sessionId, safe);
-                onComplete.accept(safe);
-            }, err -> {
-                String fallback = nextQuestion(readiness);
-                appendAssistant(sessionId, fallback);
-                onToken.accept(fallback);
-                onComplete.accept(fallback);
+            java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
+            java.util.concurrent.atomic.AtomicBoolean firstToken = new java.util.concurrent.atomic.AtomicBoolean(false);
+            java.util.concurrent.CompletableFuture.delayedExecutor(10, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+                if (!firstToken.get() && finished.compareAndSet(false, true)) {
+                    String fallback = nextQuestion(readiness);
+                    appendAssistant(sessionId, fallback);
+                    onToken.accept(fallback);
+                    onComplete.accept(fallback);
+                }
             });
+            boolean started = llm.streamText(systemPrompt, conversation,
+                    tok -> {
+                        firstToken.set(true);
+                        if (!finished.get()) onToken.accept(tok);
+                    },
+                    full -> {
+                        if (!finished.compareAndSet(false, true)) return;
+                        String safe = full == null || full.isBlank() ? nextQuestion(readiness) : full.trim();
+                        appendAssistant(sessionId, safe);
+                        onComplete.accept(safe);
+                    },
+                    err -> {
+                        if (!finished.compareAndSet(false, true)) return;
+                        String fallback = nextQuestion(readiness);
+                        appendAssistant(sessionId, fallback);
+                        onToken.accept(fallback);
+                        onComplete.accept(fallback);
+                    });
             if (started) return true;
+            finished.set(true);
         }
         String reply = nextQuestion(readiness);
         appendAssistant(sessionId, reply);
