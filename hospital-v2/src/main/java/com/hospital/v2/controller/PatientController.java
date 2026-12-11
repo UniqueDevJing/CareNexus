@@ -18,7 +18,6 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.ArrayList;
@@ -188,24 +187,6 @@ public class PatientController {
         String note = body.get("note") == null ? "" : String.valueOf(body.get("note"));
         audit(principal, "ATTACHMENT_ANALYZED", "episode:" + episodeId, "file=" + fileName);
         return Result.ok(facts.analyzeAttachment(episodeId, patientId, fileName, note));
-    }
-
-    /**
-     * 表单上传版本。前端「传化验单/药盒」是选文件上传，走 multipart；
-     * 上一条 JSON 版本保留给脚本与内部调用，两者语义一致。
-     */
-    @PostMapping(value = "/attachment/analyze", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<?> analyzeAttachmentUpload(@RequestParam("file") MultipartFile file,
-                                              @RequestParam(required = false) Long episodeId,
-                                              @RequestParam(required = false) Long patientId,
-                                              @RequestParam(required = false) String note,
-                                              @AuthenticationPrincipal AuthPrincipal principal) {
-        long ownPatientId = currentUser.patientId(principal, patientId);
-        long epId = episodeId == null ? 0L : episodeId;
-        String fileName = file == null ? "" : String.valueOf(file.getOriginalFilename());
-        String cleanNote = note == null ? "" : note;
-        audit(principal, "ATTACHMENT_ANALYZED", "episode:" + epId, "file=" + fileName);
-        return Result.ok(facts.analyzeAttachment(epId, ownPatientId, fileName, cleanNote));
     }
 
     /** 恢复患者刷新页面前的会话，避免前端看似“失忆”。 */

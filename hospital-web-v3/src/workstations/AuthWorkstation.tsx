@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { canonicalRole } from '../app/workspaces'
 import { useTheme } from '../console/theme'
 import type { User } from '../lib/types'
-import { Button, Field, Input, Panel } from '../components/ui/primitives'
+import { Button, Field, Input, Panel, Select } from '../components/ui/primitives'
 
 type AuthWire = {
   username: string
@@ -27,6 +27,8 @@ export function AuthWorkstation({
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [realName, setRealName] = useState('')
+  const [gender, setGender] = useState('男')
+  const [age, setAge] = useState('')
   const [phone, setPhone] = useState('')
   const [idCard, setIdCard] = useState('')
   const [error, setError] = useState('')
@@ -43,9 +45,12 @@ export function AuthWorkstation({
           : await api.post<AuthWire>('/auth/register', {
               username: username.trim(),
               password,
-              realName: realName.trim(),
+              // 后端注册要的是 name / id_card，不是 realName / idCard
+              name: realName.trim(),
+              gender,
+              age: age.trim() ? Number(age) : undefined,
               phone: phone.trim(),
-              idCard: idCard.trim()
+              id_card: idCard.trim()
             })
       onSignedIn({
         username: payload.username,
@@ -129,6 +134,17 @@ export function AuthWorkstation({
                 <Field label="真实姓名" required>
                   <Input className="h-12 px-3.5 text-sm" value={realName} onChange={e => setRealName(e.target.value)} required />
                 </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="性别">
+                    <Select aria-label="性别" className="h-12 px-3.5 text-sm" value={gender} onChange={e => setGender(e.target.value)}>
+                      <option value="男">男</option>
+                      <option value="女">女</option>
+                    </Select>
+                  </Field>
+                  <Field label="年龄">
+                    <Input className="h-12 px-3.5 text-sm" type="number" min={0} max={130} value={age} onChange={e => setAge(e.target.value)} placeholder="如 34" />
+                  </Field>
+                </div>
                 <Field label="手机号" required>
                   <Input className="h-12 px-3.5 text-sm" value={phone} onChange={e => setPhone(e.target.value)} required />
                 </Field>

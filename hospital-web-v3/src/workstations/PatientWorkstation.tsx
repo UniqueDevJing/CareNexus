@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -6,7 +6,6 @@ import {
   Check,
   CreditCard,
   FileText,
-  Paperclip,
   Pill,
   Plus,
   Send,
@@ -77,10 +76,8 @@ export function PatientWorkstation() {
   const [streamingText, setStreamingText] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [liveSteps, setLiveSteps] = useState<Array<{ phase: string; label: string }>>([])
-  const [attachmentResult, setAttachmentResult] = useState<string>('')
   const [newProfileOpen, setNewProfileOpen] = useState(false)
   const [profileForm, setProfileForm] = useState({ name: '', gender: '男', age: '30', relation: 'FAMILY', phone: '', allergicHistory: '' })
-  const fileRef = useRef<HTMLInputElement>(null)
 
   const profiles = useQuery({
     queryKey: ['patient-profiles'],
@@ -368,22 +365,6 @@ export function PatientWorkstation() {
     onError: err => toast.error(err instanceof Error ? err.message : '创建失败')
   })
 
-  const uploadAttachment = async (file: File) => {
-    const fd = new FormData()
-    fd.append('file', file)
-    // 后端要 episodeId 才能把这条资料挂到本次就诊上
-    fd.append('episodeId', String(episodeId))
-    try {
-      const res = await api.upload<Row>('/patient/attachment/analyze', fd)
-      const summary = asText(res.summary ?? res.analysis ?? res.text, '已完成报告单解析')
-      setAttachmentResult(summary)
-      qc.invalidateQueries({ queryKey: ['patient-facts'] })
-      toast.success('化验单/药盒识别完成')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '附件解析失败')
-    }
-  }
-
   const messages = asArray(history.data?.messages)
   const factRows = asArray(facts.data)
   const regRows = asArray(registrations.data)
@@ -496,33 +477,17 @@ export function PatientWorkstation() {
                     </span>
                   }
                   action={
-                    <div className="flex items-center gap-2">
-                      <input
-                        ref={fileRef}
-                        type="file"
-                        accept="image/*,.txt,.pdf"
-                        className="hidden"
-                        onChange={e => {
-                          const f = e.target.files?.[0]
-                          if (f) void uploadAttachment(f)
-                        }}
-                      />
-                      <Button size="xs" onClick={() => fileRef.current?.click()}>
-                        <Paperclip className="h-3.5 w-3.5" />
-                        传化验单/药盒
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ai"
-                        disabled={isLocked || messages.length === 0}
-                        loading={runTriage.isPending}
-                        title={isLocked ? '本次预问诊已生成分诊建议，如需重新评估请点击右上角「开始新咨询」' : '需先与导诊助手描述症状'}
-                        onClick={() => runTriage.mutate()}
-                      >
-                        <Activity className="h-3.5 w-3.5" />
-                        生成分诊与号源建议
-                      </Button>
-                    </div>
+                    <Button
+                      size="xs"
+                      variant="ai"
+                      disabled={isLocked || messages.length === 0}
+                      loading={runTriage.isPending}
+                      title={isLocked ? '本次预问诊已生成分诊建议，如需重新评估请点击右上角「开始新咨询」' : '需先与导诊助手描述症状'}
+                      onClick={() => runTriage.mutate()}
+                    >
+                      <Activity className="h-3.5 w-3.5" />
+                      生成分诊与号源建议
+                    </Button>
                   }
                 />
 
@@ -576,13 +541,6 @@ export function PatientWorkstation() {
                   </div>
 
                   <LiveTracePill steps={liveSteps} active={streaming} />
-
-                  {attachmentResult ? (
-                    <div className="rounded border border-signal-line bg-signal-wash/40 p-2.5 text-xs text-ink">
-                      <span className="font-semibold text-signal">报告/药盒解析结果：</span>
-                      {attachmentResult}
-                    </div>
-                  ) : null}
 
                   <form
                     onSubmit={e => {

@@ -249,6 +249,8 @@ public class PreTriageService {
         StringBuilder sb = new StringBuilder();
         sb.append("你是 CareNexus 智慧医院门诊预问诊助手（资深全科分诊护士风格）。\n")
                 .append("职责：温和、简练、口语化地追问关键鉴别信息，帮助患者把不适说清楚；严禁给出诊断结论或开药建议。\n")
+                .append("追问中也不要提及具体疾病名称（蛛网膜下腔出血、脑出血、心梗等），"
+                        + "只描述需要患者回答的症状与体征；危急征象由系统规则单独判定与提示，不在追问里自行断言。\n")
                 .append("每次回复只问 1~2 个最关键的问题，控制在 80 字以内。\n");
         Map<String, Object> session = db.queryOne(
                 "SELECT s.patient_id, s.episode_id, p.name, p.gender, p.age, p.past_history, p.allergic_history, p.is_pregnant, p.gestational_weeks "
