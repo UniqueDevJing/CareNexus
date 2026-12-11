@@ -27,18 +27,20 @@ export function DoctorWorkstation() {
   const [search, setSearch] = useState('')
   const [selectedRegId, setSelectedRegId] = useState<number | null>(null)
   const [centerTab, setCenterTab] = useState('emr')
+  const [recordId, setRecordId] = useState<number | null>(null)
 
+  // 病历七段：字段名与后端 medical_record 表严格一致，避免"存了但读不出来"
   const [emr, setEmr] = useState({
-    chiefComplaint: '',
-    presentIllness: '',
-    pastHistory: '',
-    physicalExam: '',
+    chief_complaint: '',
+    present_illness: '',
+    past_history: '',
+    allergy_history: '',
+    assistant_exam: '',
     diagnosis: '',
-    treatmentPlan: '',
-    advice: ''
+    treatment: ''
   })
   const [amendText, setAmendText] = useState('')
-  const [examForm, setExamForm] = useState({ itemType: 'LAB', itemName: '血常规 + CRP', clinicalNote: '' })
+  const [examForm, setExamForm] = useState({ itemType: 'LAB', itemName: '血常规 + CRP', clinicalNote: '', fee: '0.00' })
   const [drugQuery, setDrugQuery] = useState('')
   const [selectedDrug, setSelectedDrug] = useState<Row | null>(null)
   const [rxForm, setRxForm] = useState({ qty: '1', dosage: '每次1粒', frequency: '每日两次', days: '5' })
@@ -69,14 +71,16 @@ export function DoctorWorkstation() {
   })
 
   useEffect(() => {
-    if (regList.length && (selectedRegId === null || !regList.some(r => asNumber(r.id) === selectedRegId))) {
-      setSelectedRegId(asNumber(regList[0].id))
+    if (regList.length && (selectedRegId === null || !regList.some(r => asNumber(r.registration_id) === selectedRegId))) {
+      setSelectedRegId(asNumber(regList[0].registration_id))
     }
   }, [regList, selectedRegId])
 
-  const activeReg = regList.find(r => asNumber(r.id) === selectedRegId) ?? null
-  const activeRunId = activeReg ? asNumber(activeReg.run_id ?? activeReg.runId) : 0
+  const activeReg = regList.find(r => asNumber(r.registration_id) === selectedRegId) ?? null
+  // 后端叫 agent_run_id，不叫 run_id
+  const activeRunId = activeReg ? asNumber(activeReg.agent_run_id) : 0
   const isDone = asText(activeReg?.status) === 'DONE'
+  const patientId = asNumber(activeReg?.patient_id)
 
   const recordDetail = useQuery({
     queryKey: ['doctor-record', selectedRegId],
@@ -105,34 +109,45 @@ export function DoctorWorkstation() {
 
   useEffect(() => {
     const rec = recordDetail.data
-    if (!rec && activeReg) {
-      setEmr({
-        chiefComplaint: asText(activeReg.chief_complaint),
-        presentIllness: asText(activeReg.present_illness_draft),
-        pastHistory: asText(activeReg.past_history),
-        physicalExam: '',
-        diagnosis: '',
-        treatmentPlan: '',
-        advice: ''
-      })
+    // 后端在还没有病历时返回空对象，用 id 判断"确实拿到了病历"
+    if (!rec || !rec.id) {
+      if (activeReg) {
+        setEmr({
+          chief_complaint: asText(activeReg.chief_complaint),
+          present_illness: asText(activeReg.present_illness_draft),
+          past_history: asText(activeReg.past_history),
+          allergy_history: asText(activeReg.allergic_history),
+          assistant_exam: '',
+          diagnosis: '',
+          treatment: ''
+        })
+      }
+      setRecordId(null)
       return
     }
-    if (rec) {
-      setEmr({
-        chiefComplaint: asText(rec.chief_complaint ?? activeReg?.chief_complaint),
-        presentIllness: asText(rec.present_illness ?? activeReg?.present_illness_draft),
-        pastHistory: asText(rec.past_history ?? activeReg?.past_history),
-        physicalExam: asText(rec.physical_exam),
-        diagnosis: asText(rec.diagnosis),
-        treatmentPlan: asText(rec.treatment_plan),
-        advice: asText(rec.advice)
-      })
-    }
+    setRecordId(asNumber(rec.id))
+    setEmr({
+      chief_complaint: asText(rec.chief_complaint ?? activeReg?.chief_complaint),
+      present_illness: asText(rec.present_illness ?? activeReg?.present_illness_draft),
+      past_history: asText(rec.past_history ?? activeReg?.past_history),
+      allergy_history: asText(rec.allergy_history ?? activeReg?.allergic_history),
+      assistant_exam: asText(rec.assistant_exam),
+      diagnosis: asText(rec.diagnosis),
+      treatment: asText(rec.treatment)
+    })
   }, [recordDetail.data, activeReg])
 
+  const recordPayload = () => ({
+    registration_id: selectedRegId,
+    patient_id: patientId,
+    ...(recordId ? { id: recordId } : {}),
+    ...emr
+  })
+
   const saveRecord = useMutation({
-    mutationFn: () => api.post('/doctor/record/save', { registrationId: selectedRegId, ...emr }),
-    onSuccess: () => {
+    mutationFn: () => api.post<{ recordId: number }>('/doctor/record/save', recordPayload()),
+    onSuccess: data => {
+      setRecordId(asNumber(data?.recordId))
       qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
       toast.success('病历草稿已保存')
     },
@@ -140,9 +155,20 @@ export function DoctorWorkstation() {
   })
 
   const submitRecord = useMutation({
-    mutationFn: () => api.post('/doctor/record/submit', { registrationId: selectedRegId, ...emr }),
+    mutationFn: async () => {
+      // 归档需要病历号；医生可能直接点「签署归档」而没先存草稿，所以这里先兜底存一次
+      let rid = recordId
+      if (!rid) {
+        const saved = await api.post<{ recordId: number }>('/doctor/record/save', recordPayload())
+        rid = asNumber(saved?.recordId)
+        setRecordId(rid)
+      }
+      // 后端用 @RequestParam 收 recordId 与 registrationId
+      return api.post('/doctor/record/submit', undefined, { recordId: rid, registrationId: selectedRegId })
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
+      qc.invalidateQueries({ queryKey: ['doctor-regs'] })
       toast.success('病历已正式签署归档')
     },
     onError: err => toast.error(err instanceof Error ? err.message : '提交失败')
@@ -158,7 +184,11 @@ export function DoctorWorkstation() {
   })
 
   const amendRecord = useMutation({
-    mutationFn: () => api.post('/doctor/record/amend', { registrationId: selectedRegId, addendum: amendText }),
+    mutationFn: () => api.post('/doctor/record/amend', {
+      recordId,
+      reason: '门诊补充说明',
+      content: amendText
+    }),
     onSuccess: () => {
       setAmendText('')
       qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
@@ -168,7 +198,14 @@ export function DoctorWorkstation() {
   })
 
   const orderExam = useMutation({
-    mutationFn: () => api.post('/doctor/exam-orders', { registrationId: selectedRegId, ...examForm }),
+    mutationFn: () => api.post('/doctor/exam-orders', {
+      registrationId: selectedRegId,
+      patientId,
+      itemName: examForm.itemName,
+      itemCode: examForm.itemType,
+      // 后端要求费用是有效金额（两位小数），缺省会直接拒单
+      fee: Number(examForm.fee || 0)
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-exams', selectedRegId] })
       toast.success('检查/检验申请单已开立')
@@ -181,12 +218,13 @@ export function DoctorWorkstation() {
       if (!selectedDrug) throw new Error('请先选择药品')
       return api.post('/doctor/prescriptions', {
         registrationId: selectedRegId,
+        patientId,
         items: [
           {
             drugCode: asText(selectedDrug.code),
             drugName: asText(selectedDrug.name),
-            spec: asText(selectedDrug.spec),
-            qty: Number(rxForm.qty || 1),
+            quantity: Number(rxForm.qty || 1),
+            unitPrice: asNumber(selectedDrug.price),
             dosage: rxForm.dosage,
             frequency: rxForm.frequency,
             days: Number(rxForm.days || 3)
@@ -206,23 +244,26 @@ export function DoctorWorkstation() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-agent-tasks'] })
       toast.success('已处理 AI 协同接管任务')
-    }
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '接管处理失败')
   })
 
   const addQuota = useMutation({
-    mutationFn: (scheduleId: number) => api.post('/doctor/schedules/add-quota', { scheduleId, delta: 2 }),
+    mutationFn: (scheduleId: number) => api.post('/doctor/schedules/add-quota', undefined, { scheduleId, delta: 2 }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-schedules'] })
       toast.success('已增加 2 个门诊号源')
-    }
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '加号失败')
   })
 
   const suspendSchedule = useMutation({
-    mutationFn: (scheduleId: number) => api.post('/doctor/schedules/suspend', { scheduleId }),
+    mutationFn: (scheduleId: number) => api.post('/doctor/schedules/suspend', undefined, { scheduleId, reason: '医生手动调整出诊状态' }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-schedules'] })
       toast.success('已更新排班状态')
-    }
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '排班状态更新失败')
   })
 
   const chartData = (evidence.data?.steps ?? []).map(s => ({
@@ -242,6 +283,9 @@ export function DoctorWorkstation() {
                 <Badge tone="neutral">{asText(activeReg.gender)} · {asText(activeReg.age)}岁</Badge>
                 <Badge tone="signal">{asText(activeReg.department_name)}</Badge>
                 <Badge tone={isDone ? 'verified' : 'caution'}>{humanStatus(asText(activeReg.status))}</Badge>
+                {asText(activeReg.status) === 'PAID' ? (
+                  <Badge tone="caution">待患者到院签到后方可归档病历</Badge>
+                ) : null}
               </div>
               {asText(activeReg.allergic_history) ? (
                 <Badge tone="critical">
@@ -256,7 +300,7 @@ export function DoctorWorkstation() {
               ) : null}
             </div>
             <div className="text-[11px] text-ink-tertiary tabular-nums">
-              挂号单 #{asText(activeReg.reg_no ?? activeReg.id)}
+              挂号单 #{asText(activeReg.registration_id)}
             </div>
           </div>
           {asText(activeReg.present_illness_draft) ? (
@@ -270,7 +314,7 @@ export function DoctorWorkstation() {
                   size="xs"
                   variant="ai"
                   onClick={() => {
-                    setEmr(prev => ({ ...prev, presentIllness: asText(activeReg.present_illness_draft) }))
+                    setEmr(prev => ({ ...prev, present_illness: asText(activeReg.present_illness_draft) }))
                     toast.success('已一键填入现病史')
                   }}
                 >
@@ -321,7 +365,7 @@ export function DoctorWorkstation() {
               ) : (
                 <div className="max-h-[420px] space-y-1.5 overflow-y-auto">
                   {regList.map(r => {
-                    const rid = asNumber(r.id)
+                    const rid = asNumber(r.registration_id)
                     const active = rid === selectedRegId
                     return (
                       <button
@@ -401,27 +445,27 @@ export function DoctorWorkstation() {
                   <>
                     <div className="grid gap-3">
                       <Field label="主诉">
-                        <Input disabled={isDone} value={emr.chiefComplaint} onChange={e => setEmr(p => ({ ...p, chiefComplaint: e.target.value }))} />
+                        <Input disabled={isDone} value={emr.chief_complaint} onChange={e => setEmr(p => ({ ...p, chief_complaint: e.target.value }))} />
                       </Field>
                       <Field label="现病史">
-                        <Textarea rows={3} disabled={isDone} value={emr.presentIllness} onChange={e => setEmr(p => ({ ...p, presentIllness: e.target.value }))} />
+                        <Textarea rows={3} disabled={isDone} value={emr.present_illness} onChange={e => setEmr(p => ({ ...p, present_illness: e.target.value }))} />
                       </Field>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="既往史">
-                          <Input disabled={isDone} value={emr.pastHistory} onChange={e => setEmr(p => ({ ...p, pastHistory: e.target.value }))} />
+                          <Input disabled={isDone} value={emr.past_history} onChange={e => setEmr(p => ({ ...p, past_history: e.target.value }))} />
                         </Field>
-                        <Field label="体格检查">
-                          <Input disabled={isDone} value={emr.physicalExam} onChange={e => setEmr(p => ({ ...p, physicalExam: e.target.value }))} />
+                        <Field label="过敏史">
+                          <Input disabled={isDone} value={emr.allergy_history} onChange={e => setEmr(p => ({ ...p, allergy_history: e.target.value }))} />
                         </Field>
                       </div>
+                      <Field label="辅助检查">
+                        <Textarea rows={2} disabled={isDone} value={emr.assistant_exam} onChange={e => setEmr(p => ({ ...p, assistant_exam: e.target.value }))} />
+                      </Field>
                       <Field label="临床初步诊断" required>
                         <Input disabled={isDone} value={emr.diagnosis} onChange={e => setEmr(p => ({ ...p, diagnosis: e.target.value }))} placeholder="如：急性上呼吸道感染" />
                       </Field>
-                      <Field label="诊疗计划与医嘱">
-                        <Textarea rows={2} disabled={isDone} value={emr.treatmentPlan} onChange={e => setEmr(p => ({ ...p, treatmentPlan: e.target.value }))} />
-                      </Field>
-                      <Field label="健康指导">
-                        <Input disabled={isDone} value={emr.advice} onChange={e => setEmr(p => ({ ...p, advice: e.target.value }))} />
+                      <Field label="处理意见与医嘱">
+                        <Textarea rows={2} disabled={isDone} value={emr.treatment} onChange={e => setEmr(p => ({ ...p, treatment: e.target.value }))} />
                       </Field>
                     </div>
 
@@ -464,20 +508,21 @@ export function DoctorWorkstation() {
                         <ClipboardList className="h-3.5 w-3.5 text-signal" />
                         开立检查 / 检验申请
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-4">
+                      <div className="grid gap-2 sm:grid-cols-5">
                         <Select aria-label="检查类型" value={examForm.itemType} onChange={e => setExamForm(f => ({ ...f, itemType: e.target.value }))}>
                           <option value="LAB">检验 (LAB)</option>
                           <option value="IMAGING">影像 (IMAGING)</option>
                           <option value="ECG">心电/功能</option>
                         </Select>
                         <Input className="sm:col-span-2" value={examForm.itemName} onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))} placeholder="检查项目名称" />
-                        <Button variant="primary" disabled={isDone} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
+                        <Input value={examForm.fee} onChange={e => setExamForm(f => ({ ...f, fee: e.target.value }))} placeholder="费用" aria-label="检查费用" />
+                        <Button variant="primary" disabled={isDone || !examForm.itemName.trim()} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
                           开立检查
                         </Button>
                       </div>
                       {asArray(examOrders.data).map((ex, i) => (
                         <div key={i} className="flex items-center justify-between rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
-                          <span>{asText(ex.item_name)} ({asText(ex.item_type)})</span>
+                          <span>{asText(ex.item_name)} ({asText(ex.item_code)})</span>
                           <Badge tone={asText(ex.status) === 'DONE' ? 'verified' : 'caution'}>{humanStatus(asText(ex.status))}</Badge>
                         </div>
                       ))}
@@ -520,7 +565,7 @@ export function DoctorWorkstation() {
                       </div>
                       {asArray(rxList.data).map((rx, i) => (
                         <div key={i} className="rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
-                          处方 #{asText(rx.rx_no ?? rx.id)} · {humanStatus(asText(rx.status))}
+                          处方 #{asText(rx.id)} · {humanStatus(asText(rx.status))}
                         </div>
                       ))}
                     </div>
@@ -538,10 +583,10 @@ export function DoctorWorkstation() {
                       <div key={sid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3 text-xs">
                         <div>
                           <div className="font-semibold text-ink">
-                            {asText(s.work_date)} {asText(s.shift_type)} · {asText(s.department_name)}
+                            {asText(s.work_date)} {asText(s.period)} · {asText(s.department_name)}
                           </div>
                           <div className="text-[11px] text-ink-tertiary tabular-nums">
-                            余号 {asText(s.remaining_quota)} / 总额度 {asText(s.total_quota)} · 状态 {humanStatus(asText(s.status))}
+                            余号 {asText(s.remain_num)} / 总额度 {asText(s.total_num)} · 状态 {humanStatus(asText(s.status))}
                           </div>
                         </div>
                         <div className="flex gap-1.5">

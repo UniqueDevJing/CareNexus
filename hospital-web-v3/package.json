@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:a11y": "playwright test tests/a11y.spec.ts",
+    "audit:interactions": "node scripts/audit-interactions.mjs",
     "smoke": "node scripts/smoke-console.mjs"
   },
   "dependencies": {

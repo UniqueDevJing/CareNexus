@@ -4,7 +4,7 @@ import { Activity, Play, Server, Shield } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { asArray, asNumber, asObject, asText, humanStatus, type Row } from '../lib/types'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
 import { Badge, Button, EmptyState, LoadingState, MetricTile, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
@@ -22,7 +22,7 @@ export function OpsWorkstation() {
 
   const runs = useQuery({
     queryKey: ['ops-runs'],
-    queryFn: () => api.get<Row[]>('/ops/runs')
+    queryFn: () => api.get<Row>('/ops/runs')
   })
 
   const gateway = useQuery({
@@ -35,10 +35,11 @@ export function OpsWorkstation() {
     queryFn: () => api.get<Row[]>('/ops/audit')
   })
 
-  const runList = asArray(runs.data)
+  // /ops/runs 返回的是 { runs: [...], toolLogs: [...] }，不是数组
+  const runList = asArray(runs.data?.runs)
   useEffect(() => {
     if (runList.length && selectedRunId === null) {
-      setSelectedRunId(asNumber(runList[0].id))
+      setSelectedRunId(asNumber(runList[0].run_id))
     }
   }, [runList, selectedRunId])
 
@@ -58,12 +59,14 @@ export function OpsWorkstation() {
     ms: s.costMs
   }))
 
+  const toolLogs = asArray(runs.data?.toolLogs)
+
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-4">
-        <MetricTile label="Agent 总运行次数" value={asText(overview.data?.totalRuns ?? runList.length)} tone="signal" />
+        <MetricTile label="Agent 总运行次数" value={asText(asObject(overview.data?.usage).total ?? runList.length)} tone="signal" />
         <MetricTile label="最近轨迹样本" value={runList.length} tone="ai" />
-        <MetricTile label="HIS / FHIR 网关" value={asText(gateway.data?.status ?? 'UP')} tone="verified" />
+        <MetricTile label="HIS / FHIR 网关" value={asText(gateway.data?.mode, 'UP')} tone="verified" />
         <MetricTile label="安全审计记录" value={asArray(audit.data).length} tone="neutral" />
       </div>
 
@@ -94,7 +97,7 @@ export function OpsWorkstation() {
                   <EmptyState title="暂无运行轨迹" />
                 ) : (
                   runList.map(r => {
-                    const rid = asNumber(r.id)
+                    const rid = asNumber(r.run_id)
                     return (
                       <button
                         key={rid}
@@ -121,6 +124,37 @@ export function OpsWorkstation() {
 
             <div className="space-y-3 lg:col-span-8">
               <EvidencePanel view={evidence.data} scope="OPS" citations={evidence.data?.citations} title="全量工具耗时与循证详情" />
+              {toolLogs.length > 0 ? (
+                <Panel>
+                  <PanelHeader title={`工具调用明细（${toolLogs.length} 条）`} />
+                  <div className="max-h-72 overflow-y-auto p-3 text-xs">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="text-ink-tertiary">
+                          <th className="py-1 pr-2 font-medium">Run</th>
+                          <th className="py-1 pr-2 font-medium">工具</th>
+                          <th className="py-1 pr-2 font-medium">状态</th>
+                          <th className="py-1 pr-2 font-medium">耗时</th>
+                          <th className="py-1 font-medium">时间</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {toolLogs.map((t, i) => (
+                          <tr key={asNumber(t.id) || i} className="border-t border-line">
+                            <td className="py-1 pr-2 tabular-nums">#{asText(t.run_id)}</td>
+                            <td className="py-1 pr-2 font-medium text-ink">{asText(t.tool_code)}</td>
+                            <td className="py-1 pr-2">
+                              <Badge tone={asText(t.status) === 'FAILED' ? 'critical' : 'verified'}>{humanStatus(asText(t.status))}</Badge>
+                            </td>
+                            <td className="py-1 pr-2 tabular-nums">{asText(t.cost_ms)} ms</td>
+                            <td className="py-1 text-ink-tertiary tabular-nums">{asText(t.create_time)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Panel>
+              ) : null}
               {chartData.length > 0 ? (
                 <Panel>
                   <PanelHeader title="步骤毫秒级瀑布图" />

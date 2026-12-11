@@ -64,7 +64,9 @@ export function GovernanceWorkstation() {
   }
 
   const reviewDoc = useMutation({
-    mutationFn: ({ docId, reviewStatus }: { docId: number; reviewStatus: 'SOURCE_VERIFIED' | 'CLINICIAN_APPROVED' | 'REJECTED' }) => {
+    // 后端只接受 PENDING_REVIEW / SOURCE_VERIFIED / CLINICIAN_APPROVED / RETIRED，
+    // 之前的 REJECTED 会被直接拒单
+    mutationFn: ({ docId, reviewStatus }: { docId: number; reviewStatus: 'SOURCE_VERIFIED' | 'CLINICIAN_APPROVED' | 'PENDING_REVIEW' }) => {
       const meta = reviewMeta[docId] ?? { org: '中华医学会', url: 'https://www.cma.org.cn', note: '临床循证审核通过' }
       return api.post('/clinical/evidence/review', {
         docId,
@@ -120,7 +122,7 @@ export function GovernanceWorkstation() {
                     {ragHits.map((h, i) => (
                       <div key={i} className="rounded border border-signal-line bg-signal-wash/30 p-2.5 text-xs">
                         <div className="flex items-center justify-between font-semibold text-ink">
-                          <span>{asText(h.title)}</span>
+                          <span>{asText(h.source_title ?? h.title)}</span>
                           <Badge tone="signal">RRF {asText(h.score)}</Badge>
                         </div>
                         <p className="mt-1 text-[11px] text-ink-secondary">{asText(h.content)}</p>
@@ -212,8 +214,8 @@ export function GovernanceWorkstation() {
                         <Button size="xs" variant="primary" onClick={() => reviewDoc.mutate({ docId: did, reviewStatus: 'CLINICIAN_APPROVED' })}>
                           终审通过
                         </Button>
-                        <Button size="xs" variant="critical" onClick={() => reviewDoc.mutate({ docId: did, reviewStatus: 'REJECTED' })}>
-                          驳回
+                        <Button size="xs" variant="critical" onClick={() => reviewDoc.mutate({ docId: did, reviewStatus: 'PENDING_REVIEW' })}>
+                          退回待审
                         </Button>
                       </div>
                     </div>
@@ -249,16 +251,38 @@ export function GovernanceWorkstation() {
           </div>
         </TabsContent>
 
-        <TabsContent value="quality" className="mt-3">
+        <TabsContent value="quality" className="mt-3 space-y-3">
           <div className="grid gap-3 sm:grid-cols-4">
-            <MetricTile label="累计分诊运行" value={asText(overview.totalRuns ?? overview.runs ?? 0)} tone="signal" />
-            <MetricTile label="人工复核通过率" value={asText(overview.approvalRate ?? '—')} tone="verified" />
-            <MetricTile label="红旗拦截数" value={asText(overview.redFlagCount ?? 0)} tone="critical" />
+            <MetricTile label="累计分诊建议" value={asText(overview.totalSuggestion ?? 0)} tone="signal" />
+            <MetricTile label="命中已挂号比例" value={`${asText(overview.hitRate ?? 0)}%`} tone="verified" />
+            <MetricTile label="红旗拦截数" value={asText(overview.redFlag ?? 0)} tone="critical" />
             <MetricTile label="待复核队列" value={asArray(quality.data?.manualReview).length} tone="caution" />
           </div>
           {asArray(quality.data?.manualReview).length === 0 ? (
-            <div className="mt-3"><EmptyState title="暂无积压人工复核" /></div>
-          ) : null}
+            <EmptyState title="暂无积压人工复核" />
+          ) : (
+            <Panel>
+              <PanelHeader title={`待人工复核队列（${asArray(quality.data?.manualReview).length} 条）`} />
+              <div className="space-y-1.5 p-4 text-xs">
+                {asArray(quality.data?.manualReview).map((m, i) => (
+                  <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised px-3 py-2">
+                    <div>
+                      <div className="font-semibold text-ink">
+                        {asText(m.patient_name)} · {asText(m.department_name)}
+                      </div>
+                      <div className="text-[11px] text-ink-tertiary">
+                        建议 #{asText(m.suggestion_id)} · 置信度 {asText(m.confidence)} · {asText(m.create_time)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {asNumber(m.red_flag) === 1 ? <Badge tone="critical">红旗</Badge> : null}
+                      <Badge tone="caution">{humanStatus(asText(m.status))}</Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          )}
         </TabsContent>
       </Tabs>
     </div>

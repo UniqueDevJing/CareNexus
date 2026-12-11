@@ -102,11 +102,17 @@ public class DoctorController {
         return Result.ok();
     }
 
-    /** 病历详情。 */
+    /** 病历详情。医生手上是挂号单，所以除病历号外也接受挂号单号定位。 */
     @GetMapping("/record")
-    public Result<?> detail(@RequestParam long recordId, @AuthenticationPrincipal AuthPrincipal principal) {
-        currentUser.assertDoctorOwnsRecord(principal, recordId);
-        return Result.ok(records.detail(recordId));
+    public Result<?> detail(@RequestParam(required = false) Long recordId,
+                             @RequestParam(required = false) Long registrationId,
+                             @AuthenticationPrincipal AuthPrincipal principal) {
+        long id = recordId != null ? recordId
+                : (registrationId == null ? 0L
+                        : java.util.Optional.ofNullable(records.recordIdByRegistration(registrationId)).orElse(0L));
+        if (id <= 0) return Result.ok(Map.of());
+        currentUser.assertDoctorOwnsRecord(principal, id);
+        return Result.ok(records.detail(id));
     }
 
     /** 已提交病历不可覆盖，只能追加带原因和操作者的更正说明。 */

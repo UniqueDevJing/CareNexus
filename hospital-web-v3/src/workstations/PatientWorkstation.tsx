@@ -41,6 +41,25 @@ const PHASES = [
   { key: 'COMPLETED', label: '5. 结诊随访' }
 ]
 
+/**
+ * 结构化事实的键是英文（primary_symptom / duration …），
+ * 直接甩给患者看等于把内部字段名暴露出去，这里翻成中文。
+ */
+const FACT_LABELS: Record<string, string> = {
+  primary_symptom: '主要症状',
+  duration: '持续时间',
+  severity: '严重程度',
+  aggravating_factor: '加重因素',
+  relieving_factor: '缓解因素',
+  negative_symptom: '已否认的症状',
+  red_flag_context: '危急征象',
+  associated_symptom: '伴随症状',
+  location: '部位',
+  onset: '起病方式',
+  medication_history: '用药史',
+  allergy_history: '过敏史'
+}
+
 function phaseIndex(status: string): number {
   const s = status.toUpperCase()
   if (s === 'COMPLETED' || s === 'FOLLOW_UP') return 4
@@ -81,7 +100,8 @@ export function PatientWorkstation() {
     queryFn: () => api.get<Row>('/patient/session/current', selectedProfileId ? { patientId: selectedProfileId } : undefined)
   })
 
-  const sessionId = asNumber(session.data?.id ?? session.data?.sessionId)
+  // 后端 resumableSession / latestSession 返回的字段名是 session_id
+  const sessionId = asNumber(session.data?.session_id ?? session.data?.sessionId ?? session.data?.id)
 
   const history = useQuery({
     queryKey: ['patient-history', sessionId],
@@ -137,14 +157,17 @@ export function PatientWorkstation() {
   })
 
   const suggestion = asObject(history.data?.suggestion)
-  const suggestionId = asNumber(suggestion?.id)
+  // 后端把分诊建议主键命名为 suggestion_id
+  const suggestionId = asNumber(suggestion?.suggestion_id ?? suggestion?.id)
   const deptId = asNumber(suggestion?.department_id ?? suggestion?.departmentId)
+  const doctorId = asNumber(suggestion?.doctor_id ?? suggestion?.doctorId)
   const runId = asNumber(suggestion?.run_id ?? suggestion?.runId)
 
   const slots = useQuery({
-    queryKey: ['patient-slots', deptId],
-    enabled: deptId > 0,
-    queryFn: () => api.get<Row[]>('/patient/available-slots', { departmentId: deptId })
+    queryKey: ['patient-slots', suggestionId],
+    enabled: suggestionId > 0,
+    // 后端按分诊建议检索号源（内部再按科室兜底），只传 departmentId 会 400
+    queryFn: () => api.get<Row[]>('/patient/available-slots', { suggestionId })
   })
 
   const evidence = useAgentEvidence(runId > 0 ? String(runId) : null, 'patient')
@@ -253,12 +276,21 @@ export function PatientWorkstation() {
   })
 
   const joinWaitlist = useMutation({
-    mutationFn: (scheduleId: number) =>
-      api.post('/patient/waitlist/join', undefined, {
-        scheduleId,
-        ...(selectedProfileId ? { patientId: selectedProfileId } : {})
+    // 后端收的是 BODY，且要分诊建议 + 医生 + 科室 + 时段，不是 scheduleId
+    mutationFn: (slot: Row) =>
+      api.post('/patient/waitlist/join', {
+        suggestionId,
+        doctorId: asNumber(slot.doctor_id) || doctorId,
+        departmentId: deptId,
+        workDate: asText(slot.work_date),
+        period: asText(slot.period),
+        patientId: selectedProfileId,
+        priority: 'NORMAL'
       }),
-    onSuccess: () => toast.success('已加入候补队列，有余号释放将自动通知'),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-registrations'] })
+      toast.success('已加入候补队列，有余号释放将自动通知')
+    },
     onError: err => toast.error(err instanceof Error ? err.message : '候补失败')
   })
 
@@ -273,11 +305,13 @@ export function PatientWorkstation() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['patient-facts'] })
       toast.success('症状记忆已更新')
-    }
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '症状确认失败')
   })
 
   const payBill = useMutation({
-    mutationFn: (billId: number) => api.post('/patient/payment/pay', { billId, payChannel: 'BALANCE' }),
+    // 后端读的是 channel，不是 payChannel
+    mutationFn: (billId: number) => api.post('/patient/payment/pay', { billId, channel: 'BALANCE' }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['patient-bills'] })
       qc.invalidateQueries({ queryKey: ['patient-balance'] })
@@ -292,7 +326,8 @@ export function PatientWorkstation() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['patient-balance'] })
       toast.success('已充值 ¥200.00')
-    }
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '充值失败')
   })
 
   const checkInReg = useMutation({
@@ -315,7 +350,16 @@ export function PatientWorkstation() {
   })
 
   const createProfile = useMutation({
-    mutationFn: () => api.post('/patient/profiles', profileForm),
+    // 后端收 snake_case：allergic_history / past_history
+    mutationFn: () =>
+      api.post('/patient/profiles', {
+        name: profileForm.name.trim(),
+        gender: profileForm.gender,
+        age: Number(profileForm.age || 30),
+        relation: profileForm.relation,
+        phone: profileForm.phone.trim(),
+        allergic_history: profileForm.allergicHistory.trim()
+      }),
     onSuccess: () => {
       setNewProfileOpen(false)
       qc.invalidateQueries({ queryKey: ['patient-profiles'] })
@@ -327,10 +371,13 @@ export function PatientWorkstation() {
   const uploadAttachment = async (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
+    // 后端要 episodeId 才能把这条资料挂到本次就诊上
+    fd.append('episodeId', String(episodeId))
     try {
       const res = await api.upload<Row>('/patient/attachment/analyze', fd)
       const summary = asText(res.summary ?? res.analysis ?? res.text, '已完成报告单解析')
       setAttachmentResult(summary)
+      qc.invalidateQueries({ queryKey: ['patient-facts'] })
       toast.success('化验单/药盒识别完成')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '附件解析失败')
@@ -408,7 +455,7 @@ export function PatientWorkstation() {
             <Input placeholder="年龄" value={profileForm.age} onChange={e => setProfileForm(f => ({ ...f, age: e.target.value }))} />
             <Input placeholder="手机号" value={profileForm.phone} onChange={e => setProfileForm(f => ({ ...f, phone: e.target.value }))} />
             <Input placeholder="过敏史（无则留空）" value={profileForm.allergicHistory} onChange={e => setProfileForm(f => ({ ...f, allergicHistory: e.target.value }))} />
-            <Button variant="primary" onClick={() => createProfile.mutate()} loading={createProfile.isPending}>
+            <Button variant="primary" disabled={!profileForm.name.trim()} onClick={() => createProfile.mutate()} loading={createProfile.isPending}>
               保存建档
             </Button>
           </div>
@@ -469,6 +516,7 @@ export function PatientWorkstation() {
                         variant="ai"
                         disabled={isLocked || messages.length === 0}
                         loading={runTriage.isPending}
+                        title={isLocked ? '本次预问诊已生成分诊建议，如需重新评估请点击右上角「开始新咨询」' : '需先与导诊助手描述症状'}
                         onClick={() => runTriage.mutate()}
                       >
                         <Activity className="h-3.5 w-3.5" />
@@ -588,21 +636,26 @@ export function PatientWorkstation() {
                         <div className="text-xs font-semibold text-ink">可预约医师号源（实时院内排班）：</div>
                         {slots.isLoading ? (
                           <LoadingState label="正在检索实时号源…" />
+                        ) : slots.isError ? (
+                          <EmptyState
+                            title="号源暂不可用"
+                            description={slots.error instanceof Error ? slots.error.message : '请稍后重试或联系门诊服务台'}
+                          />
                         ) : slotRows.length === 0 ? (
                           <EmptyState title="当前暂无可预约号源" description="可联系门诊服务台弹性加号或切换时段" />
                         ) : (
                           <div className="grid gap-2 sm:grid-cols-2">
                             {slotRows.map(s => {
-                              const rem = asNumber(s.remaining_quota ?? s.remainingQuota)
-                              const sid = asNumber(s.id ?? s.schedule_id)
+                              const rem = asNumber(s.remain_num)
+                              const sid = asNumber(s.id)
                               return (
                                 <div key={sid} className="flex items-center justify-between rounded border border-line bg-raised px-3 py-2">
                                   <div>
                                     <div className="text-xs font-semibold text-ink">
-                                      {asText(s.doctor_name ?? s.doctorName)} · {asText(s.doctor_title ?? s.title, '主治医师')}
+                                      {asText(s.doctor_name)} · {asText(s.doctor_title, '主治医师')}
                                     </div>
                                     <div className="text-[11px] text-ink-tertiary tabular-nums">
-                                      {asText(s.work_date ?? s.workDate)} {asText(s.shift_type ?? s.shiftType)} · 余号 {rem} · ¥{asText(s.fee, '20')}
+                                      {asText(s.work_date)} {asText(s.period)} · 余号 {rem}
                                     </div>
                                   </div>
                                   {rem > 0 ? (
@@ -610,7 +663,7 @@ export function PatientWorkstation() {
                                       挂号
                                     </Button>
                                   ) : (
-                                    <Button size="xs" variant="caution" onClick={() => joinWaitlist.mutate(sid)} loading={joinWaitlist.isPending}>
+                                    <Button size="xs" variant="caution" onClick={() => joinWaitlist.mutate(s)} loading={joinWaitlist.isPending}>
                                       候补
                                     </Button>
                                   )}
@@ -645,9 +698,9 @@ export function PatientWorkstation() {
                         <div key={fid} className="flex items-center justify-between gap-2 rounded border border-line bg-surface px-3 py-2">
                           <div className="min-w-0">
                             <div className="text-xs font-medium text-ink">
-                              {asText(f.fact_label ?? f.factLabel ?? f.fact_key)}：{asText(f.fact_value ?? f.factValue)}
+                              {asText(FACT_LABELS[asText(f.fact_key)], asText(f.fact_key))}：{asText(f.fact_value)}
                             </div>
-                            <div className="text-[10px] text-ink-tertiary">来源：{asText(f.source, '预问诊对话')}</div>
+                            <div className="text-[10px] text-ink-tertiary">来源：{asText(f.source_type, '预问诊对话')}</div>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
                             {st === 'CONFIRMED' ? (
@@ -695,7 +748,7 @@ export function PatientWorkstation() {
                             {asText(r.department_name)} · {asText(r.doctor_name)}
                           </div>
                           <div className="text-[11px] text-ink-tertiary tabular-nums">
-                            {asText(r.work_date)} {asText(r.shift_type)} · 单号 {asText(r.reg_no)}
+                            {asText(r.work_date)} {asText(r.period)} · 单号 #{asText(r.id)}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -705,7 +758,7 @@ export function PatientWorkstation() {
                               到院签到
                             </Button>
                           ) : null}
-                          {st !== 'DONE' && st !== 'CANCELLED' ? (
+                          {(st === 'PAID' || st === 'BOOKED' || st === 'AWAITING_PAYMENT') ? (
                             <Button size="xs" onClick={() => cancelReg.mutate(rid)}>
                               退号
                             </Button>
@@ -774,7 +827,7 @@ export function PatientWorkstation() {
                     <div key={i} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
                       <div className="font-semibold text-ink">{asText(rec.diagnosis, '门诊接诊')}</div>
                       <div className="text-ink-secondary">主诉：{asText(rec.chief_complaint)}</div>
-                      <div className="text-ink-tertiary">医嘱：{asText(rec.advice ?? rec.treatment_plan)}</div>
+                      <div className="text-ink-tertiary">医嘱：{asText(rec.treatment)}</div>
                     </div>
                   ))
                 )}
@@ -794,7 +847,7 @@ export function PatientWorkstation() {
                         <Badge tone={asText(ex.status) === 'DONE' ? 'verified' : 'caution'}>{humanStatus(asText(ex.status))}</Badge>
                       </div>
                       <div className="text-ink-secondary">
-                        结果：{asText(ex.result_text ?? ex.result, '等待医技回传结果')}
+                        结果：{asText(ex.result_text, '等待医技回传结果')}
                       </div>
                     </div>
                   ))
@@ -815,18 +868,18 @@ export function PatientWorkstation() {
                         <div className="flex items-center justify-between">
                           <span className="inline-flex items-center gap-1 font-semibold text-ink">
                             <Pill className="h-3.5 w-3.5 text-signal" />
-                            处方 #{asText(rx.rx_no ?? rx.id)}
+                            处方 #{asText(rx.id)}
                           </span>
                           <Badge tone="verified">{humanStatus(asText(rx.status, 'ISSUED'))}</Badge>
                         </div>
                         {items.length > 0 ? (
                           items.map((it, j) => (
                             <div key={j} className="rounded bg-surface px-2 py-1 text-[11px] text-ink-secondary">
-                              {asText(it.drug_name)}（{asText(it.spec)}）× {asText(it.qty)} · {asText(it.dosage)} · {asText(it.frequency)}
+                              {asText(it.drug_name)} × {asText(it.quantity)} · {asText(it.dosage)} · {asText(it.frequency)}
                             </div>
                           ))
                         ) : (
-                          <div className="text-[11px] text-ink-tertiary">{asText(rx.drug_name, '请至药房核对用药清单')}</div>
+                          <div className="text-[11px] text-ink-tertiary">请至药房核对用药清单</div>
                         )}
                       </div>
                     )

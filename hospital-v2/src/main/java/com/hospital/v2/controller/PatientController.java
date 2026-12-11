@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.ArrayList;
@@ -116,7 +117,11 @@ public class PatientController {
     @GetMapping("/session/current")
     public Result<?> currentSession(@RequestParam(required = false) Long patientId,
                                     @AuthenticationPrincipal AuthPrincipal principal) {
-        Map<String, Object> current = preTriage.resumableSession(currentUser.patientId(principal, patientId));
+        long own = currentUser.patientId(principal, patientId);
+        // 先找还能继续聊的会话；没有就退回最近一次（可能已锁定），
+        // 否则患者刷新页面后 session_id 直接消失，对话历史与挂号上下文全部读不到。
+        Map<String, Object> current = preTriage.resumableSession(own);
+        if (current == null) current = preTriage.latestSession(own);
         return Result.ok(current == null ? Map.of("status", "EMPTY") : current);
     }
 
@@ -185,6 +190,24 @@ public class PatientController {
         return Result.ok(facts.analyzeAttachment(episodeId, patientId, fileName, note));
     }
 
+    /**
+     * 表单上传版本。前端「传化验单/药盒」是选文件上传，走 multipart；
+     * 上一条 JSON 版本保留给脚本与内部调用，两者语义一致。
+     */
+    @PostMapping(value = "/attachment/analyze", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<?> analyzeAttachmentUpload(@RequestParam("file") MultipartFile file,
+                                              @RequestParam(required = false) Long episodeId,
+                                              @RequestParam(required = false) Long patientId,
+                                              @RequestParam(required = false) String note,
+                                              @AuthenticationPrincipal AuthPrincipal principal) {
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        long epId = episodeId == null ? 0L : episodeId;
+        String fileName = file == null ? "" : String.valueOf(file.getOriginalFilename());
+        String cleanNote = note == null ? "" : note;
+        audit(principal, "ATTACHMENT_ANALYZED", "episode:" + epId, "file=" + fileName);
+        return Result.ok(facts.analyzeAttachment(epId, ownPatientId, fileName, cleanNote));
+    }
+
     /** 恢复患者刷新页面前的会话，避免前端看似“失忆”。 */
     @GetMapping("/session/history")
     public Result<?> sessionHistory(@RequestParam long sessionId,
@@ -210,7 +233,7 @@ public class PatientController {
 
         // 将最近一次分诊建议和预约结果一并恢复，刷新后仍可继续完成预约。
         Map<String, Object> suggestion = db.queryOne(
-                "SELECT s.id AS suggestion_id, s.department_id, dep.name AS department_name, dep.location_guide, "
+                "SELECT s.id AS suggestion_id, s.run_id, s.department_id, dep.name AS department_name, dep.location_guide, "
                         + "s.doctor_id, doc.name AS doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, "
                         + "s.urgency_level, s.alt_department_id, alt.name AS alt_department_name, s.alt_condition, s.pre_visit_advice, "
                         + "s.reason, s.status, s.registered, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time "

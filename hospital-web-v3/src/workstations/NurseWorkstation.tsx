@@ -30,7 +30,7 @@ export function NurseWorkstation() {
     queryFn: () => api.get<Row[]>('/nurse/exam-orders/queue')
   })
 
-  const runId = selectedItem ? asNumber(selectedItem.run_id ?? selectedItem.runId) : 0
+  const runId = selectedItem ? asNumber(selectedItem.run_id) : 0
   const evidence = useAgentEvidence(runId > 0 ? String(runId) : null, 'triage_nurse')
 
   const resolveTriage = useMutation({
@@ -46,7 +46,8 @@ export function NurseWorkstation() {
   })
 
   const dispense = useMutation({
-    mutationFn: (prescriptionId: number) => api.post('/nurse/pharmacy/dispense', { prescriptionId }),
+    // 后端用 @RequestParam 收 prescriptionId，必须走 query
+    mutationFn: (prescriptionId: number) => api.post('/nurse/pharmacy/dispense', undefined, { prescriptionId }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nurse-pharmacy'] })
       toast.success('已完成发药核对')
@@ -55,8 +56,9 @@ export function NurseWorkstation() {
   })
 
   const submitExamResult = useMutation({
+    // 后端收的是 examId 与 result
     mutationFn: (orderId: number) =>
-      api.post('/nurse/exam-orders/result', { orderId, resultText: examResultMap[orderId] || '未见明显异常' }),
+      api.post('/nurse/exam-orders/result', { examId: orderId, result: examResultMap[orderId] || '未见明显异常' }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nurse-exams'] })
       toast.success('检验/检查结果已回传至医生工作站')
@@ -96,7 +98,7 @@ export function NurseWorkstation() {
               ) : (
                 <div className="space-y-2">
                   {inboxRows.map(item => {
-                    const sid = asNumber(item.id ?? item.suggestion_id)
+                    const sid = asNumber(item.suggestion_id)
                     const isRed = asNumber(item.red_flag) === 1
                     return (
                       <div key={sid} className="flex flex-wrap items-center justify-between gap-3 rounded border border-line bg-raised p-3 text-xs">
@@ -128,12 +130,12 @@ export function NurseWorkstation() {
                 <EmptyState title="暂无待发药处方" />
               ) : (
                 asArray(pharmacy.data).map(rx => (
-                  <div key={asNumber(rx.id)} className="flex items-center justify-between rounded border border-line bg-raised p-3 text-xs">
+                  <div key={asNumber(rx.prescription_id)} className="flex items-center justify-between rounded border border-line bg-raised p-3 text-xs">
                     <div>
-                      <div className="font-semibold text-ink">处方 #{asText(rx.rx_no ?? rx.id)} · {asText(rx.patient_name)}</div>
-                      <div className="text-ink-tertiary">{asText(rx.department_name)} · {humanStatus(asText(rx.status))}</div>
+                      <div className="font-semibold text-ink">处方 #{asText(rx.prescription_id)} · {asText(rx.patient_name)}</div>
+                      <div className="text-ink-tertiary">{asText(rx.doctor_name)} · {humanStatus(asText(rx.status))}</div>
                     </div>
-                    <Button size="xs" variant="primary" onClick={() => dispense.mutate(asNumber(rx.id))} loading={dispense.isPending}>
+                    <Button size="xs" variant="primary" onClick={() => dispense.mutate(asNumber(rx.prescription_id))} loading={dispense.isPending}>
                       核对发药
                     </Button>
                   </div>
@@ -151,12 +153,12 @@ export function NurseWorkstation() {
                 <EmptyState title="暂无待处理检查单" />
               ) : (
                 asArray(exams.data).map(ex => {
-                  const oid = asNumber(ex.id)
+                  const oid = asNumber(ex.exam_id)
                   return (
                     <div key={oid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3 text-xs">
                       <div>
                         <div className="font-semibold text-ink">{asText(ex.item_name)} · {asText(ex.patient_name)}</div>
-                        <div className="text-ink-tertiary">{asText(ex.item_type)} · {humanStatus(asText(ex.status))}</div>
+                        <div className="text-ink-tertiary">{asText(ex.department_name)} · {humanStatus(asText(ex.status))}</div>
                       </div>
                       <div className="flex items-center gap-2">
                         <Input
@@ -194,25 +196,25 @@ export function NurseWorkstation() {
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button
                   variant="verified"
-                  onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.id ?? selectedItem.suggestion_id), action: 'CONFIRM' })}
+                  onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'CONFIRM' })}
                 >
                   确认分流放行
                 </Button>
                 <Button
                   variant="caution"
-                  onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.id ?? selectedItem.suggestion_id), action: 'REQUEST_INFO' })}
+                  onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'REQUEST_INFO' })}
                 >
                   退回补充信息
                 </Button>
                 <Button
                   variant="critical"
-                  onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.id ?? selectedItem.suggestion_id), action: 'ESCALATE' })}
+                  onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'ESCALATE' })}
                 >
                   升级急诊处理 (ESCALATE)
                 </Button>
                 {asNumber(selectedItem.red_flag) !== 1 ? (
                   <Button
-                    onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.id ?? selectedItem.suggestion_id), action: 'REJECT' })}
+                    onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'REJECT' })}
                   >
                     驳回建议
                   </Button>

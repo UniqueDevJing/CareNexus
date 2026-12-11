@@ -85,6 +85,24 @@ public class PreTriageService {
                 Map.of("patient", patientId));
     }
 
+    /**
+     * 最近一次会话（含已锁定）。
+     *
+     * <p>resumableSession 只找还能继续聊的会话，但患者刷新页面时最需要的恰恰是
+     * 「刚才那次问诊的记录」——那一单已经 locked（分诊已出结论），于是页面在刷新后
+     * 拿不到任何 session_id，对话历史、挂号单上下文全都消失，看起来像数据丢了。
+     * 所以这里补一条不过滤 locked 的回退查询。
+     */
+    public Map<String, Object> latestSession(long patientId) {
+        return db.queryOne("SELECT s.id AS session_id, s.episode_id, s.status AS session_status, "
+                        + "s.locked, e.status AS episode_status "
+                        + "FROM pre_triage_session s "
+                        + "LEFT JOIN care_episode e ON e.id=s.episode_id "
+                        + "WHERE s.patient_id=:patient "
+                        + "ORDER BY s.update_time DESC, s.id DESC LIMIT 1",
+                Map.of("patient", patientId));
+    }
+
     public boolean isLocked(long sessionId) {
         Map<String, Object> row = db.queryOne("SELECT locked FROM pre_triage_session WHERE id=:id", Map.of("id", sessionId));
         return row != null && ((Number) row.get("locked")).intValue() == 1;

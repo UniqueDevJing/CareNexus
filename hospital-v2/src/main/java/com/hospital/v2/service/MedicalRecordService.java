@@ -178,6 +178,13 @@ public class MedicalRecordService {
                 Map.of("operator", operator, "action", action, "target", target, "detail", detail));
     }
 
+    /** 按挂号单号找病历 id：医生手上拿到的是挂号单，不是病历号。 */
+    public Long recordIdByRegistration(long registrationId) {
+        Map<String, Object> row = db.queryOne("SELECT id FROM medical_record WHERE registration_id=:reg",
+                Map.of("reg", registrationId));
+        return row == null ? null : ((Number) row.get("id")).longValue();
+    }
+
     public Map<String, Object> detail(long recordId) {
         Map<String, Object> detail = db.queryOne("SELECT r.*, d.name doctor_name, p.name patient_name, reg.work_date, reg.period, "
                 + "reg.status registration_status, reg.payment_status, reg.department_id, dep.name department_name "

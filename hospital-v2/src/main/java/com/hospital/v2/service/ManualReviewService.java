@@ -34,7 +34,7 @@ public class ManualReviewService {
 
     public List<Map<String, Object>> queue() {
         List<Map<String, Object>> rows = new ArrayList<>(db.query(
-                "SELECT s.id suggestion_id, s.session_id, s.patient_id, s.department_id, s.doctor_id, "
+                "SELECT s.id suggestion_id, s.run_id, s.session_id, s.patient_id, s.department_id, s.doctor_id, "
                         + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                         + "dep.name department_name, doc.name doctor_name, s.confidence, s.red_flag, s.red_flag_level, s.red_flag_advice, s.reason, "
                         + "s.status, s.manual_question, s.review_note, s.reviewer, s.reviewer_role, s.review_time, s.create_time, "

@@ -52,17 +52,19 @@ export function FrontdeskWorkstation() {
 
   const reschedule = useMutation({
     mutationFn: ({ registrationId, scheduleId }: { registrationId: number; scheduleId: number }) =>
-      api.post('/frontdesk/registration/reschedule', { registrationId, scheduleId }),
+      // 后端用 @RequestParam 收这两个值，必须走 query 而不是 JSON body
+      api.post('/frontdesk/registration/reschedule', undefined, { registrationId, targetScheduleId: scheduleId }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['frontdesk-requests'] })
       qc.invalidateQueries({ queryKey: ['frontdesk-schedules'] })
+      qc.invalidateQueries({ queryKey: ['frontdesk-load'] })
       toast.success('已完成改期调度')
     },
     onError: err => toast.error(err instanceof Error ? err.message : '改期失败')
   })
 
   const addQuota = useMutation({
-    mutationFn: (scheduleId: number) => api.post('/frontdesk/schedule/add-quota', { scheduleId, delta: 5 }),
+    mutationFn: (scheduleId: number) => api.post('/frontdesk/schedule/add-quota', undefined, { scheduleId, delta: 5 }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['frontdesk-schedules'] })
       qc.invalidateQueries({ queryKey: ['frontdesk-load'] })
@@ -76,11 +78,13 @@ export function FrontdeskWorkstation() {
       api.post('/frontdesk/schedule/create', {
         doctorId: Number(newSched.doctorId),
         workDate: newSched.workDate,
-        shiftType: newSched.shiftType,
-        totalQuota: Number(newSched.totalQuota || 20)
+        period: newSched.shiftType,
+        totalNum: Number(newSched.totalQuota || 20)
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['frontdesk-schedules'] })
+      qc.invalidateQueries({ queryKey: ['frontdesk-load'] })
+      setNewSched(s => ({ ...s, workDate: '' }))
       toast.success('已新增医师排班')
     },
     onError: err => toast.error(err instanceof Error ? err.message : '新增失败')
@@ -112,7 +116,8 @@ export function FrontdeskWorkstation() {
                 <EmptyState title="暂无挂号记录" />
               ) : (
                 asArray(requests.data).map(r => {
-                  const rid = asNumber(r.id)
+                  // 后端字段是 registration_id / period，没有 reg_no
+                  const rid = asNumber(r.registration_id)
                   const st = asText(r.status)
                   return (
                     <div key={rid} className="flex flex-wrap items-center justify-between gap-3 rounded border border-line bg-raised p-3 text-xs">
@@ -121,7 +126,7 @@ export function FrontdeskWorkstation() {
                           {asText(r.patient_name)} · {asText(r.department_name)} · {asText(r.doctor_name)}
                         </div>
                         <div className="text-[11px] text-ink-tertiary tabular-nums">
-                          {asText(r.work_date)} {asText(r.shift_type)} · 单号 {asText(r.reg_no)}
+                          {asText(r.work_date)} {asText(r.period)} · 单号 #{asText(r.registration_id)}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -129,7 +134,7 @@ export function FrontdeskWorkstation() {
                         {(st === 'PAID' || st === 'BOOKED') ? (
                           <Button size="xs" variant="primary" onClick={() => checkIn.mutate(rid)}>到院签到</Button>
                         ) : null}
-                        {st !== 'DONE' && st !== 'CANCELLED' ? (
+                        {(st === 'PAID' || st === 'BOOKED' || st === 'AWAITING_PAYMENT') ? (
                           <>
                             <Select
                               aria-label="改期目标号源"
@@ -138,9 +143,9 @@ export function FrontdeskWorkstation() {
                               onChange={e => setRescheduleTarget(m => ({ ...m, [rid]: e.target.value }))}
                             >
                               <option value="">选择改期目标号源…</option>
-                              {schedRows.filter(s => asNumber(s.remaining_quota) > 0).map(s => (
-                                <option key={asNumber(s.id)} value={asNumber(s.id)}>
-                                  {asText(s.doctor_name)} {asText(s.work_date)} {asText(s.shift_type)}
+                              {schedRows.filter(s => asNumber(s.remain_num) > 0).map(s => (
+                                <option key={asNumber(s.schedule_id)} value={asNumber(s.schedule_id)}>
+                                  {asText(s.doctor_name)} {asText(s.work_date)} {asText(s.period)}
                                 </option>
                               ))}
                             </Select>
@@ -194,13 +199,13 @@ export function FrontdeskWorkstation() {
               <PanelHeader title="全院出诊排班与余号控制" />
               <div className="space-y-2 p-4">
                 {schedRows.map(s => {
-                  const sid = asNumber(s.id)
+                  const sid = asNumber(s.schedule_id)
                   return (
                     <div key={sid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-2.5 text-xs">
                       <div>
                         <span className="font-semibold text-ink">{asText(s.department_name)} · {asText(s.doctor_name)}</span>
                         <span className="ml-2 text-ink-tertiary tabular-nums">
-                          {asText(s.work_date)} {asText(s.shift_type)} · 余 {asText(s.remaining_quota)}/{asText(s.total_quota)}
+                          {asText(s.work_date)} {asText(s.period)} · 余 {asText(s.remain_num)}/{asText(s.total_num)}
                         </span>
                       </div>
                       <Button size="xs" variant="primary" onClick={() => addQuota.mutate(sid)}>
@@ -218,7 +223,7 @@ export function FrontdeskWorkstation() {
                 {asArray(load.data).map((l, idx) => (
                   <div key={idx} className="flex items-center justify-between rounded border border-line bg-raised px-3 py-2">
                     <span className="font-medium text-ink">{asText(l.department_name ?? l.name)}</span>
-                    <Badge tone="signal">余 {asText(l.remaining_quota ?? l.remaining)} / {asText(l.total_quota ?? l.total)}</Badge>
+                    <Badge tone="signal">余 {asText(l.remain_quota)} / {asText(l.total_quota)}</Badge>
                   </div>
                 ))}
               </div>
