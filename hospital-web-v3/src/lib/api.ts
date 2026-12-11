@@ -36,10 +36,13 @@ function refreshSession() {
 const AUTH_PATHS = new Set(['/auth/login', '/auth/register', '/auth/refresh'])
 
 async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+  const isForm = typeof FormData !== 'undefined' && init.body instanceof FormData
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (init.body && !isForm) headers['Content-Type'] = 'application/json'
   const response = await fetch(`${API_ROOT}${path}`, {
     credentials: 'include',
     ...init,
-    headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}) }
+    headers: { ...headers, ...(init.headers as Record<string, string> | undefined) }
   })
   if (response.status === 401 && !retried && !AUTH_PATHS.has(path) && await refreshSession()) {
     return request<T>(path, init, true)
@@ -52,11 +55,15 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
   return body.data as T
 }
 
-function parseEvent(block: string) {
-  const data = block.split(/\r?\n/)
-    .filter(line => line.startsWith('data:'))
-    .map(line => line.slice(5).replace(/^ /, ''))
-  return data.length ? data.join('\n') : null
+function parseEvent(block: string): { event: string; data: string } | null {
+  let eventName = 'message'
+  const dataLines: string[] = []
+  for (const line of block.split(/\r?\n/)) {
+    if (line.startsWith('event:')) eventName = line.slice(6).trim() || 'message'
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
+  }
+  if (!dataLines.length) return null
+  return { event: eventName, data: dataLines.join('\n') }
 }
 
 export const api = {
@@ -69,16 +76,32 @@ export const api = {
       body: payload === undefined ? undefined : JSON.stringify(payload)
     })
   },
-  async stream(path: string, payload: unknown, onData: (data: string) => void, signal?: AbortSignal, retried = false): Promise<void> {
-    // 服务端 SseEmitter 60 秒超时；客户端必须更晚放弃，否则会把正常收尾当成失败。
+  upload<T>(path: string, formData: FormData, params?: QueryParams) {
+    return request<T>(`${path}${queryString(params)}`, {
+      method: 'POST',
+      body: formData
+    })
+  },
+  async stream(
+    path: string,
+    payload: unknown,
+    onData: (data: string) => void,
+    signal?: AbortSignal,
+    retried = false,
+    onEvent?: (event: string, data: string) => void
+  ): Promise<void> {
     const timeout = AbortSignal.timeout(STREAM_TIMEOUT_MS)
     const response = await fetch(`${API_ROOT}${path}`, {
-      method: 'POST', credentials: 'include',
+      method: 'POST',
+      credentials: 'include',
       headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload), signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+      body: JSON.stringify(payload),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     })
     if (!response.ok || !response.body) {
-      if (response.status === 401 && !retried && await refreshSession()) return api.stream(path, payload, onData, signal, true)
+      if (response.status === 401 && !retried && await refreshSession()) {
+        return api.stream(path, payload, onData, signal, true, onEvent)
+      }
       if (response.status === 401) window.dispatchEvent(new Event('carenexus:session-expired'))
       throw new ApiError(`流式请求失败（${response.status}）`, response.status)
     }
@@ -86,8 +109,13 @@ export const api = {
     const decoder = new TextDecoder()
     let buffer = ''
     const consume = (block: string) => {
-      const data = parseEvent(block)
-      if (data && data !== '[DONE]') onData(data)
+      const parsed = parseEvent(block)
+      if (!parsed || parsed.data === '[DONE]') return
+      if (parsed.event !== 'message') {
+        onEvent?.(parsed.event, parsed.data)
+      } else {
+        onData(parsed.data)
+      }
     }
     try {
       while (true) {

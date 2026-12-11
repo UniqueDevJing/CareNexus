@@ -1,0 +1,230 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CalendarDays, CheckSquare, PlusCircle, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
+import { api } from '../lib/api'
+import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { Badge, Button, EmptyState, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+
+export function FrontdeskWorkstation() {
+  const qc = useQueryClient()
+  const [tab, setTab] = useState('requests')
+  const [rescheduleTarget, setRescheduleTarget] = useState<Record<number, string>>({})
+  const [newSched, setNewSched] = useState({ doctorId: '', workDate: '', shiftType: 'AM', totalQuota: '20' })
+
+  const requests = useQuery({
+    queryKey: ['frontdesk-requests'],
+    queryFn: () => api.get<Row[]>('/frontdesk/requests')
+  })
+
+  const schedules = useQuery({
+    queryKey: ['frontdesk-schedules'],
+    queryFn: () => api.get<Row[]>('/frontdesk/schedule')
+  })
+
+  const doctors = useQuery({
+    queryKey: ['frontdesk-doctors'],
+    queryFn: () => api.get<Row[]>('/frontdesk/doctors')
+  })
+
+  const load = useQuery({
+    queryKey: ['frontdesk-load'],
+    queryFn: () => api.get<Row[]>('/frontdesk/schedule/load')
+  })
+
+  const checkIn = useMutation({
+    mutationFn: (registrationId: number) => api.post('/frontdesk/registration/check-in', undefined, { registrationId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['frontdesk-requests'] })
+      toast.success('已完成到院签到')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '签到失败')
+  })
+
+  const cancelReg = useMutation({
+    mutationFn: (registrationId: number) => api.post('/frontdesk/registration/cancel', undefined, { registrationId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['frontdesk-requests'] })
+      toast.success('已办理退号')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '退号失败')
+  })
+
+  const reschedule = useMutation({
+    mutationFn: ({ registrationId, scheduleId }: { registrationId: number; scheduleId: number }) =>
+      api.post('/frontdesk/registration/reschedule', { registrationId, scheduleId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['frontdesk-requests'] })
+      qc.invalidateQueries({ queryKey: ['frontdesk-schedules'] })
+      toast.success('已完成改期调度')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '改期失败')
+  })
+
+  const addQuota = useMutation({
+    mutationFn: (scheduleId: number) => api.post('/frontdesk/schedule/add-quota', { scheduleId, delta: 5 }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['frontdesk-schedules'] })
+      qc.invalidateQueries({ queryKey: ['frontdesk-load'] })
+      toast.success('已弹性加号 +5')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '加号失败')
+  })
+
+  const createSchedule = useMutation({
+    mutationFn: () =>
+      api.post('/frontdesk/schedule/create', {
+        doctorId: Number(newSched.doctorId),
+        workDate: newSched.workDate,
+        shiftType: newSched.shiftType,
+        totalQuota: Number(newSched.totalQuota || 20)
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['frontdesk-schedules'] })
+      toast.success('已新增医师排班')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '新增失败')
+  })
+
+  const schedRows = asArray(schedules.data)
+
+  return (
+    <div className="space-y-3">
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="requests">
+            <CheckSquare className="h-3.5 w-3.5" />
+            门诊签到、改期与退号
+          </TabsTrigger>
+          <TabsTrigger value="schedule">
+            <CalendarDays className="h-3.5 w-3.5" />
+            排班日历与弹性加号
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="requests" className="mt-3">
+          <Panel>
+            <PanelHeader title="当日门诊挂号与签到台" />
+            <div className="space-y-2 p-4">
+              {requests.isLoading ? (
+                <LoadingState />
+              ) : asArray(requests.data).length === 0 ? (
+                <EmptyState title="暂无挂号记录" />
+              ) : (
+                asArray(requests.data).map(r => {
+                  const rid = asNumber(r.id)
+                  const st = asText(r.status)
+                  return (
+                    <div key={rid} className="flex flex-wrap items-center justify-between gap-3 rounded border border-line bg-raised p-3 text-xs">
+                      <div>
+                        <div className="font-semibold text-ink">
+                          {asText(r.patient_name)} · {asText(r.department_name)} · {asText(r.doctor_name)}
+                        </div>
+                        <div className="text-[11px] text-ink-tertiary tabular-nums">
+                          {asText(r.work_date)} {asText(r.shift_type)} · 单号 {asText(r.reg_no)}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone={st === 'CHECKED_IN' || st === 'DONE' ? 'verified' : 'signal'}>{humanStatus(st)}</Badge>
+                        {(st === 'PAID' || st === 'BOOKED') ? (
+                          <Button size="xs" variant="primary" onClick={() => checkIn.mutate(rid)}>到院签到</Button>
+                        ) : null}
+                        {st !== 'DONE' && st !== 'CANCELLED' ? (
+                          <>
+                            <Select
+                              className="w-40"
+                              value={rescheduleTarget[rid] ?? ''}
+                              onChange={e => setRescheduleTarget(m => ({ ...m, [rid]: e.target.value }))}
+                            >
+                              <option value="">选择改期目标号源…</option>
+                              {schedRows.filter(s => asNumber(s.remaining_quota) > 0).map(s => (
+                                <option key={asNumber(s.id)} value={asNumber(s.id)}>
+                                  {asText(s.doctor_name)} {asText(s.work_date)} {asText(s.shift_type)}
+                                </option>
+                              ))}
+                            </Select>
+                            <Button
+                              size="xs"
+                              disabled={!rescheduleTarget[rid]}
+                              onClick={() => reschedule.mutate({ registrationId: rid, scheduleId: Number(rescheduleTarget[rid]) })}
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              改期
+                            </Button>
+                            <Button size="xs" variant="critical" onClick={() => cancelReg.mutate(rid)}>退号</Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="schedule" className="mt-3 space-y-3">
+          <Panel>
+            <PanelHeader title="新增门诊排班" />
+            <div className="grid gap-2 p-4 sm:grid-cols-5">
+              <Select value={newSched.doctorId} onChange={e => setNewSched(s => ({ ...s, doctorId: e.target.value }))}>
+                <option value="">选择医师…</option>
+                {asArray(doctors.data).map(d => (
+                  <option key={asNumber(d.id)} value={asNumber(d.id)}>
+                    {asText(d.name)}（{asText(d.department_name)}）
+                  </option>
+                ))}
+              </Select>
+              <Input type="date" value={newSched.workDate} onChange={e => setNewSched(s => ({ ...s, workDate: e.target.value }))} />
+              <Select value={newSched.shiftType} onChange={e => setNewSched(s => ({ ...s, shiftType: e.target.value }))}>
+                <option value="AM">上午 (AM)</option>
+                <option value="PM">下午 (PM)</option>
+              </Select>
+              <Input value={newSched.totalQuota} onChange={e => setNewSched(s => ({ ...s, totalQuota: e.target.value }))} placeholder="总号源" />
+              <Button variant="primary" disabled={!newSched.doctorId || !newSched.workDate} onClick={() => createSchedule.mutate()}>
+                <PlusCircle className="h-3.5 w-3.5" />
+                创建排班
+              </Button>
+            </div>
+          </Panel>
+
+          <div className="grid gap-3 lg:grid-cols-3">
+            <Panel className="lg:col-span-2">
+              <PanelHeader title="全院出诊排班与余号控制" />
+              <div className="space-y-2 p-4">
+                {schedRows.map(s => {
+                  const sid = asNumber(s.id)
+                  return (
+                    <div key={sid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-2.5 text-xs">
+                      <div>
+                        <span className="font-semibold text-ink">{asText(s.department_name)} · {asText(s.doctor_name)}</span>
+                        <span className="ml-2 text-ink-tertiary tabular-nums">
+                          {asText(s.work_date)} {asText(s.shift_type)} · 余 {asText(s.remaining_quota)}/{asText(s.total_quota)}
+                        </span>
+                      </div>
+                      <Button size="xs" variant="primary" onClick={() => addQuota.mutate(sid)}>
+                        弹性加号 +5
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHeader title="科室号源饱和度" />
+              <div className="space-y-2 p-4 text-xs">
+                {asArray(load.data).map((l, idx) => (
+                  <div key={idx} className="flex items-center justify-between rounded border border-line bg-raised px-3 py-2">
+                    <span className="font-medium text-ink">{asText(l.department_name ?? l.name)}</span>
+                    <Badge tone="signal">余 {asText(l.remaining_quota ?? l.remaining)} / {asText(l.total_quota ?? l.total)}</Badge>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

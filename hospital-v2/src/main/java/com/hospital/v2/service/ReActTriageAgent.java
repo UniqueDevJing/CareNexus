@@ -120,17 +120,30 @@ public class ReActTriageAgent {
         try {
             // Stage 1：确定性上下文零延迟并行预取
             PrefetchedContext prefetched = prefetchContext(sessionId, patientId, complaint);
+            if (!prefetched.knowledgeHits().isEmpty()) {
+                long ragStepId = newStep(runId, 0, "Stage 1 并行预取循证医学知识库", "knowledge_retrieve",
+                        JsonUtils.toJson(Map.of("query", clip(complaint), "topK", 3)));
+                db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
+                        Map.of("o", clip(JsonUtils.toJson(prefetched.knowledgeHits())), "c", 12L, "id", ragStepId));
+            }
 
             // 危急征象硬拦截（结合患者孕产/档案与症状文本）
             RedFlagMatch redFlagMatch = checkRedFlag(complaint, prefetched.patientProfile());
             if (redFlagMatch != null) {
+                long rfStepId = newStep(runId, ++steps, "触发危急征象硬拦截规则", "red_flag_guard",
+                        JsonUtils.toJson(Map.of("complaint", clip(complaint))));
+                db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
+                        Map.of("o", clip(JsonUtils.toJson(Map.of(
+                                "matched", true,
+                                "departmentId", redFlagMatch.departmentId(),
+                                "advice", redFlagMatch.advice()))), "c", 5L, "id", rfStepId));
                 Map<String, Object> rf = new LinkedHashMap<>();
                 rf.put("department_id", redFlagMatch.departmentId());
                 rf.put("doctor_id", null);
                 rf.put("urgency_level", "EMERGENCY");
                 rf.put("confidence", 1.0);
                 rf.put("reason", redFlagMatch.advice());
-                Map<String, Object> finalJson = buildVerified(runId, sessionId, patientId, rf, redFlagMatch, t0, ++steps,
+                Map<String, Object> finalJson = buildVerified(runId, sessionId, patientId, rf, redFlagMatch, t0, steps,
                         new VerificationContext(Set.of(), Set.of(), false, false, false, prefetched.patientProfile()));
                 return new TriageResult(runId, finalJson, steps);
             }

@@ -6,17 +6,18 @@ import { create } from 'zustand'
 import { api } from './lib/api'
 import { canonicalRole, workspaceFor } from './app/workspaces'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { AuthScreen } from './console/auth'
-import { AppShell } from './console/shell'
+import { LoadingState } from './components/ui/primitives'
+import { AuthWorkstation } from './workstations/AuthWorkstation'
+import { WorkstationShell } from './workstations/WorkstationShell'
 import { useCareSize, useTheme } from './console/theme'
 import type { Role, User } from './lib/types'
 
-/* 五个工作面按需加载；每个面自身就是一份完整文档，不依赖共享的旧页面骨架。 */
-const DoctorConsole = lazy(() => import('./console/doctor').then(m => ({ default: m.DoctorConsole })))
-const QueueConsole = lazy(() => import('./console/queue').then(m => ({ default: m.QueueConsole })))
-const PatientConsole = lazy(() => import('./console/patient').then(m => ({ default: m.PatientConsole })))
-const OpsConsole = lazy(() => import('./console/ops').then(m => ({ default: m.OpsConsole })))
-const GovernanceConsole = lazy(() => import('./console/governance').then(m => ({ default: m.GovernanceConsole })))
+const DoctorWorkstation = lazy(() => import('./workstations/DoctorWorkstation').then(m => ({ default: m.DoctorWorkstation })))
+const FrontdeskWorkstation = lazy(() => import('./workstations/FrontdeskWorkstation').then(m => ({ default: m.FrontdeskWorkstation })))
+const NurseWorkstation = lazy(() => import('./workstations/NurseWorkstation').then(m => ({ default: m.NurseWorkstation })))
+const PatientWorkstation = lazy(() => import('./workstations/PatientWorkstation').then(m => ({ default: m.PatientWorkstation })))
+const OpsWorkstation = lazy(() => import('./workstations/OpsWorkstation').then(m => ({ default: m.OpsWorkstation })))
+const GovernanceWorkstation = lazy(() => import('./workstations/GovernanceWorkstation').then(m => ({ default: m.GovernanceWorkstation })))
 
 const STORAGE_KEY = 'carenexus_control_room_user'
 
@@ -73,11 +74,19 @@ const useSession = create<SessionState>(set => ({
 }))
 
 export default function App() {
+  const navigate = useNavigate()
+  const setUser = useSession(s => s.setUser)
+
+  const handleSignedIn = (user: User) => {
+    setUser(user)
+    navigate(workspaceFor(user.role).nav[0].path, { replace: true })
+  }
+
   return (
     <ErrorBoundary>
       <Routes>
-        <Route path="/login" element={<AuthScreen mode="login" onSignedIn={user => useSession.getState().setUser(user)} />} />
-        <Route path="/register" element={<AuthScreen mode="register" onSignedIn={user => useSession.getState().setUser(user)} />} />
+        <Route path="/login" element={<AuthWorkstation initialMode="login" onSignedIn={handleSignedIn} />} />
+        <Route path="/register" element={<AuthWorkstation initialMode="register" onSignedIn={handleSignedIn} />} />
         <Route path="*" element={<Protected />} />
       </Routes>
     </ErrorBoundary>
@@ -90,7 +99,6 @@ function Protected() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  // 本地缓存只用于首屏；真实角色必须由服务端会话复核，避免缓存被改写后越权渲染。
   const me = useQuery({
     queryKey: ['auth-me'],
     enabled: Boolean(user),
@@ -125,10 +133,16 @@ function Protected() {
   }, [navigate, queryClient, setUser])
 
   if (!user) return <Navigate to="/login" replace />
-  // 未完成 /auth/me 校验前不挂载特权路由，避免篡改 localStorage 造成短暂越权渲染。
-  if (me.isLoading && !me.data) return <BootSkeleton />
+  if (me.isLoading && !me.data) return <LoadingState label="正在验证临床工作台授权…" />
 
-  return <SignedIn user={user} onLogout={() => setUser(null)} />
+  const handleLogout = async () => {
+    await api.post('/auth/logout').catch(() => {})
+    queryClient.clear()
+    setUser(null)
+    navigate('/login', { replace: true })
+  }
+
+  return <SignedIn user={user} onLogout={handleLogout} />
 }
 
 function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
@@ -141,34 +155,41 @@ function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
   const nav = workspace.nav.map(item => ({
     key: item.path,
     label: item.label,
-    icon: <item.icon aria-hidden="true" />,
+    icon: <item.icon className="h-3.5 w-3.5" aria-hidden="true" />,
     active: location.pathname === item.path || location.pathname.startsWith(`${item.path}/`),
     onClick: () => navigate(item.path)
   }))
 
+  const commands = workspace.nav.map(item => ({
+    id: item.path,
+    label: item.label,
+    group: '工作面切换',
+    onSelect: () => navigate(item.path)
+  }))
+
   return (
-    <AppShell
+    <WorkstationShell
       user={user}
       nav={nav}
+      commands={commands}
       theme={theme}
       onToggleTheme={toggle}
       onLogout={onLogout}
       careToggle={user.role === 'patient' ? care : undefined}
     >
       <ErrorBoundary>
-        <Suspense fallback={<BootSkeleton inline />}>
+        <Suspense fallback={<LoadingState />}>
           <Routes>
-            <Route path="/doctor" element={<Gate user={user} role="doctor"><DoctorConsole user={user} /></Gate>} />
-            <Route path="/frontdesk" element={<Gate user={user} role="receptionist"><QueueConsole user={user} mode="frontdesk" /></Gate>} />
-            <Route path="/triage" element={<Gate user={user} role="triage_nurse"><QueueConsole user={user} mode="triage" /></Gate>} />
-            <Route path="/care" element={<Gate user={user} role="patient"><PatientConsole user={user} /></Gate>} />
-            <Route path="/ops" element={<Gate user={user} role="ops_admin"><OpsConsole user={user} /></Gate>} />
+            <Route path="/doctor" element={<Gate user={user} role="doctor"><DoctorWorkstation /></Gate>} />
+            <Route path="/frontdesk" element={<Gate user={user} role="receptionist"><FrontdeskWorkstation /></Gate>} />
+            <Route path="/triage" element={<Gate user={user} role="triage_nurse"><NurseWorkstation /></Gate>} />
+            <Route path="/care" element={<Gate user={user} role="patient"><PatientWorkstation /></Gate>} />
+            <Route path="/ops" element={<Gate user={user} role="ops_admin"><OpsWorkstation /></Gate>} />
             <Route path="/clinical" element={<Navigate to="/clinical/rules" replace />} />
-            <Route path="/clinical/rules" element={<Gate user={user} role="clinical_lead"><GovernanceConsole user={user} mode="rules" /></Gate>} />
-            <Route path="/clinical/evidence" element={<Gate user={user} role="clinical_lead"><GovernanceConsole user={user} mode="evidence" /></Gate>} />
-            <Route path="/clinical/quality" element={<Gate user={user} role="clinical_lead"><GovernanceConsole user={user} mode="quality" /></Gate>} />
+            <Route path="/clinical/rules" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
+            <Route path="/clinical/evidence" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
+            <Route path="/clinical/quality" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
 
-            {/* 旧路径一律重定向到新工作面，不做双份页面并存 */}
             <Route path="/doctor/queue" element={<Navigate to="/doctor" replace />} />
             <Route path="/frontdesk/requests" element={<Navigate to="/frontdesk" replace />} />
             <Route path="/triage/inbox" element={<Navigate to="/triage" replace />} />
@@ -179,35 +200,10 @@ function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
           </Routes>
         </Suspense>
       </ErrorBoundary>
-    </AppShell>
+    </WorkstationShell>
   )
 }
 
 function Gate({ user, role, children }: { user: User; role: Role; children: ReactNode }) {
   return user.role === role ? <>{children}</> : <Navigate to={workspaceFor(user.role).nav[0].path} replace />
-}
-
-function BootSkeleton({ inline }: { inline?: boolean }) {
-  return (
-    <div
-      role="status"
-      aria-label="正在加载工作台"
-      style={{
-        padding: inline ? 'var(--s9)' : 0,
-        minHeight: inline ? '60vh' : '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: inline ? 'transparent' : 'var(--canvas)'
-      }}
-    >
-      <div style={{ width: 'min(520px, 82vw)' }}>
-        <div className="cx-skel" style={{ height: 10, width: '38%', marginBottom: 14 }} />
-        <div className="cx-skel" style={{ height: 26, width: '72%', marginBottom: 26 }} />
-        <div className="cx-skel" style={{ height: 96, width: '100%', marginBottom: 12 }} />
-        <div className="cx-skel" style={{ height: 12, width: '88%', marginBottom: 8 }} />
-        <div className="cx-skel" style={{ height: 12, width: '64%' }} />
-      </div>
-    </div>
-  )
 }

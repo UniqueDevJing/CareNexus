@@ -280,7 +280,9 @@ public class PatientController {
                     preTriage.appendUser(sessionId, msg);
                     manualReviews.reopenAfterPatientReply(sessionId);
                     episodes.reopenReviewAfterPatientReply(sessionId);
+                    sendEvent(em, "step", "{\"phase\":\"memory\",\"label\":\"已提取症状记忆与阴性排除项\",\"factSync\":true}");
                 }
+                sendEvent(em, "step", "{\"phase\":\"streaming\",\"label\":\"正在生成临床导诊回复\"}");
                 boolean realStreaming = preTriage.streamReply(sessionId, msg == null ? "" : msg,
                         token -> send(em, token),
                         full -> { send(em, "[DONE]"); em.complete(); },
@@ -304,6 +306,11 @@ public class PatientController {
 
     private void send(SseEmitter emitter, String data) {
         try { emitter.send(SseEmitter.event().data(data)); }
+        catch (java.io.IOException e) { emitter.completeWithError(e); }
+    }
+
+    private void sendEvent(SseEmitter emitter, String name, String data) {
+        try { emitter.send(SseEmitter.event().name(name).data(data)); }
         catch (java.io.IOException e) { emitter.completeWithError(e); }
     }
 

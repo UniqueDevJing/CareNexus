@@ -5,6 +5,8 @@ export interface EvidenceRunWire {
   runId: unknown
   status: unknown
   degraded?: unknown
+  redFlag?: unknown
+  urgencyLevel?: unknown
   needsConfirmation?: unknown
   canRegister?: unknown
   failureKind?: unknown
@@ -50,6 +52,8 @@ export function adaptAgentRun(w: EvidenceRunWire): AgentRunDTO {
     runId: text(w.runId) ?? 'UNKNOWN',
     status: w.status === 'FAILED' ? 'FAILED' : w.status === 'RUNNING' ? 'RUNNING' : 'SUCCESS',
     degraded: tri(w.degraded),
+    redFlag: tri(w.redFlag),
+    urgencyLevel: text(w.urgencyLevel),
     needsConfirmation: tri(w.needsConfirmation),
     canRegister: tri(w.canRegister),
     failureKind,
@@ -67,7 +71,16 @@ export function adaptAgentRun(w: EvidenceRunWire): AgentRunDTO {
         costMs: Number(row.costMs ?? 0),
         failed: tri(row.failed) ?? false
       }
-    }) : []
+    }) : [],
+    citations: Array.isArray(w.citations) ? w.citations
+      .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+      .map(c => ({
+        title: text(c.title) ?? '院内循证知识库',
+        organization: text(c.organization),
+        sectionRef: text(c.sectionRef),
+        score: typeof c.score === 'number' ? c.score : undefined,
+        excerpt: text(c.excerpt)
+      })) : undefined
   }
 }
 

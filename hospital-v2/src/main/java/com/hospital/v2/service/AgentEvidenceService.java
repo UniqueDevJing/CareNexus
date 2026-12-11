@@ -1,5 +1,7 @@
 package com.hospital.v2.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 
@@ -85,8 +87,13 @@ public class AgentEvidenceService {
         long registered = sug == null ? 0 : num(sug.get("registered"));
         if (registered == 1) out.put("canRegister", true);
 
-        // needsConfirmation / failureKind 由真实状态推导，顺序与前端 deriveFailure 一致。
-        boolean degraded = run.get("red_flag") != null && num(run.get("red_flag")) == 1;
+        // needsConfirmation / failureKind：区分「临床危急红旗」与「系统工具降级」。
+        boolean redFlagTriggered = run.get("red_flag") != null && num(run.get("red_flag")) == 1;
+        if (redFlagTriggered) {
+            out.put("redFlag", true);
+            out.put("urgencyLevel", "EMERGENCY");
+        }
+        boolean degraded = "FAILED".equalsIgnoreCase(status) || failedStep;
         if (degraded) out.put("degraded", true);
         if (maxCost >= 6000 && failedStep) {
             out.put("failureKind", "TIMEOUT");
@@ -96,36 +103,46 @@ public class AgentEvidenceService {
             out.put("needsConfirmation", true);
         }
 
-        // confidence：按真实核验维度输出（无红旗阻断 + 工具核验 + 知识召回 + 号源核验）。
-        Map<String, Object> conf = new LinkedHashMap<>();
-        if (redFlagChecked) conf.put("redFlag", !degraded);
-        if (toolVerified) conf.put("tool", true);
-        if (knowledgeHit) conf.put("knowledge", true);
-        if (registered == 1) conf.put("slot", true);
-        if (!conf.isEmpty()) out.put("confidence", conf);
+        // confidence：四维核验结果完整输出，避免前端因缺键丢弃整段置信度。
+        if (sug != null || !steps.isEmpty()) {
+            Map<String, Object> conf = new LinkedHashMap<>();
+            conf.put("redFlag", redFlagChecked && !redFlagTriggered);
+            conf.put("tool", toolVerified);
+            conf.put("knowledge", knowledgeHit);
+            conf.put("slot", registered == 1);
+            out.put("confidence", conf);
+        }
 
-        // citations：优先按推荐科室名称或主诉关键词召回真实入库知识段。
-        String deptKw = sug == null ? "" : safe(text(sug.get("department_name")));
-        String reasonKw = sug == null ? "" : safe(text(sug.get("reason")));
-        List<Map<String, Object>> citations = db.query(
-                "SELECT seg.content, seg.section_ref, doc.title, doc.source_organization "
-                        + "FROM knowledge_segment seg JOIN knowledge_doc doc ON doc.id = seg.doc_id "
-                        + "WHERE seg.vector_status = 'READY' "
-                        + "AND doc.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED') "
-                        + "AND (seg.content LIKE :deptKw OR doc.title LIKE :deptKw OR seg.content LIKE :reasonKw) "
-                        + "LIMIT 3",
-                Map.of("deptKw", "%" + deptKw + "%", "reasonKw", "%" + reasonKw + "%"));
-        if (!citations.isEmpty()) {
-            List<Map<String, Object>> list = new ArrayList<>();
-            for (Map<String, Object> c : citations) {
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("title", text(c.get("title")) != null ? text(c.get("title")) : "院内知识库");
-                if (text(c.get("source_organization")) != null) item.put("organization", text(c.get("source_organization")));
-                String content = text(c.get("content"));
-                if (content != null) item.put("excerpt", content.length() > 160 ? content.substring(0, 160) : content);
-                list.add(item);
+        // citations：优先从 agent_step 的 knowledge_retrieve 输出中提取真实 RAG 命中片段；
+        // 仅当历史记录无步骤输出且科室关键词有效时才回退检索，绝不使用空 LIKE 匹配。
+        List<Map<String, Object>> realCitations = extractCitationsFromSteps(stepRows);
+        if (realCitations.isEmpty()) {
+            String deptKw = sug == null ? "" : safe(text(sug.get("department_name")));
+            String reasonKw = sug == null ? "" : safe(text(sug.get("reason")));
+            if (!deptKw.isEmpty() || !reasonKw.isEmpty()) {
+                String dPat = deptKw.isEmpty() ? "__NO_MATCH__" : "%" + deptKw + "%";
+                String rPat = reasonKw.isEmpty() ? "__NO_MATCH__" : "%" + reasonKw + "%";
+                List<Map<String, Object>> fallbackRows = db.query(
+                        "SELECT seg.content, seg.section_ref, doc.title, doc.source_organization "
+                                + "FROM knowledge_segment seg JOIN knowledge_doc doc ON doc.id = seg.doc_id "
+                                + "WHERE seg.vector_status = 'READY' "
+                                + "AND doc.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED') "
+                                + "AND (seg.content LIKE :deptKw OR doc.title LIKE :deptKw OR seg.content LIKE :reasonKw) "
+                                + "LIMIT 3",
+                        Map.of("deptKw", dPat, "reasonKw", rPat));
+                for (Map<String, Object> c : fallbackRows) {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("title", text(c.get("title")) != null ? text(c.get("title")) : "院内知识库");
+                    if (text(c.get("source_organization")) != null) item.put("organization", text(c.get("source_organization")));
+                    if (text(c.get("section_ref")) != null) item.put("sectionRef", text(c.get("section_ref")));
+                    String content = text(c.get("content"));
+                    if (content != null) item.put("excerpt", content.length() > 160 ? content.substring(0, 160) : content);
+                    realCitations.add(item);
+                }
             }
-            out.put("citations", list);
+        }
+        if (!realCitations.isEmpty()) {
+            out.put("citations", realCitations);
         }
 
         // updatedAt：优先取步骤最新时间，若无步骤则回退至 run.create_time，避免前端误判为 NO_EVIDENCE。
@@ -154,5 +171,41 @@ public class AgentEvidenceService {
     private static String safe(String s) {
         if (s == null || s.length() < 2) return "";
         return s.substring(0, Math.min(8, s.length()));
+    }
+
+    private static List<Map<String, Object>> extractCitationsFromSteps(List<Map<String, Object>> stepRows) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Map<String, Object> row : stepRows) {
+            String code = text(row.get("tool_code"));
+            if (!"knowledge_retrieve".equals(code) && !"knowledge_search".equals(code)) continue;
+            String outJson = text(row.get("output_json"));
+            if (outJson == null || !outJson.trim().startsWith("[")) continue;
+            try {
+                List<Map<String, Object>> hits = JsonUtils.fromJson(outJson, new TypeReference<>() {});
+                if (hits == null) continue;
+                for (Map<String, Object> hit : hits) {
+                    String title = text(hit.get("title"));
+                    String excerpt = text(hit.get("content"));
+                    if (excerpt == null) excerpt = text(hit.get("excerpt"));
+                    String key = (title == null ? "" : title) + "::" + (excerpt == null ? "" : excerpt.substring(0, Math.min(40, excerpt.length())));
+                    if (!seen.add(key)) continue;
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("title", title != null ? title : "院内循证知识库");
+                    String org = text(hit.get("source_organization"));
+                    if (org == null) org = text(hit.get("sourceOrganization"));
+                    if (org != null) item.put("organization", org);
+                    String sec = text(hit.get("section_ref"));
+                    if (sec != null) item.put("sectionRef", sec);
+                    if (excerpt != null) item.put("excerpt", excerpt.length() > 160 ? excerpt.substring(0, 160) : excerpt);
+                    if (hit.get("score") != null) item.put("score", hit.get("score"));
+                    list.add(item);
+                    if (list.size() >= 4) return list;
+                }
+            } catch (Exception ignored) {
+                // 忽略非标准数组输出，交由回退检索兜底
+            }
+        }
+        return list;
     }
 }

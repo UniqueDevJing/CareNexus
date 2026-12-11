@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-gutter: var(--canvas-gutter);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-hover: var(--surface-hover);
+  --color-inset: var(--surface-inset);
+  --color-head: var(--surface-head);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-chrome: var(--chrome);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-tertiary: var(--ink-tertiary);
+  --color-ink-faint: var(--ink-faint);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-signal-wash: var(--signal-wash);
+  --color-signal-line: var(--signal-line);
+  --color-on-signal: var(--on-signal);
+  --color-agent: var(--agent);
+  --color-agent-wash: var(--agent-wash);
+  --color-agent-line: var(--agent-line);
+  --color-critical: var(--critical);
+  --color-critical-wash: var(--critical-wash);
+  --color-critical-line: var(--critical-line);
+  --color-caution: var(--caution);
+  --color-caution-wash: var(--caution-wash);
+  --color-caution-line: var(--caution-line);
+  --color-verified: var(--verified);
+  --color-verified-wash: var(--verified-wash);
+  --color-verified-line: var(--verified-line);
+  --color-scrim: var(--scrim);
+}
+
+@layer base {
+  html {
+    font-family: "PingFang SC", "Microsoft YaHei", "Inter", system-ui, -apple-system, sans-serif;
+    background-color: var(--canvas);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html[data-care="large"] {
+    font-size: 17px;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background-color: var(--surface) !important;
+    color: var(--ink) !important;
+  }
+}

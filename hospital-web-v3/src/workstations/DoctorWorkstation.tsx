@@ -1,0 +1,583 @@
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  ClipboardList,
+  FileCheck2,
+  FlaskConical,
+  Pill,
+  Search,
+  Sparkles,
+  Stethoscope
+} from 'lucide-react'
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { toast } from 'sonner'
+import { api } from '../lib/api'
+import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
+import { AiBadge, Badge, Button, EmptyState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
+import { EvidencePanel } from './EvidencePanel'
+import { cn } from '../lib/cn'
+
+export function DoctorWorkstation() {
+  const qc = useQueryClient()
+  const [filterStatus, setFilterStatus] = useState<'ALL' | 'PAID' | 'DONE'>('ALL')
+  const [search, setSearch] = useState('')
+  const [selectedRegId, setSelectedRegId] = useState<number | null>(null)
+  const [centerTab, setCenterTab] = useState('emr')
+
+  const [emr, setEmr] = useState({
+    chiefComplaint: '',
+    presentIllness: '',
+    pastHistory: '',
+    physicalExam: '',
+    diagnosis: '',
+    treatmentPlan: '',
+    advice: ''
+  })
+  const [amendText, setAmendText] = useState('')
+  const [examForm, setExamForm] = useState({ itemType: 'LAB', itemName: '血常规 + CRP', clinicalNote: '' })
+  const [drugQuery, setDrugQuery] = useState('')
+  const [selectedDrug, setSelectedDrug] = useState<Row | null>(null)
+  const [rxForm, setRxForm] = useState({ qty: '1', dosage: '每次1粒', frequency: '每日两次', days: '5' })
+
+  const regs = useQuery({
+    queryKey: ['doctor-regs'],
+    queryFn: () => api.get<Row[]>('/doctor/registrations')
+  })
+
+  const agentTasks = useQuery({
+    queryKey: ['doctor-agent-tasks'],
+    queryFn: () => api.get<Row[]>('/doctor/agent-tasks')
+  })
+
+  const schedules = useQuery({
+    queryKey: ['doctor-schedules'],
+    queryFn: () => api.get<Row[]>('/doctor/schedules')
+  })
+
+  const regList = asArray(regs.data).filter(r => {
+    const st = asText(r.status)
+    if (filterStatus !== 'ALL' && st !== filterStatus && !(filterStatus === 'PAID' && st === 'CHECKED_IN')) return false
+    if (search.trim()) {
+      const q = search.trim().toLowerCase()
+      return asText(r.patient_name).toLowerCase().includes(q) || asText(r.chief_complaint).toLowerCase().includes(q)
+    }
+    return true
+  })
+
+  useEffect(() => {
+    if (regList.length && (selectedRegId === null || !regList.some(r => asNumber(r.id) === selectedRegId))) {
+      setSelectedRegId(asNumber(regList[0].id))
+    }
+  }, [regList, selectedRegId])
+
+  const activeReg = regList.find(r => asNumber(r.id) === selectedRegId) ?? null
+  const activeRunId = activeReg ? asNumber(activeReg.run_id ?? activeReg.runId) : 0
+  const isDone = asText(activeReg?.status) === 'DONE'
+
+  const recordDetail = useQuery({
+    queryKey: ['doctor-record', selectedRegId],
+    enabled: Boolean(selectedRegId),
+    queryFn: () => api.get<Row>('/doctor/record', { registrationId: selectedRegId })
+  })
+
+  const examOrders = useQuery({
+    queryKey: ['doctor-exams', selectedRegId],
+    enabled: Boolean(selectedRegId),
+    queryFn: () => api.get<Row[]>('/doctor/exam-orders', { registrationId: selectedRegId })
+  })
+
+  const rxList = useQuery({
+    queryKey: ['doctor-rx', selectedRegId],
+    enabled: Boolean(selectedRegId),
+    queryFn: () => api.get<Row[]>('/doctor/prescriptions', { registrationId: selectedRegId })
+  })
+
+  const drugs = useQuery({
+    queryKey: ['doctor-drugs', drugQuery],
+    queryFn: () => api.get<Row[]>('/doctor/drugs', { q: drugQuery })
+  })
+
+  const evidence = useAgentEvidence(activeRunId > 0 ? String(activeRunId) : null, 'doctor')
+
+  useEffect(() => {
+    const rec = recordDetail.data
+    if (!rec && activeReg) {
+      setEmr({
+        chiefComplaint: asText(activeReg.chief_complaint),
+        presentIllness: asText(activeReg.present_illness_draft),
+        pastHistory: asText(activeReg.past_history),
+        physicalExam: '',
+        diagnosis: '',
+        treatmentPlan: '',
+        advice: ''
+      })
+      return
+    }
+    if (rec) {
+      setEmr({
+        chiefComplaint: asText(rec.chief_complaint ?? activeReg?.chief_complaint),
+        presentIllness: asText(rec.present_illness ?? activeReg?.present_illness_draft),
+        pastHistory: asText(rec.past_history ?? activeReg?.past_history),
+        physicalExam: asText(rec.physical_exam),
+        diagnosis: asText(rec.diagnosis),
+        treatmentPlan: asText(rec.treatment_plan),
+        advice: asText(rec.advice)
+      })
+    }
+  }, [recordDetail.data, activeReg])
+
+  const saveRecord = useMutation({
+    mutationFn: () => api.post('/doctor/record/save', { registrationId: selectedRegId, ...emr }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
+      toast.success('病历草稿已保存')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '保存失败')
+  })
+
+  const submitRecord = useMutation({
+    mutationFn: () => api.post('/doctor/record/submit', { registrationId: selectedRegId, ...emr }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
+      toast.success('病历已正式签署归档')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '提交失败')
+  })
+
+  const finishVisit = useMutation({
+    mutationFn: () => api.post('/doctor/registration/done', undefined, { registrationId: selectedRegId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-regs'] })
+      toast.success('已完成本次接诊')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '结诊失败')
+  })
+
+  const amendRecord = useMutation({
+    mutationFn: () => api.post('/doctor/record/amend', { registrationId: selectedRegId, addendum: amendText }),
+    onSuccess: () => {
+      setAmendText('')
+      qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
+      toast.success('已追加病历修订附注')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '修订失败')
+  })
+
+  const orderExam = useMutation({
+    mutationFn: () => api.post('/doctor/exam-orders', { registrationId: selectedRegId, ...examForm }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-exams', selectedRegId] })
+      toast.success('检查/检验申请单已开立')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '开立失败')
+  })
+
+  const issueRx = useMutation({
+    mutationFn: () => {
+      if (!selectedDrug) throw new Error('请先选择药品')
+      return api.post('/doctor/prescriptions', {
+        registrationId: selectedRegId,
+        items: [
+          {
+            drugCode: asText(selectedDrug.code),
+            drugName: asText(selectedDrug.name),
+            spec: asText(selectedDrug.spec),
+            qty: Number(rxForm.qty || 1),
+            dosage: rxForm.dosage,
+            frequency: rxForm.frequency,
+            days: Number(rxForm.days || 3)
+          }
+        ]
+      })
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-rx', selectedRegId] })
+      toast.success('电子处方已开立并完成过敏校验')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '开方失败')
+  })
+
+  const resolveTask = useMutation({
+    mutationFn: (taskId: number) => api.post('/doctor/agent-tasks/resolve', { taskId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-agent-tasks'] })
+      toast.success('已处理 AI 协同接管任务')
+    }
+  })
+
+  const addQuota = useMutation({
+    mutationFn: (scheduleId: number) => api.post('/doctor/schedules/add-quota', { scheduleId, delta: 2 }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-schedules'] })
+      toast.success('已增加 2 个门诊号源')
+    }
+  })
+
+  const suspendSchedule = useMutation({
+    mutationFn: (scheduleId: number) => api.post('/doctor/schedules/suspend', { scheduleId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doctor-schedules'] })
+      toast.success('已更新排班状态')
+    }
+  })
+
+  const chartData = (evidence.data?.steps ?? []).map(s => ({
+    name: s.title.slice(0, 6),
+    ms: s.costMs
+  }))
+
+  return (
+    <div className="space-y-3">
+      {/* 顶部常驻患者上下文条（Epic Storyboard 风格） */}
+      {activeReg ? (
+        <Panel className="px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-ink">{asText(activeReg.patient_name)}</span>
+                <Badge tone="neutral">{asText(activeReg.gender)} · {asText(activeReg.age)}岁</Badge>
+                <Badge tone="signal">{asText(activeReg.department_name)}</Badge>
+                <Badge tone={isDone ? 'verified' : 'caution'}>{humanStatus(asText(activeReg.status))}</Badge>
+              </div>
+              {asText(activeReg.allergic_history) ? (
+                <Badge tone="critical">
+                  <AlertTriangle className="h-3 w-3" />
+                  过敏：{asText(activeReg.allergic_history)}
+                </Badge>
+              ) : (
+                <Badge tone="verified">暂无已知过敏</Badge>
+              )}
+              {asNumber(activeReg.red_flag) === 1 ? (
+                <Badge tone="critical">急诊红旗患者</Badge>
+              ) : null}
+            </div>
+            <div className="text-[11px] text-ink-tertiary tabular-nums">
+              挂号单 #{asText(activeReg.reg_no ?? activeReg.id)}
+            </div>
+          </div>
+          {asText(activeReg.present_illness_draft) ? (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-agent-line bg-agent-wash/40 px-3 py-1.5 text-xs">
+              <div className="min-w-0 flex-1">
+                <span className="mr-2 font-semibold text-agent">AI 预问诊摘要：</span>
+                <span className="text-ink-secondary">{asText(activeReg.present_illness_draft)}</span>
+              </div>
+              {!isDone ? (
+                <Button
+                  size="xs"
+                  variant="ai"
+                  onClick={() => {
+                    setEmr(prev => ({ ...prev, presentIllness: asText(activeReg.present_illness_draft) }))
+                    toast.success('已一键填入现病史')
+                  }}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  采纳填入病历
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </Panel>
+      ) : null}
+
+      {/* 三栏式医生工作站主网格 */}
+      <div className="grid gap-3 lg:grid-cols-12">
+        {/* 左栏：候诊队列 + AI 接管待办 */}
+        <aside aria-label="候诊队列" className="space-y-3 lg:col-span-3">
+          <Panel>
+            <PanelHeader
+              title={
+                <span className="flex items-center gap-1.5">
+                  <Stethoscope className="h-3.5 w-3.5 text-signal" />
+                  今日接诊队列（{regList.length}）
+                </span>
+              }
+            />
+            <div className="space-y-2 p-3">
+              <div className="flex gap-1.5">
+                <div className="relative flex-1">
+                  <Search className="absolute top-2 left-2 h-3.5 w-3.5 text-ink-faint" />
+                  <Input
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    placeholder="姓名或主诉…"
+                    className="pl-7"
+                  />
+                </div>
+                <Select value={filterStatus} onChange={e => setFilterStatus(e.target.value as 'ALL' | 'PAID' | 'DONE')} className="w-24">
+                  <option value="ALL">全部</option>
+                  <option value="PAID">待接诊</option>
+                  <option value="DONE">已结诊</option>
+                </Select>
+              </div>
+
+              {regs.isLoading ? (
+                <LoadingState />
+              ) : regList.length === 0 ? (
+                <EmptyState title="暂无匹配患者" />
+              ) : (
+                <div className="max-h-[420px] space-y-1.5 overflow-y-auto">
+                  {regList.map(r => {
+                    const rid = asNumber(r.id)
+                    const active = rid === selectedRegId
+                    return (
+                      <button
+                        key={rid}
+                        type="button"
+                        onClick={() => setSelectedRegId(rid)}
+                        className={cn(
+                          'w-full rounded border p-2.5 text-left transition-colors cursor-pointer',
+                          active
+                            ? 'border-signal bg-signal-wash/60'
+                            : 'border-line bg-surface hover:bg-hover'
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-ink">{asText(r.patient_name)}</span>
+                          <Badge tone={asText(r.status) === 'DONE' ? 'verified' : 'signal'}>
+                            {humanStatus(asText(r.status))}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 truncate text-[11px] text-ink-tertiary">
+                          {asText(r.chief_complaint, '待完善主诉')}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader
+              title="AI 接管待办任务"
+              action={<Badge tone="ai">{asArray(agentTasks.data).length}</Badge>}
+            />
+            <div className="space-y-2 p-3">
+              {asArray(agentTasks.data).length === 0 ? (
+                <div className="text-center text-[11px] text-ink-tertiary py-3">暂无待处理协同任务</div>
+              ) : (
+                asArray(agentTasks.data).map(t => (
+                  <div key={asNumber(t.id)} className="rounded border border-line bg-raised p-2.5 text-xs space-y-1.5">
+                    <div className="font-medium text-ink">{asText(t.title ?? t.task_type)}</div>
+                    <div className="text-[11px] text-ink-tertiary">{asText(t.description ?? t.payload_json)}</div>
+                    <Button size="xs" variant="primary" onClick={() => resolveTask.mutate(asNumber(t.id))}>
+                      确认接管
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </Panel>
+        </aside>
+
+        {/* 中栏：结构化病历 / 检查与处方 / 我的排班 */}
+        <div className="lg:col-span-5">
+          <Panel>
+            <Tabs value={centerTab} onValueChange={setCenterTab}>
+              <TabsList>
+                <TabsTrigger value="emr">
+                  <FileCheck2 className="h-3.5 w-3.5" />
+                  结构化病历
+                </TabsTrigger>
+                <TabsTrigger value="orders">
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  检查与处方
+                </TabsTrigger>
+                <TabsTrigger value="schedule">
+                  <Calendar className="h-3.5 w-3.5" />
+                  我的出诊排班
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="emr" className="p-4 space-y-3">
+                {!activeReg ? (
+                  <EmptyState title="请从左侧选择待诊患者" />
+                ) : (
+                  <>
+                    <div className="grid gap-3">
+                      <Field label="主诉">
+                        <Input disabled={isDone} value={emr.chiefComplaint} onChange={e => setEmr(p => ({ ...p, chiefComplaint: e.target.value }))} />
+                      </Field>
+                      <Field label="现病史">
+                        <Textarea rows={3} disabled={isDone} value={emr.presentIllness} onChange={e => setEmr(p => ({ ...p, presentIllness: e.target.value }))} />
+                      </Field>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="既往史">
+                          <Input disabled={isDone} value={emr.pastHistory} onChange={e => setEmr(p => ({ ...p, pastHistory: e.target.value }))} />
+                        </Field>
+                        <Field label="体格检查">
+                          <Input disabled={isDone} value={emr.physicalExam} onChange={e => setEmr(p => ({ ...p, physicalExam: e.target.value }))} />
+                        </Field>
+                      </div>
+                      <Field label="临床初步诊断" required>
+                        <Input disabled={isDone} value={emr.diagnosis} onChange={e => setEmr(p => ({ ...p, diagnosis: e.target.value }))} placeholder="如：急性上呼吸道感染" />
+                      </Field>
+                      <Field label="诊疗计划与医嘱">
+                        <Textarea rows={2} disabled={isDone} value={emr.treatmentPlan} onChange={e => setEmr(p => ({ ...p, treatmentPlan: e.target.value }))} />
+                      </Field>
+                      <Field label="健康指导">
+                        <Input disabled={isDone} value={emr.advice} onChange={e => setEmr(p => ({ ...p, advice: e.target.value }))} />
+                      </Field>
+                    </div>
+
+                    {!isDone ? (
+                      <div className="flex flex-wrap gap-2 pt-2 border-t border-line">
+                        <Button onClick={() => saveRecord.mutate()} loading={saveRecord.isPending}>
+                          保存草稿
+                        </Button>
+                        <Button variant="primary" onClick={() => submitRecord.mutate()} loading={submitRecord.isPending}>
+                          签署归档
+                        </Button>
+                        <Button variant="verified" onClick={() => finishVisit.mutate()} loading={finishVisit.isPending}>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          完成接诊
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 rounded border border-line bg-raised p-3">
+                        <div className="text-xs font-semibold text-ink">病历已归档 · 追加修订附注</div>
+                        <div className="flex gap-2">
+                          <Input value={amendText} onChange={e => setAmendText(e.target.value)} placeholder="填写补充说明或随访修正…" />
+                          <Button variant="primary" disabled={!amendText.trim()} onClick={() => amendRecord.mutate()} loading={amendRecord.isPending}>
+                            追加附注
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </TabsContent>
+
+              <TabsContent value="orders" className="p-4 space-y-4">
+                {!activeReg ? (
+                  <EmptyState title="请先选择就诊患者" />
+                ) : (
+                  <>
+                    {/* 检查检验开立 */}
+                    <div className="space-y-2 rounded border border-line bg-raised p-3">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                        <ClipboardList className="h-3.5 w-3.5 text-signal" />
+                        开立检查 / 检验申请
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Select value={examForm.itemType} onChange={e => setExamForm(f => ({ ...f, itemType: e.target.value }))}>
+                          <option value="LAB">检验 (LAB)</option>
+                          <option value="IMAGING">影像 (IMAGING)</option>
+                          <option value="ECG">心电/功能</option>
+                        </Select>
+                        <Input className="sm:col-span-2" value={examForm.itemName} onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))} placeholder="检查项目名称" />
+                        <Button variant="primary" disabled={isDone} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
+                          开立检查
+                        </Button>
+                      </div>
+                      {asArray(examOrders.data).map((ex, i) => (
+                        <div key={i} className="flex items-center justify-between rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
+                          <span>{asText(ex.item_name)} ({asText(ex.item_type)})</span>
+                          <Badge tone={asText(ex.status) === 'DONE' ? 'verified' : 'caution'}>{humanStatus(asText(ex.status))}</Badge>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* 药品检索与电子处方 */}
+                    <div className="space-y-2 rounded border border-line bg-raised p-3">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                        <Pill className="h-3.5 w-3.5 text-signal" />
+                        药品目录检索与处方开具（含交叉过敏拦截）
+                      </div>
+                      <Input value={drugQuery} onChange={e => setDrugQuery(e.target.value)} placeholder="搜索药品名称 / 成分 / 编码…" />
+                      <div className="max-h-36 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
+                        {asArray(drugs.data).map(d => {
+                          const did = asNumber(d.id)
+                          const active = selectedDrug && asNumber(selectedDrug.id) === did
+                          return (
+                            <button
+                              key={did || asText(d.code)}
+                              type="button"
+                              onClick={() => setSelectedDrug(d)}
+                              className={cn(
+                                'rounded border px-2.5 py-1.5 text-left text-[11px] cursor-pointer',
+                                active ? 'border-signal bg-signal-wash text-signal font-medium' : 'border-line bg-surface hover:bg-hover'
+                              )}
+                            >
+                              <div className="font-semibold text-ink">{asText(d.name)}</div>
+                              <div className="text-ink-tertiary">{asText(d.spec)} · ¥{asText(d.price)}</div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Input value={rxForm.dosage} onChange={e => setRxForm(f => ({ ...f, dosage: e.target.value }))} placeholder="单次用量" />
+                        <Input value={rxForm.frequency} onChange={e => setRxForm(f => ({ ...f, frequency: e.target.value }))} placeholder="频次" />
+                        <Input value={rxForm.qty} onChange={e => setRxForm(f => ({ ...f, qty: e.target.value }))} placeholder="数量" />
+                        <Button variant="primary" disabled={isDone || !selectedDrug} onClick={() => issueRx.mutate()} loading={issueRx.isPending}>
+                          开具处方
+                        </Button>
+                      </div>
+                      {asArray(rxList.data).map((rx, i) => (
+                        <div key={i} className="rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
+                          处方 #{asText(rx.rx_no ?? rx.id)} · {humanStatus(asText(rx.status))}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </TabsContent>
+
+              <TabsContent value="schedule" className="p-4 space-y-2">
+                {asArray(schedules.data).length === 0 ? (
+                  <EmptyState title="未来 7 日暂无个人排班" />
+                ) : (
+                  asArray(schedules.data).map(s => {
+                    const sid = asNumber(s.id)
+                    return (
+                      <div key={sid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3 text-xs">
+                        <div>
+                          <div className="font-semibold text-ink">
+                            {asText(s.work_date)} {asText(s.shift_type)} · {asText(s.department_name)}
+                          </div>
+                          <div className="text-[11px] text-ink-tertiary tabular-nums">
+                            余号 {asText(s.remaining_quota)} / 总额度 {asText(s.total_quota)} · 状态 {humanStatus(asText(s.status))}
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <Button size="xs" onClick={() => addQuota.mutate(sid)}>加号 +2</Button>
+                          <Button size="xs" variant="caution" onClick={() => suspendSchedule.mutate(sid)}>停诊/恢复</Button>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </TabsContent>
+            </Tabs>
+          </Panel>
+        </div>
+
+        {/* 右栏：AI Copilot 循证溯源 + 耗时分布 */}
+        <div className="space-y-3 lg:col-span-4">
+          <EvidencePanel view={evidence.data} scope="CLINICAL" citations={evidence.data?.citations} title="AI Copilot 循证依据" />
+
+          {chartData.length > 0 ? (
+            <Panel>
+              <PanelHeader title="工具调用耗时分布（ms）" />
+              <div className="h-44 p-3">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                    <YAxis tick={{ fontSize: 10 }} width={35} />
+                    <Tooltip />
+                    <Bar dataKey="ms" fill="var(--agent)" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Panel>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -2,8 +2,10 @@ package com.hospital.v2.controller;
 
 import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
+import com.hospital.v2.security.AuthPrincipal;
 import com.hospital.v2.service.DashboardService;
 import com.hospital.v2.service.KnowledgeService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -39,10 +41,13 @@ public class ClinicalController {
     }
 
     @PostMapping("/evidence/review")
-    public Result<?> review(@RequestBody Map<String, Object> body) {
+    public Result<?> review(@RequestBody Map<String, Object> body,
+                            @AuthenticationPrincipal AuthPrincipal principal) {
         long docId = Long.parseLong(String.valueOf(body.get("docId")));
         String status = String.valueOf(body.getOrDefault("reviewStatus", "PENDING_REVIEW"));
-        return Result.ok(knowledge.reviewDoc(docId, status, String.valueOf(body.getOrDefault("note", "")), "clinical-lead", body));
+        String reviewer = principal != null && principal.username() != null && !principal.username().isBlank()
+                ? principal.username() : "clinical-lead";
+        return Result.ok(knowledge.reviewDoc(docId, status, String.valueOf(body.getOrDefault("note", "")), reviewer, body));
     }
 
     @GetMapping("/quality")

@@ -61,8 +61,17 @@ export interface EvidenceView {
   facts: EvidenceFact[]
   confidence: ConfidenceBreakdown
   canRegister: boolean
+  redFlag?: boolean
+  urgencyLevel?: string
   departmentName: string
   nextAction: string
+  citations?: Array<{
+    title: string
+    organization?: string
+    sectionRef?: string
+    score?: number
+    excerpt?: string
+  }>
   /** 服务端给出的最后更新时间；为空字符串表示后端没有提供，UI 不得拿别的字段顶替 */
   updatedAt: string
 }
@@ -72,6 +81,8 @@ export interface AgentRunDTO {
   runId: string
   status: 'RUNNING' | 'SUCCESS' | 'FAILED'
   degraded?: boolean
+  redFlag?: boolean
+  urgencyLevel?: string
   needsConfirmation?: boolean
   canRegister?: boolean
   /** 服务端判定结果；存在时优先于前端启发式判定 */
@@ -92,6 +103,7 @@ export interface AgentRunDTO {
   citations?: Array<{
     title: string
     organization?: string
+    sectionRef?: string
     score?: number
     excerpt?: string
   }>

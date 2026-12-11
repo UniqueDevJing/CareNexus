@@ -60,14 +60,23 @@ export function normalizeRun(raw: AgentRunDTO, scope: ViewScope, now = Date.now(
     facts,
     // 服务端四维优先；缺失时前端按工具步骤推导，但 slot 绝不伪造为 true。
     confidence: raw.confidence ?? {
-      redFlag: raw.steps.some(step => step.toolCode === 'red_flag_check' && !step.failed),
+      redFlag: raw.steps.some(step => (step.toolCode === 'red_flag_check' || step.toolCode === 'red_flag_guard') && !step.failed),
       tool: raw.steps.some(step => Boolean(step.toolCode) && !step.failed),
-      knowledge: raw.steps.some(step => step.toolCode === 'knowledge_retrieve' && !step.failed),
+      knowledge: raw.steps.some(step => (step.toolCode === 'knowledge_retrieve' || step.toolCode === 'knowledge_search') && !step.failed),
       slot: Boolean(raw.canRegister)
     },
     canRegister: raw.canRegister === true && failure.kind === 'OK',
+    redFlag: raw.redFlag,
+    urgencyLevel: raw.urgencyLevel,
     departmentName: sanitizeForPatient(raw.departmentName ?? ''),
     nextAction: raw.nextAction ?? '',
+    citations: canSee(scope, 'citation') && raw.citations
+      ? raw.citations.map(c => ({
+          ...c,
+          title: scope === 'PATIENT' ? sanitizeForPatient(c.title) : c.title,
+          excerpt: c.excerpt ? (scope === 'PATIENT' ? sanitizeForPatient(c.excerpt) : c.excerpt) : undefined
+        }))
+      : undefined,
     updatedAt: raw.updatedAt ?? ''
   }
 }

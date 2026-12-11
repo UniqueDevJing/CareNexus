@@ -11,6 +11,7 @@ export type User = {
 }
 
 export const asRows = (value: unknown): Row[] => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') as Row[] : []
+export const asArray = asRows
 
 export const asText = (value: unknown, fallback = '—') => value === undefined || value === null || value === '' ? fallback : String(value)
 

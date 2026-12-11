@@ -1,0 +1,852 @@
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Activity,
+  CalendarCheck,
+  Check,
+  CreditCard,
+  FileText,
+  Paperclip,
+  Pill,
+  Plus,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  UserPlus,
+  Users,
+  X
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { api } from '../lib/api'
+import { asArray, asNumber, asObject, asText, humanStatus, type Row } from '../lib/types'
+import { relationLabel } from '../console/labels'
+import { clockTime, text } from '../console/format'
+import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
+import { AiBadge, Badge, Button, EmptyState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+import { EvidencePanel, LiveTracePill } from './EvidencePanel'
+import { cn } from '../lib/cn'
+
+const SYMPTOM_PRESETS = [
+  { label: '咳嗽 / 喘息', text: '咳嗽伴轻微喘息三天，夜间加重，无明显胸痛。' },
+  { label: '胸闷 / 心悸', text: '活动后胸闷心悸两天，偶有头晕，休息后稍缓解。' },
+  { label: '腹痛 / 反酸', text: '上腹隐痛伴反酸两天，进食后加重，无呕血黑便。' },
+  { label: '儿童发热', text: '孩子6岁，发热38.8℃一天伴咽痛咳嗽，精神尚可。' }
+]
+
+const PHASES = [
+  { key: 'INTAKE', label: '1. 症状采集' },
+  { key: 'TRIAGED', label: '2. 风险分流' },
+  { key: 'BOOKED', label: '3. 选号预约' },
+  { key: 'CHECKED_IN', label: '4. 到院就诊' },
+  { key: 'COMPLETED', label: '5. 结诊随访' }
+]
+
+function phaseIndex(status: string): number {
+  const s = status.toUpperCase()
+  if (s === 'COMPLETED' || s === 'FOLLOW_UP') return 4
+  if (s === 'CHECKED_IN' || s === 'WAITING_DOCTOR' || s === 'IN_CONSULTATION' || s === 'ORDERS_PENDING' || s === 'WAITING_RESULTS') return 3
+  if (s === 'BOOKED') return 2
+  if (s === 'TRIAGED' || s === 'SLOT_PROPOSED' || s === 'WAITING_CONFIRMATION' || s === 'EMERGENCY_GUIDANCE') return 1
+  return 0
+}
+
+export function PatientWorkstation() {
+  const qc = useQueryClient()
+  const [tab, setTab] = useState('triage')
+  const [selectedProfileId, setSelectedProfileId] = useState<number | null>(null)
+  const [chatInput, setChatInput] = useState('')
+  const [streamingText, setStreamingText] = useState('')
+  const [streaming, setStreaming] = useState(false)
+  const [liveSteps, setLiveSteps] = useState<Array<{ phase: string; label: string }>>([])
+  const [attachmentResult, setAttachmentResult] = useState<string>('')
+  const [newProfileOpen, setNewProfileOpen] = useState(false)
+  const [profileForm, setProfileForm] = useState({ name: '', gender: '男', age: '30', relation: 'FAMILY', phone: '', allergicHistory: '' })
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const profiles = useQuery({
+    queryKey: ['patient-profiles'],
+    queryFn: () => api.get<Row[]>('/patient/profiles')
+  })
+
+  useEffect(() => {
+    const rows = asArray(profiles.data)
+    if (rows.length && selectedProfileId === null) {
+      const def = rows.find(r => r.is_default === 1 || r.isDefault === true) ?? rows[0]
+      setSelectedProfileId(asNumber(def.id))
+    }
+  }, [profiles.data, selectedProfileId])
+
+  const session = useQuery({
+    queryKey: ['patient-session', selectedProfileId],
+    queryFn: () => api.get<Row>('/patient/session/current', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+  })
+
+  const sessionId = asNumber(session.data?.id ?? session.data?.sessionId)
+
+  const history = useQuery({
+    queryKey: ['patient-history', sessionId],
+    enabled: sessionId > 0,
+    queryFn: () => api.get<Row>('/patient/session/history', { sessionId })
+  })
+
+  const episode = useQuery({
+    queryKey: ['patient-episode', selectedProfileId],
+    queryFn: () => api.get<Row>('/patient/episode/current', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+  })
+
+  const facts = useQuery({
+    queryKey: ['patient-facts', selectedProfileId],
+    queryFn: () => api.get<Row[]>('/patient/episode/facts', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+  })
+
+  const registrations = useQuery({
+    queryKey: ['patient-registrations', selectedProfileId],
+    queryFn: () => api.get<Row[]>('/patient/registrations', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+  })
+
+  const bills = useQuery({
+    queryKey: ['patient-bills'],
+    queryFn: () => api.get<Row[]>('/patient/payment/bills')
+  })
+
+  const balance = useQuery({
+    queryKey: ['patient-balance'],
+    queryFn: () => api.get<Row>('/patient/payment/balance')
+  })
+
+  const records = useQuery({
+    queryKey: ['patient-records', selectedProfileId],
+    queryFn: () => api.get<Row[]>('/patient/records', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+  })
+
+  const exams = useQuery({
+    queryKey: ['patient-exams', selectedProfileId],
+    queryFn: () => api.get<Row[]>('/patient/exam-orders', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+  })
+
+  const prescriptions = useQuery({
+    queryKey: ['patient-rx', selectedProfileId],
+    queryFn: () => api.get<Row[]>('/patient/prescriptions', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+  })
+
+  const suggestion = asObject(history.data?.suggestion)
+  const suggestionId = asNumber(suggestion?.id)
+  const deptId = asNumber(suggestion?.department_id ?? suggestion?.departmentId)
+  const runId = asNumber(suggestion?.run_id ?? suggestion?.runId)
+
+  const slots = useQuery({
+    queryKey: ['patient-slots', deptId],
+    enabled: deptId > 0,
+    queryFn: () => api.get<Row[]>('/patient/available-slots', { departmentId: deptId })
+  })
+
+  const evidence = useAgentEvidence(runId > 0 ? String(runId) : null, 'patient')
+
+  const startNewSession = useMutation({
+    mutationFn: () =>
+      api.post<Row>('/patient/session', undefined, {
+        ...(selectedProfileId ? { patientId: selectedProfileId } : {}),
+        forceNew: true
+      }),
+    onSuccess: () => {
+      setStreamingText('')
+      setLiveSteps([])
+      qc.invalidateQueries({ queryKey: ['patient-session'] })
+      qc.invalidateQueries({ queryKey: ['patient-history'] })
+      qc.invalidateQueries({ queryKey: ['patient-episode'] })
+      qc.invalidateQueries({ queryKey: ['patient-facts'] })
+      toast.success('已开启新的预问诊会话')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '开启失败')
+  })
+
+  const ensureSessionId = async (): Promise<number> => {
+    if (sessionId > 0) return sessionId
+    const created = await api.post<Row>('/patient/session', undefined, selectedProfileId ? { patientId: selectedProfileId } : undefined)
+    qc.invalidateQueries({ queryKey: ['patient-session'] })
+    return asNumber(created.id ?? created.sessionId)
+  }
+
+  const sendMessage = async (msgText: string) => {
+    const trimmed = msgText.trim()
+    if (!trimmed || streaming) return
+    setChatInput('')
+    setStreaming(true)
+    setStreamingText('')
+    setLiveSteps([{ phase: 'init', label: '正在连接导诊智能体…' }])
+    try {
+      const sid = await ensureSessionId()
+      await api.stream(
+        '/patient/chat',
+        { sessionId: sid, msg: trimmed },
+        token => setStreamingText(prev => prev + token),
+        undefined,
+        false,
+        (event, data) => {
+          if (event === 'step') {
+            try {
+              const parsed = JSON.parse(data) as { phase: string; label: string; factSync?: boolean }
+              setLiveSteps(prev => [...prev, { phase: parsed.phase, label: parsed.label }])
+              if (parsed.factSync) qc.invalidateQueries({ queryKey: ['patient-facts'] })
+            } catch {
+              // ignore non-json step
+            }
+          }
+        }
+      )
+      await qc.invalidateQueries({ queryKey: ['patient-history', sid] })
+      await qc.invalidateQueries({ queryKey: ['patient-facts'] })
+      await qc.invalidateQueries({ queryKey: ['patient-episode'] })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '对话发送失败')
+    } finally {
+      setStreaming(false)
+      setStreamingText('')
+    }
+  }
+
+  const runTriage = useMutation({
+    mutationFn: async () => {
+      const sid = await ensureSessionId()
+      const msgs = asArray(history.data?.messages)
+      const complaint = msgs
+        .filter(m => m.role === 'user')
+        .map(m => asText(m.content))
+        .filter(Boolean)
+        .join('；') || '请结合本次预问诊记忆完成分诊'
+      return api.post<Row>('/patient/triage', {
+        sessionId: sid,
+        complaint,
+        patientId: selectedProfileId
+      })
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-history'] })
+      qc.invalidateQueries({ queryKey: ['patient-episode'] })
+      toast.success('已完成智能风险分流')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '分流失败')
+  })
+
+  const bookSlot = useMutation({
+    mutationFn: (scheduleId: number) =>
+      api.post('/patient/register', undefined, {
+        suggestionId,
+        scheduleId,
+        ...(selectedProfileId ? { patientId: selectedProfileId } : {})
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-registrations'] })
+      qc.invalidateQueries({ queryKey: ['patient-bills'] })
+      qc.invalidateQueries({ queryKey: ['patient-history'] })
+      qc.invalidateQueries({ queryKey: ['patient-episode'] })
+      toast.success('预约挂号成功，请前往收费处或线上完成缴费')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '挂号失败')
+  })
+
+  const joinWaitlist = useMutation({
+    mutationFn: (scheduleId: number) =>
+      api.post('/patient/waitlist/join', undefined, {
+        scheduleId,
+        ...(selectedProfileId ? { patientId: selectedProfileId } : {})
+      }),
+    onSuccess: () => toast.success('已加入候补队列，有余号释放将自动通知'),
+    onError: err => toast.error(err instanceof Error ? err.message : '候补失败')
+  })
+
+  const confirmFact = useMutation({
+    mutationFn: ({ factId, action }: { factId: number; action: 'CONFIRM' | 'REJECT' }) =>
+      api.post('/patient/episode/facts/confirm', { factId, action }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-facts'] })
+      toast.success('症状记忆已更新')
+    }
+  })
+
+  const payBill = useMutation({
+    mutationFn: (billId: number) => api.post('/patient/payment/pay', { billId, payChannel: 'BALANCE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-bills'] })
+      qc.invalidateQueries({ queryKey: ['patient-balance'] })
+      qc.invalidateQueries({ queryKey: ['patient-registrations'] })
+      toast.success('缴费成功')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '缴费失败')
+  })
+
+  const recharge = useMutation({
+    mutationFn: () => api.post('/patient/payment/recharge', { amount: 200 }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-balance'] })
+      toast.success('已充值 ¥200.00')
+    }
+  })
+
+  const checkInReg = useMutation({
+    mutationFn: (registrationId: number) => api.post('/patient/registration/check-in', undefined, { registrationId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-registrations'] })
+      qc.invalidateQueries({ queryKey: ['patient-episode'] })
+      toast.success('自助到院签到成功，已进入候诊队列')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '签到失败')
+  })
+
+  const cancelReg = useMutation({
+    mutationFn: (registrationId: number) => api.post('/patient/registration/cancel', undefined, { registrationId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-registrations'] })
+      toast.success('已退号')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '退号失败')
+  })
+
+  const createProfile = useMutation({
+    mutationFn: () => api.post('/patient/profiles', profileForm),
+    onSuccess: () => {
+      setNewProfileOpen(false)
+      qc.invalidateQueries({ queryKey: ['patient-profiles'] })
+      toast.success('已新增就诊人档案')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '创建失败')
+  })
+
+  const uploadAttachment = async (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    try {
+      const res = await api.upload<Row>('/patient/attachment/analyze', fd)
+      const summary = asText(res.summary ?? res.analysis ?? res.text, '已完成报告单解析')
+      setAttachmentResult(summary)
+      toast.success('化验单/药盒识别完成')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '附件解析失败')
+    }
+  }
+
+  const messages = asArray(history.data?.messages)
+  const factRows = asArray(facts.data)
+  const regRows = asArray(registrations.data)
+  const billRows = asArray(bills.data)
+  const pendingBills = billRows.filter(b => asText(b.status) === 'PENDING')
+  const epStatus = asText(episode.data?.status, 'INTAKE')
+  const curPhase = phaseIndex(epStatus)
+  const slotRows = asArray(slots.data)
+  const isLocked = Boolean(history.data?.locked)
+
+  return (
+    <div className="space-y-3">
+      {/* 顶部就医进展条 & 就诊人切换 */}
+      <Panel className="px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-ink">当前就诊人：</span>
+            <Select
+              value={selectedProfileId ?? ''}
+              onChange={e => setSelectedProfileId(Number(e.target.value))}
+              className="w-44"
+            >
+              {asArray(profiles.data).map(p => (
+                <option key={asNumber(p.id)} value={asNumber(p.id)}>
+                  {asText(p.name)}（{relationLabel(asText(p.relation))} · {asText(p.age)}岁）
+                </option>
+              ))}
+            </Select>
+            <Button size="xs" onClick={() => setNewProfileOpen(v => !v)}>
+              <UserPlus className="h-3.5 w-3.5" />
+              新增就诊人
+            </Button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge tone="signal">就诊状态：{humanStatus(epStatus)}</Badge>
+            <Button size="xs" variant="primary" onClick={() => startNewSession.mutate()} loading={startNewSession.isPending}>
+              <Plus className="h-3.5 w-3.5" />
+              开始新咨询
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-5 gap-1.5">
+          {PHASES.map((p, idx) => (
+            <div
+              key={p.key}
+              className={cn(
+                'rounded border px-2 py-1.5 text-center text-[11px] font-medium transition-colors',
+                idx < curPhase
+                  ? 'border-verified-line bg-verified-wash text-verified'
+                  : idx === curPhase
+                    ? 'border-signal bg-signal-wash text-signal font-semibold'
+                    : 'border-line bg-raised text-ink-faint'
+              )}
+            >
+              {p.label}
+            </div>
+          ))}
+        </div>
+
+        {newProfileOpen ? (
+          <div className="mt-3 grid gap-2 rounded border border-line bg-raised p-3 sm:grid-cols-6">
+            <Input placeholder="姓名" value={profileForm.name} onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))} />
+            <Select value={profileForm.gender} onChange={e => setProfileForm(f => ({ ...f, gender: e.target.value }))}>
+              <option value="男">男</option>
+              <option value="女">女</option>
+            </Select>
+            <Input placeholder="年龄" value={profileForm.age} onChange={e => setProfileForm(f => ({ ...f, age: e.target.value }))} />
+            <Input placeholder="手机号" value={profileForm.phone} onChange={e => setProfileForm(f => ({ ...f, phone: e.target.value }))} />
+            <Input placeholder="过敏史（无则留空）" value={profileForm.allergicHistory} onChange={e => setProfileForm(f => ({ ...f, allergicHistory: e.target.value }))} />
+            <Button variant="primary" onClick={() => createProfile.mutate()} loading={createProfile.isPending}>
+              保存建档
+            </Button>
+          </div>
+        ) : null}
+      </Panel>
+
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="triage">
+            <Sparkles className="h-3.5 w-3.5" />
+            AI 智能导诊与选号
+          </TabsTrigger>
+          <TabsTrigger value="visits">
+            <CalendarCheck className="h-3.5 w-3.5" />
+            挂号单与账单缴费
+            {pendingBills.length > 0 ? <Badge tone="critical">{pendingBills.length}</Badge> : null}
+          </TabsTrigger>
+          <TabsTrigger value="records">
+            <FileText className="h-3.5 w-3.5" />
+            病历、检查与处方
+          </TabsTrigger>
+          <TabsTrigger value="profiles">
+            <Users className="h-3.5 w-3.5" />
+            家庭成员档案
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="triage" className="mt-3">
+          <div className="grid gap-3 lg:grid-cols-12">
+            {/* 左侧：流式 AI 对话与 GenUI 交互卡片 */}
+            <div className="space-y-3 lg:col-span-7">
+              <Panel>
+                <PanelHeader
+                  title={
+                    <span className="flex items-center gap-2">
+                      <span>智能预问诊对话</span>
+                      <AiBadge label="ReAct + RAG" />
+                    </span>
+                  }
+                  action={
+                    <div className="flex items-center gap-2">
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept="image/*,.txt,.pdf"
+                        className="hidden"
+                        onChange={e => {
+                          const f = e.target.files?.[0]
+                          if (f) uploadAttachment(f)
+                        }}
+                      />
+                      <Button size="xs" onClick={() => fileRef.current?.click()}>
+                        <Paperclip className="h-3.5 w-3.5" />
+                        传化验单/药盒
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ai"
+                        disabled={isLocked || messages.length === 0}
+                        loading={runTriage.isPending}
+                        onClick={() => runTriage.mutate()}
+                      >
+                        <Activity className="h-3.5 w-3.5" />
+                        生成分诊与号源建议
+                      </Button>
+                    </div>
+                  }
+                />
+
+                <div className="space-y-3 p-4">
+                  {messages.length === 0 && !streaming ? (
+                    <div className="space-y-2 rounded-md border border-line bg-raised p-3">
+                      <div className="text-xs font-medium text-ink-secondary">常见不适快捷描述（点击直接问诊）：</div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {SYMPTOM_PRESETS.map(p => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => sendMessage(p.text)}
+                            className="rounded border border-line bg-surface p-2.5 text-left transition-colors hover:border-signal hover:bg-signal-wash/30 cursor-pointer"
+                          >
+                            <div className="text-xs font-semibold text-signal">{p.label}</div>
+                            <div className="mt-0.5 text-[11px] text-ink-tertiary">{p.text}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
+                    {messages.map((m, idx) => (
+                      <div
+                        key={idx}
+                        className={cn(
+                          'flex flex-col gap-1 rounded-md border px-3 py-2 text-xs leading-relaxed',
+                          m.role === 'user'
+                            ? 'ml-8 border-signal-line bg-signal-wash/50 text-ink'
+                            : 'mr-8 border-agent-line bg-surface text-ink'
+                        )}
+                      >
+                        <div className="flex items-center justify-between text-[10px] text-ink-tertiary">
+                          <span className="font-semibold">{m.role === 'user' ? '就诊人描述' : 'CareNexus 导诊助手'}</span>
+                          {m.role !== 'user' ? <AiBadge label="AI 预问诊" /> : null}
+                        </div>
+                        <div className="whitespace-pre-wrap">{asText(m.content)}</div>
+                      </div>
+                    ))}
+                    {streamingText ? (
+                      <div className="mr-8 rounded-md border border-agent-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
+                        <div className="mb-1 flex items-center justify-between text-[10px] text-agent">
+                          <span className="font-semibold">CareNexus 导诊助手</span>
+                          <span>流式生成中…</span>
+                        </div>
+                        <div className="whitespace-pre-wrap">{streamingText}</div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <LiveTracePill steps={liveSteps} active={streaming} />
+
+                  {attachmentResult ? (
+                    <div className="rounded border border-signal-line bg-signal-wash/40 p-2.5 text-xs text-ink">
+                      <span className="font-semibold text-signal">报告/药盒解析结果：</span>
+                      {attachmentResult}
+                    </div>
+                  ) : null}
+
+                  <form
+                    onSubmit={e => {
+                      e.preventDefault()
+                      sendMessage(chatInput)
+                    }}
+                    className="flex gap-2"
+                  >
+                    <Input
+                      value={chatInput}
+                      onChange={e => setChatInput(e.target.value)}
+                      disabled={isLocked || streaming}
+                      placeholder={isLocked ? '本次预问诊已生成分诊建议，请点击上方“开始新咨询”' : '请描述哪里不舒服、持续多久、有无发热或药物过敏…'}
+                    />
+                    <Button type="submit" variant="primary" disabled={isLocked || streaming || !chatInput.trim()} loading={streaming}>
+                      <Send className="h-3.5 w-3.5" />
+                      发送
+                    </Button>
+                  </form>
+                </div>
+              </Panel>
+
+              {/* GenUI 卡片：分流结果与可约号源 */}
+              {suggestion ? (
+                <Panel>
+                  <PanelHeader
+                    title={
+                      <span className="flex items-center gap-2">
+                        <span>智能分流结论：{asText(suggestion.department_name ?? suggestion.departmentName, '推荐科室')}</span>
+                        {asNumber(suggestion.red_flag) === 1 ? (
+                          <Badge tone="critical">
+                            <ShieldAlert className="h-3 w-3" />
+                            急诊红旗拦截
+                          </Badge>
+                        ) : (
+                          <Badge tone="verified">{humanStatus(asText(suggestion.status))}</Badge>
+                        )}
+                      </span>
+                    }
+                  />
+                  <div className="space-y-3 p-4">
+                    <p className="text-xs leading-relaxed text-ink-secondary">{asText(suggestion.reason)}</p>
+                    {asNumber(suggestion.red_flag) === 1 && asText(suggestion.red_flag_advice) ? (
+                      <div className="rounded border border-critical-line bg-critical-wash p-3 text-xs font-medium text-critical">
+                        危急处置指引：{asText(suggestion.red_flag_advice)}
+                      </div>
+                    ) : null}
+
+                    {deptId > 0 ? (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-ink">可预约医师号源（实时院内排班）：</div>
+                        {slots.isLoading ? (
+                          <LoadingState label="正在检索实时号源…" />
+                        ) : slotRows.length === 0 ? (
+                          <EmptyState title="当前暂无可预约号源" description="可联系门诊服务台弹性加号或切换时段" />
+                        ) : (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {slotRows.map(s => {
+                              const rem = asNumber(s.remaining_quota ?? s.remainingQuota)
+                              const sid = asNumber(s.id ?? s.schedule_id)
+                              return (
+                                <div key={sid} className="flex items-center justify-between rounded border border-line bg-raised px-3 py-2">
+                                  <div>
+                                    <div className="text-xs font-semibold text-ink">
+                                      {asText(s.doctor_name ?? s.doctorName)} · {asText(s.doctor_title ?? s.title, '主治医师')}
+                                    </div>
+                                    <div className="text-[11px] text-ink-tertiary tabular-nums">
+                                      {asText(s.work_date ?? s.workDate)} {asText(s.shift_type ?? s.shiftType)} · 余号 {rem} · ¥{asText(s.fee, '20')}
+                                    </div>
+                                  </div>
+                                  {rem > 0 ? (
+                                    <Button size="xs" variant="primary" onClick={() => bookSlot.mutate(sid)} loading={bookSlot.isPending}>
+                                      挂号
+                                    </Button>
+                                  ) : (
+                                    <Button size="xs" variant="caution" onClick={() => joinWaitlist.mutate(sid)} loading={joinWaitlist.isPending}>
+                                      候补
+                                    </Button>
+                                  )}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                </Panel>
+              ) : null}
+            </div>
+
+            {/* 右侧：结构化症状事实确认单 + 患者可见证据 */}
+            <div className="space-y-3 lg:col-span-5">
+              <Panel>
+                <PanelHeader
+                  title="症状确认单（记忆账本）"
+                  subtitle="AI 自动提取的症状与阴性排除项，您可随时确认或纠偏"
+                  action={<Badge tone="neutral">{factRows.length} 项</Badge>}
+                />
+                <div className="space-y-2 p-4">
+                  {factRows.length === 0 ? (
+                    <EmptyState title="暂无提取事实" description="发送症状描述后，系统会自动汇总起始时间、部位与伴随症状" />
+                  ) : (
+                    factRows.map(f => {
+                      const fid = asNumber(f.id)
+                      const st = asText(f.status, 'PENDING')
+                      return (
+                        <div key={fid} className="flex items-center justify-between gap-2 rounded border border-line bg-surface px-3 py-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-ink">
+                              {asText(f.fact_label ?? f.factLabel ?? f.fact_key)}：{asText(f.fact_value ?? f.factValue)}
+                            </div>
+                            <div className="text-[10px] text-ink-tertiary">来源：{asText(f.source, '预问诊对话')}</div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {st === 'CONFIRMED' ? (
+                              <Badge tone="verified">已确认</Badge>
+                            ) : st === 'REJECTED' ? (
+                              <Badge tone="critical">已否定</Badge>
+                            ) : (
+                              <>
+                                <Button size="xs" variant="verified" onClick={() => confirmFact.mutate({ factId: fid, action: 'CONFIRM' })}>
+                                  <Check className="h-3 w-3" />
+                                </Button>
+                                <Button size="xs" variant="critical" onClick={() => confirmFact.mutate({ factId: fid, action: 'REJECT' })}>
+                                  <X className="h-3 w-3" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              </Panel>
+
+              <EvidencePanel view={evidence.data} scope="PATIENT" title="分诊核验摘要" />
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="visits" className="mt-3">
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Panel>
+              <PanelHeader title="我的预约挂号单" />
+              <div className="space-y-2 p-4">
+                {regRows.length === 0 ? (
+                  <EmptyState title="暂无挂号记录" />
+                ) : (
+                  regRows.map(r => {
+                    const rid = asNumber(r.id)
+                    const st = asText(r.status)
+                    return (
+                      <div key={rid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3">
+                        <div>
+                          <div className="text-xs font-semibold text-ink">
+                            {asText(r.department_name)} · {asText(r.doctor_name)}
+                          </div>
+                          <div className="text-[11px] text-ink-tertiary tabular-nums">
+                            {asText(r.work_date)} {asText(r.shift_type)} · 单号 {asText(r.reg_no)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge tone={st === 'CHECKED_IN' || st === 'DONE' ? 'verified' : 'signal'}>{humanStatus(st)}</Badge>
+                          {st === 'PAID' || st === 'BOOKED' ? (
+                            <Button size="xs" variant="primary" onClick={() => checkInReg.mutate(rid)}>
+                              到院签到
+                            </Button>
+                          ) : null}
+                          {st !== 'DONE' && st !== 'CANCELLED' ? (
+                            <Button size="xs" onClick={() => cancelReg.mutate(rid)}>
+                              退号
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHeader
+                title="院内账单与账户余额"
+                action={
+                  <div className="flex items-center gap-2">
+                    <Badge tone="signal">余额 ¥{text(balance.data?.balance ?? '0.00')}</Badge>
+                    <Button size="xs" onClick={() => recharge.mutate()} loading={recharge.isPending}>
+                      <CreditCard className="h-3.5 w-3.5" />
+                      模拟充值 ¥200
+                    </Button>
+                  </div>
+                }
+              />
+              <div className="space-y-2 p-4">
+                {billRows.length === 0 ? (
+                  <EmptyState title="暂无待缴或已缴账单" />
+                ) : (
+                  billRows.map(b => {
+                    const bid = asNumber(b.id)
+                    const st = asText(b.status)
+                    return (
+                      <div key={bid} className="flex items-center justify-between rounded border border-line bg-raised p-3">
+                        <div>
+                          <div className="text-xs font-semibold text-ink">{asText(b.title ?? b.bill_type, '门诊费用')}</div>
+                          <div className="text-[11px] text-ink-tertiary tabular-nums">
+                            金额 ¥{asText(b.amount)} · {clockTime(asText(b.create_time))}
+                          </div>
+                        </div>
+                        {st === 'PENDING' ? (
+                          <Button size="xs" variant="primary" onClick={() => payBill.mutate(bid)} loading={payBill.isPending}>
+                            立即缴费
+                          </Button>
+                        ) : (
+                          <Badge tone="verified">{humanStatus(st)}</Badge>
+                        )}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </Panel>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="records" className="mt-3">
+          <div className="grid gap-3 lg:grid-cols-3">
+            <Panel>
+              <PanelHeader title="门诊病历记录" />
+              <div className="space-y-2 p-4">
+                {asArray(records.data).length === 0 ? (
+                  <EmptyState title="暂无病历" />
+                ) : (
+                  asArray(records.data).map((rec, i) => (
+                    <div key={i} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
+                      <div className="font-semibold text-ink">{asText(rec.diagnosis, '门诊接诊')}</div>
+                      <div className="text-ink-secondary">主诉：{asText(rec.chief_complaint)}</div>
+                      <div className="text-ink-tertiary">医嘱：{asText(rec.advice ?? rec.treatment_plan)}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHeader title="检查检验单" />
+              <div className="space-y-2 p-4">
+                {asArray(exams.data).length === 0 ? (
+                  <EmptyState title="暂无检查检验项目" />
+                ) : (
+                  asArray(exams.data).map((ex, i) => (
+                    <div key={i} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-ink">{asText(ex.item_name)}</span>
+                        <Badge tone={asText(ex.status) === 'DONE' ? 'verified' : 'caution'}>{humanStatus(asText(ex.status))}</Badge>
+                      </div>
+                      <div className="text-ink-secondary">
+                        结果：{asText(ex.result_text ?? ex.result, '等待医技回传结果')}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHeader title="电子处方明细" />
+              <div className="space-y-2 p-4">
+                {asArray(prescriptions.data).length === 0 ? (
+                  <EmptyState title="暂无处方" />
+                ) : (
+                  asArray(prescriptions.data).map((rx, idx) => {
+                    const items = asArray(rx.items)
+                    return (
+                      <div key={idx} className="rounded border border-line bg-raised p-3 text-xs space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                            <Pill className="h-3.5 w-3.5 text-signal" />
+                            处方 #{asText(rx.rx_no ?? rx.id)}
+                          </span>
+                          <Badge tone="verified">{humanStatus(asText(rx.status, 'ISSUED'))}</Badge>
+                        </div>
+                        {items.length > 0 ? (
+                          items.map((it, j) => (
+                            <div key={j} className="rounded bg-surface px-2 py-1 text-[11px] text-ink-secondary">
+                              {asText(it.drug_name)}（{asText(it.spec)}）× {asText(it.qty)} · {asText(it.dosage)} · {asText(it.frequency)}
+                            </div>
+                          ))
+                        ) : (
+                          <div className="text-[11px] text-ink-tertiary">{asText(rx.drug_name, '请至药房核对用药清单')}</div>
+                        )}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </Panel>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="profiles" className="mt-3">
+          <Panel>
+            <PanelHeader title="家庭成员档案管理" />
+            <div className="grid gap-3 p-4 sm:grid-cols-3">
+              {asArray(profiles.data).map(p => {
+                const pid = asNumber(p.id)
+                const isDef = p.is_default === 1 || p.isDefault === true
+                return (
+                  <div key={pid} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-ink">{asText(p.name)}</span>
+                      <Badge tone={isDef ? 'verified' : 'neutral'}>{isDef ? '默认就诊人' : relationLabel(asText(p.relation))}</Badge>
+                    </div>
+                    <div className="text-ink-tertiary">
+                      {asText(p.gender)} · {asText(p.age)}岁 · 过敏史：{asText(p.allergic_history, '无')}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </Panel>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

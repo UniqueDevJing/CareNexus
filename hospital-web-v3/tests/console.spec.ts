@@ -32,7 +32,7 @@ test('Console 页面不得伪造置信度、可挂号状态或证据时间', () 
       else if (/\.tsx?$/.test(path)) files.push(path)
     }
   }
-  walk('src/console')
+  walk('src/workstations')
 
   expect(files.length).toBeGreaterThan(5)
 
@@ -48,11 +48,11 @@ test('Console 页面不得伪造置信度、可挂号状态或证据时间', () 
 test('医生与患者分别落到各自的工作面', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', '窄屏下病案脊收进抽屉，由移动端用例覆盖')
   await page.goto(`${base}/login`)
-  await page.getByPlaceholder('请输入账号').fill('doctor')
-  await page.getByPlaceholder('请输入密码').fill('123456')
-  await page.getByRole('button', { name: /登录工作台/ }).click()
+  await page.getByLabel(/账号/).fill('doctor')
+  await page.getByLabel(/密码/).fill('123456')
+  await page.getByRole('button', { name: /登录进入工作台/ }).click()
 
-  // 病案脊是一个有名字的 complementary 区域，标题即工作区名称
+  // 候诊队列是一个有名字的 complementary 区域
   const spine = page.getByRole('complementary', { name: '候诊队列' })
   await expect(spine).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('main')).toBeVisible()
@@ -60,12 +60,11 @@ test('医生与患者分别落到各自的工作面', async ({ page }, testInfo)
 
 test('移动端患者页不产生横向滚动', async ({ page }) => {
   await page.goto(`${base}/login`)
-  await page.getByPlaceholder('请输入账号').fill('patient')
-  await page.getByPlaceholder('请输入密码').fill('123456')
-  await page.getByRole('button', { name: /登录工作台/ }).click()
+  await page.getByLabel(/账号/).fill('patient')
+  await page.getByLabel(/密码/).fill('123456')
+  await page.getByRole('button', { name: /登录进入工作台/ }).click()
 
-  await expect(page.locator('.cx-care-h1')).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByText('下一步该做什么')).toBeVisible()
+  await expect(page.getByText('智能预问诊对话')).toBeVisible({ timeout: 20_000 })
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)

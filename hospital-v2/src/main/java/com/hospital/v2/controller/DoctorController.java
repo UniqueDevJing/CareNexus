@@ -144,7 +144,7 @@ public class DoctorController {
     public Result<?> searchDrugs(@RequestParam(required = false, defaultValue = "") String q) {
         String kw = "%" + q.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         return Result.ok(db.query(
-                "SELECT code, name, ingredient, spec, unit, price FROM drug_catalog "
+                "SELECT id, code, name, ingredient, spec, unit, price FROM drug_catalog "
                         + "WHERE status='ACTIVE' AND (name LIKE :kw ESCAPE '!' OR ingredient LIKE :kw ESCAPE '!' OR code LIKE :kw ESCAPE '!') "
                         + "ORDER BY id LIMIT 30",
                 Map.of("kw", kw)));
