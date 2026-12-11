@@ -160,10 +160,12 @@ public class ToolCenter {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("dept", deptId);
         p.put("title", title);
-        String sql = "SELECT id, name, department_id, title, specialty, good_at FROM doctor WHERE 1=1";
-        if (deptId != null) sql += " AND department_id=:dept";
-        if (title != null && !title.isBlank()) sql += " AND title=:title";
-        sql += " ORDER BY id LIMIT 50";
+        String sql = "SELECT d.id, d.name, d.department_id, d.title, d.specialty, d.good_at FROM doctor d WHERE 1=1";
+        if (deptId != null) sql += " AND d.department_id=:dept";
+        if (title != null && !title.isBlank()) sql += " AND d.title=:title";
+        // 已开通登录账号的医生排在前面：没有账号的医生无法在医生工作台看到挂到其名下的患者，
+        // 模型若优先选到他们，「患者挂号 → 医生端接诊」这条链路会直接断掉。
+        sql += " ORDER BY CASE WHEN d.user_id IS NULL THEN 1 ELSE 0 END, d.id LIMIT 50";
         List<Map<String, Object>> rows = db.query(sql, p);
         return JsonUtils.toJson(Map.of("count", rows.size(), "doctors", rows));
     }
