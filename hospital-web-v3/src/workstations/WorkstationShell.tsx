@@ -1,12 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
-  Activity,
-  Command as CommandIcon,
   LogOut,
   Moon,
   Search,
-  ShieldCheck,
   Sparkles,
   Sun,
   Type,
@@ -14,7 +11,6 @@ import {
 } from 'lucide-react'
 import type { Role, User } from '../lib/types'
 import { cn } from '../lib/cn'
-import { useNow } from '../console/theme'
 import { Badge } from '../components/ui/primitives'
 
 export interface NavItem {
@@ -72,7 +68,6 @@ export function WorkstationShell({
 }) {
   const [cmdOpen, setCmdOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const now = useNow()
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -129,30 +124,18 @@ export function WorkstationShell({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <div
-            className={cn(
-              'hidden md:inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]',
-              agentState === 'busy'
-                ? 'border-agent-line bg-agent-wash text-agent'
-                : agentState === 'degraded'
-                  ? 'border-caution-line bg-caution-wash text-caution'
-                  : 'border-line bg-surface text-ink-secondary'
-            )}
-          >
-            <Sparkles className={cn('h-3 w-3', agentState === 'busy' && 'animate-pulse')} />
-            <span>{agentLabel ?? (agentState === 'busy' ? 'Agent 推理中' : agentState === 'degraded' ? '规则兜底模式' : 'Agent 就绪')}</span>
-          </div>
-
-          {commands.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-[11px] text-ink-tertiary hover:text-ink cursor-pointer"
-              title="命令面板 (Ctrl+K)"
+          {agentState !== 'idle' ? (
+            <div
+              className={cn(
+                'hidden md:inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]',
+                agentState === 'busy'
+                  ? 'border-agent-line bg-agent-wash text-agent'
+                  : 'border-caution-line bg-caution-wash text-caution'
+              )}
             >
-              <CommandIcon className="h-3 w-3" />
-              <span>Ctrl+K</span>
-            </button>
+              <Sparkles className={cn('h-3 w-3', agentState === 'busy' && 'animate-pulse')} />
+              <span>{agentLabel ?? (agentState === 'busy' ? 'Agent 推理中' : '规则兜底模式')}</span>
+            </div>
           ) : null}
 
           {careToggle ? (
@@ -203,23 +186,6 @@ export function WorkstationShell({
       <main className="mx-auto w-full max-w-[1600px] flex-1 p-3 sm:p-4">
         {children}
       </main>
-
-      <footer className="no-print flex h-7 items-center justify-between border-t border-line bg-chrome px-4 text-[11px] text-ink-tertiary">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1 text-verified">
-            <ShieldCheck className="h-3 w-3" />
-            院内授权域 · 审计留痕已启用
-          </span>
-          {statusText ? <span className="hidden sm:inline text-ink-secondary">{statusText}</span> : null}
-        </div>
-        <div className="flex items-center gap-3 tabular-nums">
-          <span className="inline-flex items-center gap-1">
-            <Activity className="h-3 w-3 text-signal" />
-            HIS / FHIR R4 Ready
-          </span>
-          <span>{new Date(now).toLocaleTimeString('zh-CN', { hour12: false })}</span>
-        </div>
-      </footer>
 
       <Dialog.Root open={cmdOpen} onOpenChange={setCmdOpen}>
         <Dialog.Portal>

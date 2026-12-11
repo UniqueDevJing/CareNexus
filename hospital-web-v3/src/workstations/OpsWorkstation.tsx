@@ -144,7 +144,6 @@ export function OpsWorkstation() {
           <Panel>
             <PanelHeader
               title="Golden Eval 临床分诊基准回归"
-              subtitle="基于事务回滚沙箱执行标准病例集，验证红旗拦截率、科室命中率与工具合规性"
               action={
                 <Button variant="primary" onClick={() => runEval.mutate()} loading={runEval.isPending}>
                   <Play className="h-3.5 w-3.5" />

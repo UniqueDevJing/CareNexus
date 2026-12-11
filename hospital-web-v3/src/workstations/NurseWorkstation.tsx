@@ -87,7 +87,7 @@ export function NurseWorkstation() {
 
         <TabsContent value="inbox" className="mt-3">
           <Panel>
-            <PanelHeader title="预检分诊复核收件箱" subtitle="红旗危急件支持“升级急诊 (ESCALATE)”与人工确认，禁止直接驳回红旗患者" />
+            <PanelHeader title="预检分诊复核收件箱" />
             <div className="p-4">
               {inbox.isLoading ? (
                 <LoadingState />
