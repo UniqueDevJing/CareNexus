@@ -18,6 +18,8 @@ import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.output.Response;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -38,8 +40,11 @@ import java.util.concurrent.Executors;
  */
 @Service
 public class ReActTriageAgent {
+    private static final Logger log = LoggerFactory.getLogger(ReActTriageAgent.class);
     private static final ExecutorService VIRTUAL_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
     private static final int MAX_PARALLEL_TOOLS_PER_TURN = 3;
+    /** 单个只读工具的执行上限；超时按失败计入人工复核，绝不拖垮整次分诊。 */
+    private static final int TOOL_TIMEOUT_SECONDS = 6;
 
     private final LlmGateway llm;
     private final ToolCenter tools;
@@ -125,8 +130,7 @@ public class ReActTriageAgent {
             if (!prefetched.knowledgeHits().isEmpty()) {
                 long ragStepId = newStep(runId, 0, "Stage 1 并行预取循证医学知识库", "knowledge_retrieve",
                         JsonUtils.toJson(Map.of("query", clip(complaint), "topK", 3)));
-                db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
-                        Map.of("o", clip(JsonUtils.toJson(prefetched.knowledgeHits())), "c", 12L, "id", ragStepId));
+                writeStepOutput(ragStepId, JsonUtils.toJson(prefetched.knowledgeHits()), 12L);
             }
 
             // 危急征象硬拦截（结合患者孕产/档案与症状文本）
@@ -134,11 +138,10 @@ public class ReActTriageAgent {
             if (redFlagMatch != null) {
                 long rfStepId = newStep(runId, ++steps, "触发危急征象硬拦截规则", "red_flag_guard",
                         JsonUtils.toJson(Map.of("complaint", clip(complaint))));
-                db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
-                        Map.of("o", clip(JsonUtils.toJson(Map.of(
-                                "matched", true,
-                                "departmentId", redFlagMatch.departmentId(),
-                                "advice", redFlagMatch.advice()))), "c", 5L, "id", rfStepId));
+                writeStepOutput(rfStepId, JsonUtils.toJson(Map.of(
+                        "matched", true,
+                        "departmentId", redFlagMatch.departmentId(),
+                        "advice", redFlagMatch.advice())), 5L);
                 Map<String, Object> rf = new LinkedHashMap<>();
                 rf.put("department_id", redFlagMatch.departmentId());
                 rf.put("doctor_id", null);
@@ -191,22 +194,31 @@ public class ReActTriageAgent {
                     for (int i = 0; i < limit; i++) {
                         final ToolExecutionRequest req = batch.get(i);
                         final long stepId = stepIds.get(i);
+                        // 工具本身是只读查询，可以并行；但「结果回写」必须留在主线程。
+                        // 异步线程持有的是另一条 JDBC 连接，如果调用方正处在事务里（基准评测会把整轮评测
+                        // 包在一个事务中），异步线程去 UPDATE 本事务刚 INSERT、尚未提交的 agent_step 行，
+                        // 会触发 InnoDB 行锁等待，最终以「Lock wait timeout exceeded」把整次分诊/评测打成失败。
                         futures.add(CompletableFuture.supplyAsync(() -> {
                             long toolStarted = System.nanoTime();
                             String result = tools.execute(req.name(), req.arguments(), runId, stepId, "agent", patientId);
                             long toolCostMs = Math.max(1L, (System.nanoTime() - toolStarted) / 1_000_000L);
-                            db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
-                                    Map.of("o", clip(result), "c", toolCostMs, "id", stepId));
-                            return new ToolExecOutcome(req, result, isToolFailure(result));
-                        }, VIRTUAL_EXECUTOR).orTimeout(6, java.util.concurrent.TimeUnit.SECONDS).exceptionally(ex -> {
-                            String errResult = "{\"error\":\"工具执行超时或异常\"}";
-                            db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
-                                    Map.of("o", errResult, "c", 6000L, "id", stepId));
-                            return new ToolExecOutcome(req, errResult, true);
-                        }));
+                            return new ToolExecOutcome(req, result, isToolFailure(result), toolCostMs);
+                        }, VIRTUAL_EXECUTOR));
                     }
-                    for (CompletableFuture<ToolExecOutcome> f : futures) {
-                        ToolExecOutcome outcome = f.join();
+                    for (int i = 0; i < limit; i++) {
+                        final ToolExecutionRequest req = batch.get(i);
+                        final long stepId = stepIds.get(i);
+                        ToolExecOutcome outcome;
+                        try {
+                            outcome = futures.get(i).get(TOOL_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            outcome = new ToolExecOutcome(req, "{\"error\":\"工具执行被中断\"}", true, 0L);
+                        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                            outcome = new ToolExecOutcome(req, "{\"error\":\"工具执行超时或异常\"}", true,
+                                    TOOL_TIMEOUT_SECONDS * 1000L);
+                        }
+                        writeStepOutput(stepId, outcome.result(), outcome.costMs());
                         if (outcome.failed()) anyToolFailedWithoutRecovery = true;
                         else collectCandidates(outcome.req().name(), outcome.result(), candidateDepartments, candidateDoctors);
                         msgs.add(ToolExecutionResultMessage.from(outcome.req(), outcome.result()));
@@ -256,8 +268,13 @@ public class ReActTriageAgent {
             }
             return new TriageResult(runId, verified, steps);
         } catch (RuntimeException e) {
-            db.update("UPDATE agent_run SET status='FAILED', steps=:steps, cost_ms=:cost WHERE id=:id",
-                    Map.of("steps", steps, "cost", (int) (System.currentTimeMillis() - t0), "id", runId));
+            // 失败状态回写同样不能掩盖原始异常：事务可能已被标记回滚，回写失败要吞掉。
+            try {
+                db.update("UPDATE agent_run SET status='FAILED', steps=:steps, cost_ms=:cost WHERE id=:id",
+                        Map.of("steps", steps, "cost", (int) (System.currentTimeMillis() - t0), "id", runId));
+            } catch (RuntimeException ignored) {
+                log.warn("agent_run 失败状态回写失败, runId={}", runId);
+            }
             throw e;
         }
     }
@@ -297,7 +314,7 @@ public class ReActTriageAgent {
         return new PrefetchedContext(profile, factContext, prefetchedKnowledge);
     }
 
-    private record ToolExecOutcome(ToolExecutionRequest req, String result, boolean failed) {}
+    private record ToolExecOutcome(ToolExecutionRequest req, String result, boolean failed, long costMs) {}
 
     // ---------- 二次核验与人群硬护栏 ----------
     private Map<String, Object> buildVerified(long runId, Long sessionId, Long patientId,
@@ -691,6 +708,19 @@ public class ReActTriageAgent {
         m.put("input_json", args);
         return db.insert("INSERT INTO agent_step (run_id, step_index, thought, tool_code, input_json) "
                 + "VALUES (:run_id,:step_index,:thought,:tool_code,:input_json)", m);
+    }
+
+    /**
+     * 步骤证据回写。回写属于附属记录，写失败（例如 InnoDB 行锁等待超时、连接被中断）
+     * 只影响该条 Trace 的完整性，绝不能击穿已经得出的分诊结论。
+     */
+    private void writeStepOutput(long stepId, String outputJson, long costMs) {
+        try {
+            db.update("UPDATE agent_step SET output_json=:o, cost_ms=:c WHERE id=:id",
+                    Map.of("o", clip(outputJson), "c", costMs, "id", stepId));
+        } catch (RuntimeException e) {
+            log.warn("agent_step 证据回写失败, stepId={}, err={}", stepId, e.toString());
+        }
     }
 
     private String clip(String s) { return s == null ? "" : (s.length() > 4000 ? s.substring(0, 4000) : s); }
