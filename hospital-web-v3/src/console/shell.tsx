@@ -720,9 +720,15 @@ export function Workspace({
       {spine}
       <div className={cn('cx-column')}>
         {header}
-        {/* tabIndex=-1 而不是 0：跳转链接点进来时要能落到正文（浏览器只给带 tabindex
-            的元素移焦点），但正文本身不该占掉一格 Tab——否则键盘用户每进一页都要多按一次。 */}
-        <main className="cx-main" id="cx-main-content" tabIndex={-1}>
+        {/* tabIndex 必须是 0，不能是 -1：.cx-main 是滚动容器，axe 的
+            scrollable-region-focusable 要求可滚动区域能进 Tab 序列，否则键盘用户
+            根本滚不动正文。改成 -1 实测会让「患者 · 我的就医」4 个 a11y 用例直接红。
+            Sonar 的 S6845 认为 main 不是交互元素，这里按真实无障碍要求豁免。 */}
+        <main
+          className="cx-main"
+          id="cx-main-content"
+          tabIndex={0} /* NOSONAR */
+        >
           {main}
         </main>
         {dock}
