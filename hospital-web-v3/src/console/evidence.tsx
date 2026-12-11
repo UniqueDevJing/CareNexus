@@ -15,7 +15,6 @@ import {
 import type { EvidenceStep, EvidenceView, ViewScope } from '../app/evidence/types'
 import { AgentBadge, ConfidenceDots, Disclosure, Key, Pill, Ribbon, confTierOf, type ConfTier } from './primitives'
 import { jsonHint, msLabel, prettyJson, text } from './format'
-import { cn } from '../lib/cn'
 
 /* ============================================================================
    证据层 —— 「证据即界面」
@@ -133,7 +132,9 @@ export function ConfidenceMatrix({ view }: { view: EvidenceView }) {
               <span className="strong">{dim.label}</span>
               <span className="faint"> · {dim.note}</span>
             </span>
-            <span className={cn('cx-step-cost', dim.ok ? '' : '')}>{dim.ok ? '已核验' : '未核验'}</span>
+            {/* 已核验/未核验靠文字本身区分，不再加色块：这一列同时有图标与文案，
+                再加颜色就是三处重复表达同一件事，反而让人多看两眼。 */}
+            <span className="cx-step-cost">{dim.ok ? '已核验' : '未核验'}</span>
           </div>
         ))}
       </div>

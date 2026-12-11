@@ -59,8 +59,9 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    # 容器里 nginx 以非 root 跑，监听 8080；宿主仍是 80，对外地址不变
     ports:
-      - "80:80"
+      - "80:8080"
 
 volumes:
   carenexus_mysql:

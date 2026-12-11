@@ -60,4 +60,4 @@ services:
       backend-validation:
         condition: service_healthy
     ports:
-      - "8083:80"
+      - "8083:8080"

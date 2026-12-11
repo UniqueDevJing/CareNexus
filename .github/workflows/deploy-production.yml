@@ -38,7 +38,8 @@ jobs:
       - name: Build React frontend
         working-directory: hospital-web-v3
         run: |
-          npm ci
+          # --ignore-scripts：发布机上只跑构建，不让第三方包的安装期脚本执行
+          npm ci --ignore-scripts
           npm run build
           rm -rf /tmp/carenexus-production-dist
           cp -a dist /tmp/carenexus-production-dist
@@ -48,8 +49,8 @@ jobs:
       - name: Browser regression
         working-directory: hospital-web-v3
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
+          # node_modules 上一步已经装好，这里不再装第二遍（原来重复跑了整轮 npm ci）
+          ./node_modules/.bin/playwright install --with-deps chromium
           npm run test:e2e
 
       - name: Assemble release

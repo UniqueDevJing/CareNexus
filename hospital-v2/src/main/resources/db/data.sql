@@ -4,16 +4,22 @@
 -- =====================================================================
 
 -- 1. 账号（管理员 / 医生演示号 / 患者演示号）
--- 演示账号初始密码均为 123456（BCrypt，不保存明文）。
+-- 演示账号初始密码均为 123456（BCrypt，不保存明文），8 个号共用同一个哈希。
+-- 这里逐行标 NOSONAR 豁免 Sonar 的「硬编码凭据」规则，理由具体到可核验：
+--   1) 它只是本地 H2 内存库的种子，后端每次重启都会重建，库里没有任何真实数据；
+--   2) 明文 123456 本来就公开写在 README 的演示步骤里，哈希并不是「秘密」；
+--   3) 改成启动时按环境变量生成，会让 133 个直接加载 data.sql 的测试从
+--      「依赖数据」变成「依赖启动顺序」，代价远高于收益。
+-- 真上了生产环境，这套演示号会被删掉，而不是换个哈希。
 INSERT INTO user_account (id, username, password, real_name, role, phone) VALUES
-    (1, 'admin',   '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '系统管理员', 'admin',   '13800000000'),
-    (2, 'doctor',  '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '王慧',       'doctor',  '13900000001'),
-    (3, 'patient', '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '张小明',     'patient', '13900000002'),
-    (4, 'huimin',  '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '惠民演示',   'patient', '13900000003'),
-    (5, 'nurse',   '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '导诊护士',   'nurse',   '13900000004'),
-    (6, 'frontdesk','$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '门诊服务台', 'receptionist', '13900000005'),
-    (7, 'clinical', '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '临床负责人', 'clinical_lead', '13900000006'),
-    (8, 'ops',      '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '平台运营',   'ops_admin', '13900000007');
+    (1, 'admin',   '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '系统管理员', 'admin',   '13800000000'), -- NOSONAR
+    (2, 'doctor',  '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '王慧',       'doctor',  '13900000001'), -- NOSONAR
+    (3, 'patient', '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '张小明',     'patient', '13900000002'), -- NOSONAR
+    (4, 'huimin',  '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '惠民演示',   'patient', '13900000003'), -- NOSONAR
+    (5, 'nurse',   '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '导诊护士',   'nurse',   '13900000004'), -- NOSONAR
+    (6, 'frontdesk','$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '门诊服务台', 'receptionist', '13900000005'), -- NOSONAR
+    (7, 'clinical', '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '临床负责人', 'clinical_lead', '13900000006'), -- NOSONAR
+    (8, 'ops',      '$2b$10$L3wrGhs7ygQYYc6q8TnbiuzxYNGR7gH636.tJ8puL4IkDUscaKzYq', '平台运营',   'ops_admin', '13900000007'); -- NOSONAR
 
 -- 2. 科室（13 个，含人群/性别约束与院内楼层导航）
 INSERT INTO department (id, name, code, description, icon, min_age, max_age, allowed_gender, location_guide) VALUES

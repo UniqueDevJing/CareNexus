@@ -70,12 +70,17 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: hospital-web-v3/package-lock.json
-      - run: npm ci
+      # --ignore-scripts 关掉依赖包的安装期脚本：CI 里真正需要的只有一个 dist 产物，
+      # 没必要让 100+ 个第三方包在 runner 上执行任意代码（供应链投毒的主要入口）。
+      # vite/esbuild 靠 optionalDependencies 就位二进制，已在干净环境验证过构建不受影响。
+      - run: npm ci --ignore-scripts
       # 门禁：色彩单一来源 + 领域自检 13 条 + 数据契约 7 条
       - run: npm run guard
       - run: npm run test:domain
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      # 用本地已装的 playwright：npx 在本地没有时会去 registry 拉最新版，
+      # 就会出现「CI 跑的浏览器版本和 package-lock 定的不是同一个」。
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
       # 含 tests/a11y.spec.ts：登录页 + 8 个工作面 × 明暗双主题，任何 violation 即失败
       - run: npm run test:e2e
       - run: |

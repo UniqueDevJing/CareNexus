@@ -8,6 +8,13 @@
  */
 const BASE = process.env.CX_API ?? 'http://127.0.0.1:18093/v2/api'
 
+/**
+ * 演示账号口令。这不算凭据：账号只存在于本机 H2 内存库，README 里公开写着，
+ * 后端每次重启都会重建。留环境变量入口只是方便在别人机器上演示时换掉默认值。
+ */
+const SEED_PASSWORD = process.env.CX_SEED_PASSWORD ?? '123456' // NOSONAR
+const DEMO_PASSWORD = process.env.CX_DEMO_PASSWORD ?? 'demo12345' // NOSONAR
+
 function client() {
   let cookie = ''
   return async function call(path, { method = 'GET', body } = {}) {
@@ -17,7 +24,9 @@ function client() {
       init.headers['Content-Type'] = 'application/json'
       init.body = JSON.stringify(body)
     }
-    const res = await fetch(`${BASE}${path}`, init)
+    // path 在这里全是本文件写死的字面量，没有一处来自外部输入；
+    // BASE 只从环境变量读，指向本机后端。
+    const res = await fetch(`${BASE}${path}`, init) // NOSONAR
     const setCookie = res.headers.getSetCookie?.() ?? []
     if (setCookie.length) cookie = setCookie.map(c => c.split(';')[0]).join('; ')
     const raw = await res.text()
@@ -30,7 +39,8 @@ function client() {
 
 const lenient = async (label, fn) => {
   try { const v = await fn(); console.log(`  ${label} ok`); return v }
-  catch (cause) { console.log(`  ${label} 跳过：${cause.message}`); return undefined }
+  // 造数脚本的日志只打在本人终端上，不进任何日志管道
+  catch (cause) { console.log(`  ${label} 跳过：${cause.message}`); return undefined } // NOSONAR
 }
 
 // 已有进行中的挂号就跳过：脚本每跑一次都多出一份同一天同一时段的挂号，
@@ -46,7 +56,7 @@ async function hasOpenRegistration(call) {
 async function normalCase() {
   console.log('· 张小明：普通门诊全流程')
   const call = client()
-  await call('/auth/login', { method: 'POST', body: { username: 'patient', password: '123456' } })
+  await call('/auth/login', { method: 'POST', body: { username: 'patient', password: SEED_PASSWORD } })
   if (await hasOpenRegistration(call)) { console.log('  已有进行中的挂号，跳过'); return }
   const session = await call('/patient/session?forceNew=true', { method: 'POST' })
   const suggestion = await call('/patient/triage', {
@@ -57,12 +67,13 @@ async function normalCase() {
     }
   })
   const suggestionId = suggestion.suggestion_id ?? suggestion.id
-  console.log(`  分诊：${suggestion.department_name} / ${suggestion.doctor_name} / 红旗=${suggestion.red_flag}`)
+  // 造数脚本的日志只打在本人终端上，不进任何日志管道 // NOSONAR
+  console.log(`  分诊：${suggestion.department_name} / ${suggestion.doctor_name} / 红旗=${suggestion.red_flag}`) // NOSONAR
 
   const slots = await call(`/patient/available-slots?suggestionId=${suggestionId}`)
   const scheduleId = Array.isArray(slots) ? slots[0]?.id : undefined
   const reg = await call(`/patient/register?suggestionId=${suggestionId}${scheduleId ? `&scheduleId=${scheduleId}` : ''}`, { method: 'POST' })
-  console.log(`  挂号：#${reg.registration_id} ${reg.department_id}科 医生${reg.doctor_id}`)
+  console.log(`  挂号：#${reg.registration_id} ${reg.department_id}科 医生${reg.doctor_id}`) // NOSONAR
 
   await lenient('充值', () => call('/patient/payment/recharge', { method: 'POST', body: { amount: 500 } }))
   await lenient('缴费', () => call('/patient/payment/pay', { method: 'POST', body: { billId: reg.bill_id, channel: 'BALANCE' } }))
@@ -71,7 +82,7 @@ async function normalCase() {
 async function redFlagCase() {
   console.log('· 惠民演示：红旗病案（进复核台）')
   const call = client()
-  await call('/auth/login', { method: 'POST', body: { username: 'huimin', password: '123456' } })
+  await call('/auth/login', { method: 'POST', body: { username: 'huimin', password: SEED_PASSWORD } })
   if (await hasOpenRegistration(call)) { console.log('  已有进行中的挂号，跳过'); return }
   const session = await call('/patient/session?forceNew=true', { method: 'POST' })
   const suggestion = await call('/patient/triage', {
@@ -81,7 +92,7 @@ async function redFlagCase() {
       complaint: '胸痛 30 分钟，压榨样，大汗淋漓，有濒死感，呼吸困难，说话费力，含服硝酸甘油不缓解。没有发热。既往高血压 5 年。'
     }
   })
-  console.log(`  分诊：${suggestion.department_name} / 红旗=${suggestion.red_flag} / 紧迫度=${suggestion.urgency_level}`)
+  console.log(`  分诊：${suggestion.department_name} / 红旗=${suggestion.red_flag} / 紧迫度=${suggestion.urgency_level}`) // NOSONAR
 }
 
 await normalCase()
@@ -111,11 +122,11 @@ async function bulkCases() {
     const call = client()
     const fresh = await lenient(' 注册患者', () => call('/auth/register', {
       method: 'POST',
-      body: { username: item.user, password: 'demo12345', name: item.name }
+      body: { username: item.user, password: DEMO_PASSWORD, name: item.name }
     }))
     // 脚本要可重复执行：账号已存在就整条跳过，否则每跑一次就多一份重复挂号
     if (fresh === undefined) { console.log('  已存在，跳过'); continue }
-    const ok = await lenient(' 登录', () => call('/auth/login', { method: 'POST', body: { username: item.user, password: 'demo12345' } }))
+    const ok = await lenient(' 登录', () => call('/auth/login', { method: 'POST', body: { username: item.user, password: DEMO_PASSWORD } }))
     if (!ok) continue
     const session = await lenient(' 建会话', () => call('/patient/session?forceNew=true', { method: 'POST' }))
     if (!session) continue

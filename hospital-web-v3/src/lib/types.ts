@@ -76,7 +76,10 @@ export function registrationStatus(row: Row) {
 export function parseServerTime(value: unknown): number {
   const raw = value === undefined || value === null ? '' : String(value).trim()
   if (!raw) return Number.NaN
-  const normalized = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw.replace(' ', 'T') : `${raw.replace(' ', 'T')}+08:00`
+  // 锚点必须盖住两个分支：不分组时 `$` 只约束 `[+-]hh:mm` 那半边，
+  // 「2026-12-11 10:00:00Z」会被当成无偏移量、被强行补上 +08:00，差 8 小时。
+  const hasOffset = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(raw)
+  const normalized = hasOffset ? raw.replace(' ', 'T') : `${raw.replace(' ', 'T')}+08:00`
   return Date.parse(normalized)
 }
 

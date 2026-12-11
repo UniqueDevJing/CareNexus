@@ -98,9 +98,11 @@ export const eventLabel = (code: string | undefined) => (code ? EVENT_LABEL[code
 export const actorLabel = (role: string | undefined, patientFacing: boolean) => {
   const value = (role ?? '').toUpperCase()
   if (value === 'PATIENT') return patientFacing ? '你' : '患者'
-  if (value === 'DOCTOR') return patientFacing ? '医生' : '医生'
-  if (value === 'NURSE' || value === 'TRIAGE_NURSE') return patientFacing ? '护士' : '护士'
+  // 医生、护士、服务台在患者端说的是同一个词，不必按视角分叉；
+  // 只有「系统」要分：患者不知道「系统」指谁，说「医院系统」才落地。
+  if (value === 'DOCTOR') return '医生'
+  if (value === 'NURSE' || value === 'TRIAGE_NURSE') return '护士'
   if (value === 'SYSTEM' || value === 'AGENT') return patientFacing ? '医院系统' : '系统'
-  if (value === 'RECEPTIONIST') return patientFacing ? '服务台' : '服务台'
+  if (value === 'RECEPTIONIST') return '服务台'
   return patientFacing ? '医院系统' : '系统'
 }

@@ -1,4 +1,18 @@
+# nginx 官方镜像默认以 root 起主进程，因为它要用 root 绑 80 端口。
+# 但这一层只做一件事：把 dist 发给浏览器，没有任何一处需要 root 权限，
+# 而容器一旦被攻破，root 就等于直接拿到整套文件系统的写权限。
+# 所以改成镜像自带的 nginx 用户跑，监听端口挪到 8080（<1024 非 root 绑不上）。
 FROM nginx:1.27-alpine
 COPY hospital-web-v3/dist /usr/share/nginx/html/CareNexus
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+
+# 非 root 需要有地方写 pid 与临时文件。临时目录位置由镜像自带的 nginx.conf 定，
+# 所以只清 pid 与 /var/cache/nginx 两处；不动 /etc/nginx/nginx.conf 里的 "user"
+# 指令——非 root 时它只打一条 warning，不影响启动。
+RUN sed -i 's/listen 80;/listen 8080;/' /etc/nginx/conf.d/default.conf \
+    && chown -R nginx:nginx /usr/share/nginx/html/CareNexus /var/cache/nginx \
+    && touch /var/run/nginx.pid \
+    && chown nginx:nginx /var/run/nginx.pid
+
+USER nginx
+EXPOSE 8080

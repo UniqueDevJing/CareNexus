@@ -720,7 +720,9 @@ export function Workspace({
       {spine}
       <div className={cn('cx-column')}>
         {header}
-        <main className="cx-main" id="cx-main-content" tabIndex={0}>
+        {/* tabIndex=-1 而不是 0：跳转链接点进来时要能落到正文（浏览器只给带 tabindex
+            的元素移焦点），但正文本身不该占掉一格 Tab——否则键盘用户每进一页都要多按一次。 */}
+        <main className="cx-main" id="cx-main-content" tabIndex={-1}>
           {main}
         </main>
         {dock}
