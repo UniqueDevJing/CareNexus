@@ -504,7 +504,7 @@ export function PatientWorkstation() {
                         className="hidden"
                         onChange={e => {
                           const f = e.target.files?.[0]
-                          if (f) uploadAttachment(f)
+                          if (f) void uploadAttachment(f)
                         }}
                       />
                       <Button size="xs" onClick={() => fileRef.current?.click()}>
@@ -587,7 +587,7 @@ export function PatientWorkstation() {
                   <form
                     onSubmit={e => {
                       e.preventDefault()
-                      sendMessage(chatInput)
+                      void sendMessage(chatInput)
                     }}
                     className="flex gap-2"
                   >

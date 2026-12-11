@@ -145,7 +145,7 @@ export function GovernanceWorkstation() {
                       className="hidden"
                       onChange={e => {
                         const f = e.target.files?.[0]
-                        if (f) uploadDoc(f)
+                        if (f) void uploadDoc(f)
                       }}
                     />
                     <Button size="xs" onClick={() => fileRef.current?.click()}>

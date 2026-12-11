@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   LogOut,
@@ -68,6 +68,13 @@ export function WorkstationShell({
 }) {
   const [cmdOpen, setCmdOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const cmdInputRef = useRef<HTMLInputElement>(null)
+
+  // 命令面板打开就把光标放进去。不用 autoFocus：它只在挂载时生效，
+  // 而这个面板是反复开关的，靠它聚焦第二次就失灵了。
+  useEffect(() => {
+    if (cmdOpen) cmdInputRef.current?.focus()
+  }, [cmdOpen])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -194,7 +201,7 @@ export function WorkstationShell({
             <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
               <Search className="h-4 w-4 text-ink-tertiary" />
               <input
-                autoFocus
+                ref={cmdInputRef}
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="输入工作台功能或快捷指令…"
