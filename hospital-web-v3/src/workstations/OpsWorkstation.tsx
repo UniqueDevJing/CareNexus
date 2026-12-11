@@ -127,7 +127,13 @@ export function OpsWorkstation() {
               {toolLogs.length > 0 ? (
                 <Panel>
                   <PanelHeader title={`工具调用明细（${toolLogs.length} 条）`} />
-                  <div className="max-h-72 overflow-y-auto p-3 text-xs">
+                  <div
+                    className="max-h-72 overflow-y-auto p-3 text-xs"
+                    // 可滚动区域必须能被键盘聚焦，否则键盘用户滚不动它（axe 会判违规）
+                    tabIndex={0}
+                    role="region"
+                    aria-label="工具调用明细"
+                  >
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="text-ink-tertiary">
