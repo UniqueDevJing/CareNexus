@@ -343,6 +343,7 @@ export function PatientWorkstation() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-ink">当前就诊人：</span>
             <Select
+              aria-label="当前就诊人"
               value={selectedProfileId ?? ''}
               onChange={e => setSelectedProfileId(Number(e.target.value))}
               className="w-44"
@@ -388,7 +389,7 @@ export function PatientWorkstation() {
         {newProfileOpen ? (
           <div className="mt-3 grid gap-2 rounded border border-line bg-raised p-3 sm:grid-cols-6">
             <Input placeholder="姓名" value={profileForm.name} onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))} />
-            <Select value={profileForm.gender} onChange={e => setProfileForm(f => ({ ...f, gender: e.target.value }))}>
+            <Select aria-label="就诊人性别" value={profileForm.gender} onChange={e => setProfileForm(f => ({ ...f, gender: e.target.value }))}>
               <option value="男">男</option>
               <option value="女">女</option>
             </Select>
@@ -643,10 +644,10 @@ export function PatientWorkstation() {
                               <Badge tone="critical">已否定</Badge>
                             ) : (
                               <>
-                                <Button size="xs" variant="verified" onClick={() => confirmFact.mutate({ factId: fid, action: 'CONFIRM' })}>
+                                <Button size="xs" variant="verified" aria-label="确认症状" onClick={() => confirmFact.mutate({ factId: fid, action: 'CONFIRM' })}>
                                   <Check className="h-3 w-3" />
                                 </Button>
-                                <Button size="xs" variant="critical" onClick={() => confirmFact.mutate({ factId: fid, action: 'REJECT' })}>
+                                <Button size="xs" variant="critical" aria-label="否定症状" onClick={() => confirmFact.mutate({ factId: fid, action: 'REJECT' })}>
                                   <X className="h-3 w-3" />
                                 </Button>
                               </>

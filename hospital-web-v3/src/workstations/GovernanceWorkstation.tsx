@@ -155,7 +155,7 @@ export function GovernanceWorkstation() {
               />
               <div className="space-y-2 p-4">
                 <div className="grid gap-2 sm:grid-cols-3">
-                  <Select value={docForm.baseId} onChange={e => setDocForm(d => ({ ...d, baseId: e.target.value }))}>
+                  <Select aria-label="所属知识库" value={docForm.baseId} onChange={e => setDocForm(d => ({ ...d, baseId: e.target.value }))}>
                     {bases.map(b => (
                       <option key={asNumber(b.id)} value={asNumber(b.id)}>{asText(b.name)}</option>
                     ))}

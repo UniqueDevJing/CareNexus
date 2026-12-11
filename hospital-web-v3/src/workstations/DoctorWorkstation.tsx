@@ -307,7 +307,7 @@ export function DoctorWorkstation() {
                     className="pl-7"
                   />
                 </div>
-                <Select value={filterStatus} onChange={e => setFilterStatus(e.target.value as 'ALL' | 'PAID' | 'DONE')} className="w-24">
+                <Select aria-label="接诊状态筛选" value={filterStatus} onChange={e => setFilterStatus(e.target.value as 'ALL' | 'PAID' | 'DONE')} className="w-24">
                   <option value="ALL">全部</option>
                   <option value="PAID">待接诊</option>
                   <option value="DONE">已结诊</option>
@@ -465,7 +465,7 @@ export function DoctorWorkstation() {
                         开立检查 / 检验申请
                       </div>
                       <div className="grid gap-2 sm:grid-cols-4">
-                        <Select value={examForm.itemType} onChange={e => setExamForm(f => ({ ...f, itemType: e.target.value }))}>
+                        <Select aria-label="检查类型" value={examForm.itemType} onChange={e => setExamForm(f => ({ ...f, itemType: e.target.value }))}>
                           <option value="LAB">检验 (LAB)</option>
                           <option value="IMAGING">影像 (IMAGING)</option>
                           <option value="ECG">心电/功能</option>

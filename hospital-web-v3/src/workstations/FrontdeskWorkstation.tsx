@@ -132,6 +132,7 @@ export function FrontdeskWorkstation() {
                         {st !== 'DONE' && st !== 'CANCELLED' ? (
                           <>
                             <Select
+                              aria-label="改期目标号源"
                               className="w-40"
                               value={rescheduleTarget[rid] ?? ''}
                               onChange={e => setRescheduleTarget(m => ({ ...m, [rid]: e.target.value }))}
@@ -167,7 +168,7 @@ export function FrontdeskWorkstation() {
           <Panel>
             <PanelHeader title="新增门诊排班" />
             <div className="grid gap-2 p-4 sm:grid-cols-5">
-              <Select value={newSched.doctorId} onChange={e => setNewSched(s => ({ ...s, doctorId: e.target.value }))}>
+              <Select aria-label="排班医师" value={newSched.doctorId} onChange={e => setNewSched(s => ({ ...s, doctorId: e.target.value }))}>
                 <option value="">选择医师…</option>
                 {asArray(doctors.data).map(d => (
                   <option key={asNumber(d.id)} value={asNumber(d.id)}>
@@ -176,7 +177,7 @@ export function FrontdeskWorkstation() {
                 ))}
               </Select>
               <Input type="date" value={newSched.workDate} onChange={e => setNewSched(s => ({ ...s, workDate: e.target.value }))} />
-              <Select value={newSched.shiftType} onChange={e => setNewSched(s => ({ ...s, shiftType: e.target.value }))}>
+              <Select aria-label="排班时段" value={newSched.shiftType} onChange={e => setNewSched(s => ({ ...s, shiftType: e.target.value }))}>
                 <option value="AM">上午 (AM)</option>
                 <option value="PM">下午 (PM)</option>
               </Select>
