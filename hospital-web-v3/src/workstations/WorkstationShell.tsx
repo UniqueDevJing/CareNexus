@@ -175,7 +175,7 @@ export function WorkstationShell({
           <button
             type="button"
             onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? '切换浅色模式' : '切换暗色模式'}
+            aria-label={theme === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:text-ink cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
