@@ -257,7 +257,7 @@ public class ClinicalOrderService {
 
     private void assertDoctorRegistration(long registrationId, long patientId, long doctorId) {
         Map<String, Object> row = db.queryOne("SELECT id FROM registration WHERE id=:registration AND patient_id=:patient AND doctor_id=:doctor "
-                + "AND status='PAID' AND payment_status='PAID'", Map.of("registration", registrationId, "patient", patientId, "doctor", doctorId));
+                + "AND status IN ('PAID','CHECKED_IN') AND payment_status='PAID'", Map.of("registration", registrationId, "patient", patientId, "doctor", doctorId));
         if (row == null) throw new BizException("医嘱必须绑定当前医生负责且已支付、未结诊的挂号");
     }
 

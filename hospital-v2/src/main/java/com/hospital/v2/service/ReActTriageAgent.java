@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.hospital.v2.common.ColloquialSymptomNormalizer;
 import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.common.NegationAwareMatcher;
+import com.hospital.v2.common.PromptIsolation;
 import com.hospital.v2.config.HospitalProps;
 import com.hospital.v2.config.LlmGateway;
 import com.hospital.v2.dao.Db;
@@ -86,27 +87,31 @@ public class ReActTriageAgent {
         StringBuilder sb = new StringBuilder();
         sb.append(managed)
                 .append("\n今天是 ").append(today).append("，查询号源时 work_date 只能填 ").append(today).append(" 及之后的日期。\n")
-                .append("当前患者编号为 ").append(patientId).append("，共有最多 ").append(maxSteps).append(" 轮调用机会。\n");        if (!prefetched.patientProfile().isEmpty()) {
+                .append("当前患者编号为 ").append(patientId).append("，共有最多 ").append(maxSteps).append(" 轮调用机会。\n")
+                .append(PromptIsolation.DIRECTIVE);
+        if (!prefetched.patientProfile().isEmpty()) {
             Map<String, Object> p = prefetched.patientProfile();
-            sb.append("【已预取患者档案】性别：").append(p.getOrDefault("gender", "未知"))
+            StringBuilder profile = new StringBuilder("【已预取患者档案】性别：")
+                    .append(p.getOrDefault("gender", "未知"))
                     .append("，年龄：").append(p.getOrDefault("age", "未知"))
                     .append("，既往史：").append(recordedOrNot(p.get("past_history")))
                     .append("，过敏史：").append(recordedOrNot(p.get("allergic_history")));
             if ("1".equals(String.valueOf(p.get("is_pregnant")))) {
-                sb.append("，妊娠期（孕").append(p.getOrDefault("gestational_weeks", "?")).append("周）");
+                profile.append("，妊娠期（孕").append(p.getOrDefault("gestational_weeks", "?")).append("周）");
             }
-            sb.append("\n");
+            sb.append(PromptIsolation.wrap("patient_profile", profile.toString()));
         }
         if (!prefetched.factContext().isBlank()) {
-            sb.append("【患者结构化事实账本（优先于原始文本，严禁采信已纠正条目）】\n")
-                    .append(prefetched.factContext()).append("\n");
+            sb.append(PromptIsolation.wrap("case_facts",
+                    "【患者结构化事实账本（优先于原始文本，严禁采信已纠正条目）】\n" + prefetched.factContext()));
         }
         if (!prefetched.knowledgeHits().isEmpty()) {
-            sb.append("【已预取循证分诊参考】\n");
+            StringBuilder hits = new StringBuilder("【已预取循证分诊参考】\n");
             for (Map<String, Object> h : prefetched.knowledgeHits()) {
-                sb.append("- [").append(h.getOrDefault("source_title", "指南")).append("] ")
+                hits.append("- [").append(h.getOrDefault("source_title", "指南")).append("] ")
                         .append(h.getOrDefault("content", "")).append("\n");
             }
+            sb.append(PromptIsolation.wrap("knowledge", hits.toString()));
         }
         sb.append(CriticalClaimGuard.promptDirective(
                 redFlagMatch == null ? null : redFlagMatch.ruleName()));
@@ -336,32 +341,35 @@ public class ReActTriageAgent {
                 Map.of("id", dept));
         if (d == null) { invalidSelection = true; dept = null; doc = null; }
 
-        // 确定性人群与性别护栏（儿童不可入成人纯内科，男性不可入妇产科）
+        // 确定性人群与性别护栏（儿童不可入成人纯内科，单性别专科双向校验）。
+        // 年龄/性别缺失不得默认放行：无法核验人群适配时转人工复核。
         boolean demographicViolation = false;
-        if (!redFlag && d != null && !context.patientProfile().isEmpty()) {
+        if (!redFlag && d != null) {
             Integer age = context.patientProfile().get("age") instanceof Number n ? n.intValue() : null;
-            String gender = String.valueOf(context.patientProfile().getOrDefault("gender", ""));
-            int minAge = d.get("min_age") instanceof Number n ? n.intValue() : 0;
-            int maxAge = d.get("max_age") instanceof Number n ? n.intValue() : 150;
-            String allowedGender = String.valueOf(d.getOrDefault("allowed_gender", "ALL"));
-            if ("F".equalsIgnoreCase(allowedGender) && "男".equals(gender)) {
+            Object genderRaw = context.patientProfile().get("gender");
+            String gender = genderRaw == null ? "" : String.valueOf(genderRaw).trim();
+            if (age == null || gender.isBlank() || "未知".equals(gender)) {
+                demographicViolation = true;
+                reason += "（患者年龄/性别未记录，无法核验科室人群适配，已转人工复核）";
+            } else if (genderMismatch(d, gender)) {
                 demographicViolation = true;
                 dept = null; doc = null; d = null;
                 reason += "（患者性别与所选专科不符，已转人工复核）";
-            } else if (age != null && (age < minAge || age > maxAge)) {
+            } else if (ageOutOfRange(d, age)) {
                 if (age < 14) {
                     Map<String, Object> pedia = db.queryOne(
                             "SELECT id, name, code, min_age, max_age, allowed_gender, location_guide FROM department WHERE code='pedia' LIMIT 1",
                             Map.of());
-                    if (pedia != null) {
+                    // 改派儿科后必须对儿科本身复核年龄/性别，复核不过仍转人工，不得直接放行。
+                    if (pedia != null && !genderMismatch(pedia, gender) && !ageOutOfRange(pedia, age)) {
                         dept = ((Number) pedia.get("id")).longValue();
                         d = pedia;
                         doc = firstAvailableDoctor(dept, patientId == null ? 0L : patientId);
                         if (doc <= 0) doc = firstDoctor(dept);
-                        reason += "（患者未满 14 周岁，系统已按儿科安全护栏自动转入儿科）";
+                        reason += "（患者未满 14 周岁，系统已按儿科安全护栏自动转入儿科并复核通过）";
                     } else {
                         demographicViolation = true;
-                        reason += "（患者年龄超出所选科室接诊范围，需人工复核）";
+                        reason += "（患者年龄超出所选科室接诊范围且儿科复核未通过，需人工复核）";
                     }
                 } else {
                     demographicViolation = true;
@@ -418,8 +426,19 @@ public class ReActTriageAgent {
 
         Long altDeptId = positiveInteger(raw.get("alt_department_id")) ? asLong(raw.get("alt_department_id"), 0L) : null;
         Map<String, Object> altDept = altDeptId == null ? null
-                : db.queryOne("SELECT id, name FROM department WHERE id=:id", Map.of("id", altDeptId));
+                : db.queryOne("SELECT id, name, min_age, max_age, allowed_gender FROM department WHERE id=:id",
+                        Map.of("id", altDeptId));
         if (altDept == null || (dept != null && dept.equals(altDeptId))) altDeptId = null;
+        if (altDeptId != null && !redFlag) {
+            Integer altAge = context.patientProfile().get("age") instanceof Number n ? n.intValue() : null;
+            Object altGenderRaw = context.patientProfile().get("gender");
+            String altGender = altGenderRaw == null ? "" : String.valueOf(altGenderRaw).trim();
+            if (altAge == null || altGender.isBlank() || genderMismatch(altDept, altGender)
+                    || ageOutOfRange(altDept, altAge)) {
+                altDeptId = null;
+                altDept = null;
+            }
+        }
         String altCondition = altDeptId == null ? "" : String.valueOf(raw.getOrDefault("alt_condition", ""));
         String urgencyLevel = redFlag ? "EMERGENCY"
                 : ("URGENT_TODAY".equals(String.valueOf(raw.get("urgency_level"))) ? "URGENT_TODAY" : "ROUTINE");
@@ -448,14 +467,24 @@ public class ReActTriageAgent {
                     + (0.35 * conf);
             calibratedConf = Math.round(Math.max(0.0, Math.min(0.98, score)) * 100.0) / 100.0;
         }
+        // confidence 统一为校准分（证据强度），落库与响应同口径；模型原始分单列 raw_confidence 留痕。
         suggestion.put("confidence", calibratedConf);
+        suggestion.put("raw_confidence", conf);
+        suggestion.put("confidence_basis", "CALIBRATED_EVIDENCE");
         suggestion.put("red_flag", redFlag ? 1 : 0);
         suggestion.put("red_flag_level", redFlagMatch == null ? null : redFlagMatch.level());
         suggestion.put("red_flag_advice", redFlagMatch == null ? "" : redFlagMatch.advice());
         suggestion.put("reason", sanitizeReason(reason, redFlag,
                 d == null ? "" : String.valueOf(d.getOrDefault("name", ""))));
+        double minConfidence = props.getTriage().getSelfConfirmMinConfidence();
+        boolean lowConfidence = !redFlag && calibratedConf < minConfidence;
+        if (lowConfidence && !demographicViolation && !missingToolEvidence && !invalidSelection) {
+            reason += "（校准置信度低于自动放行门槛，已转人工复核）";
+            suggestion.put("reason", sanitizeReason(reason, redFlag,
+                    d == null ? "" : String.valueOf(d.getOrDefault("name", ""))));
+        }
         boolean needsConfirmation = redFlag || demographicViolation || Boolean.TRUE.equals(raw.get("needs_confirmation"))
-                || invalidSelection || invalidConfidence || missingToolEvidence;
+                || invalidSelection || invalidConfidence || missingToolEvidence || lowConfidence;
         suggestion.put("needs_confirmation", needsConfirmation);
         suggestion.put("can_register", !needsConfirmation && date != null);
         suggestion.put("suggested_date", date == null ? "" : date);
@@ -472,7 +501,8 @@ public class ReActTriageAgent {
         ins.put("patient_id", patientId);
         ins.put("department_id", dept);
         ins.put("doctor_id", doc);
-        ins.put("confidence", conf);
+        ins.put("confidence", calibratedConf);
+        ins.put("raw_confidence", conf);
         ins.put("red_flag", redFlag ? 1 : 0);
         ins.put("red_flag_level", redFlagMatch == null ? null : redFlagMatch.level());
         ins.put("red_flag_advice", redFlagMatch == null ? null : redFlagMatch.advice());
@@ -483,9 +513,9 @@ public class ReActTriageAgent {
         ins.put("reason", reason.length() > 500 ? reason.substring(0, 500) : reason);
         ins.put("status", needsConfirmation ? "PENDING" : "CONFIRMED");
         long sugId = db.insert("INSERT INTO triage_suggestion (run_id, session_id, patient_id, department_id, doctor_id, "
-                + "confidence, red_flag, red_flag_level, red_flag_advice, urgency_level, alt_department_id, alt_condition, "
+                + "confidence, raw_confidence, red_flag, red_flag_level, red_flag_advice, urgency_level, alt_department_id, alt_condition, "
                 + "pre_visit_advice, reason, status) VALUES "
-                + "(:run_id,:session_id,:patient_id,:department_id,:doctor_id,:confidence,:red_flag,:red_flag_level,"
+                + "(:run_id,:session_id,:patient_id,:department_id,:doctor_id,:confidence,:raw_confidence,:red_flag,:red_flag_level,"
                 + ":red_flag_advice,:urgency_level,:alt_department_id,:alt_condition,:pre_visit_advice,:reason,:status)", ins);
 
         Map<String, Object> runUpdate = new LinkedHashMap<>();
@@ -501,6 +531,18 @@ public class ReActTriageAgent {
         suggestion.put("suggestion_id", sugId);
         suggestion.put("run_id", runId);
         return suggestion;
+    }
+
+    private static boolean genderMismatch(Map<String, Object> dept, String gender) {
+        String allowed = String.valueOf(dept.getOrDefault("allowed_gender", "ALL"));
+        return ("F".equalsIgnoreCase(allowed) && "男".equals(gender))
+                || ("M".equalsIgnoreCase(allowed) && "女".equals(gender));
+    }
+
+    private static boolean ageOutOfRange(Map<String, Object> dept, int age) {
+        int minAge = dept.get("min_age") instanceof Number n ? n.intValue() : 0;
+        int maxAge = dept.get("max_age") instanceof Number n ? n.intValue() : 150;
+        return age < minAge || age > maxAge;
     }
 
     private boolean isToolFailure(String result) {

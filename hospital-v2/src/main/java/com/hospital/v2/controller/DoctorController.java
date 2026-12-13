@@ -81,7 +81,7 @@ public class DoctorController {
         }
         safe.put("doctor_id", currentUser.doctorId(principal,
                 body.get("doctor_id") instanceof Number n ? n.longValue() : null));
-        return Result.ok(Map.of("recordId", records.saveDraft(safe)));
+        return Result.ok(Map.of("recordId", records.saveDraft(safe, principal.username())));
     }
 
     /** 提交病历：草稿 → SUBMITTED 锁定；同时把挂号置为 DONE（完成就诊）。 */
@@ -90,7 +90,7 @@ public class DoctorController {
                             @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertDoctorOwnsRecord(principal, recordId);
         currentUser.assertDoctorOwnsRegistration(principal, registrationId);
-        records.submit(recordId, registrationId);
+        records.submit(recordId, registrationId, principal.username());
         return Result.ok();
     }
 
@@ -98,7 +98,7 @@ public class DoctorController {
     @PostMapping("/registration/done")
     public Result<?> done(@RequestParam long registrationId, @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertDoctorOwnsRegistration(principal, registrationId);
-        records.finishVisit(registrationId);
+        records.finishVisit(registrationId, principal.username());
         return Result.ok();
     }
 
@@ -224,7 +224,7 @@ public class DoctorController {
                         + "LEFT JOIN patient_profile p ON p.id=r.patient_id "
                         + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id "
                         + "LEFT JOIN pre_triage_session ps ON ps.id=s.session_id "
-                        + "WHERE r.schedule_id=:sid AND r.status IN ('AWAITING_PAYMENT','PAID')",
+                        + "WHERE r.schedule_id=:sid AND r.status IN ('AWAITING_PAYMENT','PAID','CHECKED_IN')",
                 Map.of("sid", scheduleId));
         int taskCount = 0;
         for (Map<String, Object> reg : affected) {

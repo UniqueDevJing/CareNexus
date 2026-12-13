@@ -10,6 +10,7 @@ public class HospitalProps {
     private Llm llm = new Llm();
     private Rag rag = new Rag();
     private Schedule schedule = new Schedule();
+    private Triage triage = new Triage();
 
     public Llm getLlm() { return llm; }
     public void setLlm(Llm llm) { this.llm = llm; }
@@ -17,6 +18,23 @@ public class HospitalProps {
     public void setRag(Rag rag) { this.rag = rag; }
     public Schedule getSchedule() { return schedule; }
     public void setSchedule(Schedule schedule) { this.schedule = schedule; }
+    public Triage getTriage() { return triage; }
+    public void setTriage(Triage triage) { this.triage = triage; }
+
+    public static class Triage {
+        /**
+         * 自动放行/患者自助确认所需的最低校准置信度（证据强度分，非临床概率）。
+         * 默认 0.60 为保守工程门槛：工具核验+知识召回齐备时通常高于此值，
+         * 证据缺失被封顶 0.45 的建议必然转人工。临床阈值须经标注数据校准后
+         * 由环境变量 HOSPITAL_TRIAGE_SELF_CONFIRM_MIN_CONFIDENCE 调整，不得凭经验改代码。
+         */
+        private double selfConfirmMinConfidence = 0.60;
+
+        public double getSelfConfirmMinConfidence() { return selfConfirmMinConfidence; }
+        public void setSelfConfirmMinConfidence(double selfConfirmMinConfidence) {
+            this.selfConfirmMinConfidence = selfConfirmMinConfidence;
+        }
+    }
 
     public static class Schedule {
         /** 仅演示环境自动补齐未来号源；真实医院可通过环境变量关闭。 */

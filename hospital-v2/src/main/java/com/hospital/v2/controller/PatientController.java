@@ -49,6 +49,9 @@ public class PatientController {
     private final com.hospital.v2.service.PaymentService payments;
     private final com.hospital.v2.service.WaitlistService waitlist;
     private final AgentEvidenceService evidenceService;
+    /** 校准置信度自助确认门槛（hospital.triage.self-confirm-min-confidence，默认保守 0.60）。 */
+    @org.springframework.beans.factory.annotation.Value("${hospital.triage.self-confirm-min-confidence:0.60}")
+    private double selfConfirmMinConfidence = 0.60;
 
     public PatientController(PreTriageService preTriage, ReActTriageAgent agent,
                              RegistrationService registration, MedicalRecordService records,
@@ -408,8 +411,8 @@ public class PatientController {
             throw new BizException(403, "当前分诊紧急度为 " + urgency + "，必须由医护人工复核，不能自助确认");
         }
         double confidence = sug.get("confidence") instanceof Number n ? n.doubleValue() : 0;
-        if (!(confidence > 0)) {
-            throw new BizException(403, "当前分诊无有效置信度证据（可能为模型降级或兜底结果），必须等待人工复核");
+        if (!(confidence >= selfConfirmMinConfidence)) {
+            throw new BizException(403, "当前分诊校准置信度未达到自助确认门槛（证据不足或模型降级），必须等待人工复核");
         }
         Long suggestedDept = sug.get("department_id") instanceof Number n ? n.longValue() : null;
         Long altDept = sug.get("alt_department_id") instanceof Number n ? n.longValue() : null;
@@ -425,18 +428,21 @@ public class PatientController {
         long ownPatientId = ((Number) sug.get("patient_id")).longValue();
         long sessionId = ((Number) sug.get("session_id")).longValue();
         Map<String, Object> patient = db.queryOne("SELECT age, gender FROM patient_profile WHERE id=:id", Map.of("id", ownPatientId));
-        if (patient != null) {
-            Integer age = patient.get("age") instanceof Number n ? n.intValue() : null;
-            String gender = String.valueOf(patient.getOrDefault("gender", ""));
-            int minAge = dept.get("min_age") instanceof Number n ? n.intValue() : 0;
-            int maxAge = dept.get("max_age") instanceof Number n ? n.intValue() : 150;
-            String allowedGender = String.valueOf(dept.getOrDefault("allowed_gender", "ALL"));
-            if ("F".equalsIgnoreCase(allowedGender) && "男".equals(gender)) {
-                throw new BizException("患者性别与所选专科不符，请选择其他科室");
-            }
-            if (age != null && (age < minAge || age > maxAge)) {
-                throw new BizException("患者年龄与所选科室接诊范围不符，请选择合适科室");
-            }
+        Integer age = patient != null && patient.get("age") instanceof Number n ? n.intValue() : null;
+        String gender = patient == null || patient.get("gender") == null
+                ? "" : String.valueOf(patient.get("gender")).trim();
+        if (age == null || gender.isBlank() || "未知".equals(gender)) {
+            throw new BizException(403, "患者年龄/性别未记录，无法核验科室人群适配，必须等待人工复核");
+        }
+        int minAge = dept.get("min_age") instanceof Number n ? n.intValue() : 0;
+        int maxAge = dept.get("max_age") instanceof Number n ? n.intValue() : 150;
+        String allowedGender = String.valueOf(dept.getOrDefault("allowed_gender", "ALL"));
+        if (("F".equalsIgnoreCase(allowedGender) && "男".equals(gender))
+                || ("M".equalsIgnoreCase(allowedGender) && "女".equals(gender))) {
+            throw new BizException("患者性别与所选专科不符，请选择其他科室");
+        }
+        if (age < minAge || age > maxAge) {
+            throw new BizException("患者年龄与所选科室接诊范围不符，请选择合适科室");
         }
 
         List<Map<String, Object>> availDocs = db.query(
@@ -535,7 +541,16 @@ public class PatientController {
             throw new BizException("无权取消其他患者的预约");
         }
         String status = String.valueOf(reg.getOrDefault("status", ""));
-        if ("DONE".equals(status) || "CHECKED_IN".equals(status)) {
+        Map<String, Object> episodeRow = db.queryOne(
+                "SELECT e.status FROM registration r JOIN triage_suggestion s ON s.id=r.suggestion_id "
+                        + "JOIN pre_triage_session ps ON ps.id=s.session_id "
+                        + "JOIN care_episode e ON e.id=ps.episode_id WHERE r.id=:id",
+                Map.of("id", registrationId));
+        String episodeStatus = episodeRow == null ? "" : String.valueOf(episodeRow.get("status"));
+        if ("DONE".equals(status) || "CHECKED_IN".equals(status)
+                || CareEpisodeService.CHECKED_IN.equals(episodeStatus)
+                || CareEpisodeService.WAITING_DOCTOR.equals(episodeStatus)
+                || CareEpisodeService.IN_CONSULTATION.equals(episodeStatus)) {
             throw new BizException("已到院签到或已接诊的挂号单无法自助取消，请联系门诊服务台");
         }
         if ("CANCEL".equals(status) || "CANCELLED".equals(status) || "EXPIRED".equals(status)) {
@@ -623,7 +638,8 @@ public class PatientController {
         if (!"PAID".equals(String.valueOf(row.get("payment_status")))) {
             throw new BizException("请先完成挂号缴费后再签到");
         }
-        if (!"PAID".equals(String.valueOf(row.get("status")))) {
+        if (!"PAID".equals(String.valueOf(row.get("status")))
+                && !"CHECKED_IN".equals(String.valueOf(row.get("status")))) {
             throw new BizException("当前预约状态不可签到：" + row.get("status"));
         }
         if (!ScheduleAvailabilityPolicy.isCheckInOpen(row.get("work_date"), row.get("period"))) {
@@ -633,11 +649,18 @@ public class PatientController {
         String episodeStatus = String.valueOf(row.get("episode_status"));
         if (CareEpisodeService.CHECKED_IN.equals(episodeStatus)
                 || CareEpisodeService.WAITING_DOCTOR.equals(episodeStatus)) {
+            // 幂等路径同样回填 registration 状态，消除双状态源不一致。
+            db.update("UPDATE registration SET status='CHECKED_IN' WHERE id=:id AND status='PAID'",
+                    Map.of("id", registrationId));
             return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
                     "status", episodeStatus, "idempotent", true));
         }
         episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "PATIENT_CHECKED_IN", "PATIENT",
                 patientId, "check-in:" + registrationId, "患者已到院签到", principal);
+        // 签到同步推进 registration：已签到挂号单不可再自助取消（cancel 已拦截 CHECKED_IN）。
+        int regUpdated = db.update("UPDATE registration SET status='CHECKED_IN' WHERE id=:id AND status='PAID'",
+                Map.of("id", registrationId));
+        if (regUpdated == 0) throw new BizException("挂号状态已变化，请刷新后重试");
         audit(principal, "CHECK_IN", "registration:" + registrationId, "episode=" + episodeId);
         return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
                 "status", CareEpisodeService.CHECKED_IN));
@@ -679,7 +702,7 @@ public class PatientController {
     public Result<?> recordDetail(@RequestParam long recordId,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertPatientOwnsRecord(principal, recordId);
-        return Result.ok(records.detail(recordId));
+        return Result.ok(records.detailForPatient(recordId));
     }
 
     /** 家庭就诊人列表（支持本人、父母、子女等多成员切换）。 */

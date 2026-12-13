@@ -1,6 +1,8 @@
 package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.LlmOutputGuard;
+import com.hospital.v2.common.PromptIsolation;
 import com.hospital.v2.common.NegationAwareMatcher;
 import com.hospital.v2.config.LlmGateway;
 import com.hospital.v2.dao.Db;
@@ -167,15 +169,20 @@ public class PreTriageService {
                     onComplete.accept(fallback);
                 }
             });
+            // 后置过滤要求先拿到完整输出再下发：token 只缓冲不直发，
+            // 过 LlmOutputGuard 后再分段推送，口径与非流式 generateReply 一致。
+            StringBuilder buffered = new StringBuilder();
             boolean started = llm.streamText(systemPrompt, conversation,
                     tok -> {
                         firstToken.set(true);
-                        if (!finished.get()) onToken.accept(tok);
+                        if (!finished.get() && tok != null) buffered.append(tok);
                     },
                     full -> {
                         if (!finished.compareAndSet(false, true)) return;
-                        String safe = full == null || full.isBlank() ? nextQuestion(readiness) : full.trim();
+                        String raw = full == null || full.isBlank() ? buffered.toString() : full;
+                        String safe = LlmOutputGuard.sanitize(raw, nextQuestion(readiness));
                         appendAssistant(sessionId, safe);
+                        onToken.accept(safe);
                         onComplete.accept(safe);
                     },
                     err -> {
@@ -209,8 +216,9 @@ public class PreTriageService {
         if (llm != null && llm.isReal()) {
             String llmReply = llm.chatText(buildClinicalIntakeSystemPrompt(sessionId, readiness), buildConversation(sessionId));
             if (llmReply != null && !llmReply.isBlank()) {
-                appendAssistant(sessionId, llmReply.trim());
-                return llmReply.trim();
+                String safe = LlmOutputGuard.sanitize(llmReply, nextQuestion(readiness));
+                appendAssistant(sessionId, safe);
+                return safe;
             }
         }
         String reply = nextQuestion(readiness);
@@ -258,31 +266,34 @@ public class PreTriageService {
                 .append("职责：温和、简练、口语化地追问关键鉴别信息，帮助患者把不适说清楚；严禁给出诊断结论或开药建议。\n")
                 .append("追问中也不要提及具体疾病名称（蛛网膜下腔出血、脑出血、心梗等），"
                         + "只描述需要患者回答的症状与体征；危急征象由系统规则单独判定与提示，不在追问里自行断言。\n")
-                .append("每次回复只问 1~2 个最关键的问题，控制在 80 字以内。\n");
+                .append("每次回复只问 1~2 个最关键的问题，控制在 80 字以内。\n")
+                .append(PromptIsolation.DIRECTIVE);
         Map<String, Object> session = db.queryOne(
                 "SELECT s.patient_id, s.episode_id, p.name, p.gender, p.age, p.past_history, p.allergic_history, p.is_pregnant, p.gestational_weeks "
                         + "FROM pre_triage_session s LEFT JOIN patient_profile p ON p.id=s.patient_id WHERE s.id=:id",
                 Map.of("id", sessionId));
         if (session != null && session.get("patient_id") instanceof Number patientId) {
-            sb.append("【就诊人档案】性别：").append(session.getOrDefault("gender", "未知"))
+            StringBuilder profile = new StringBuilder("【就诊人档案】性别：")
+                    .append(session.getOrDefault("gender", "未知"))
                     .append("，年龄：").append(session.getOrDefault("age", "未知"))
                     .append("，既往史：").append(recordedOrNot(session.get("past_history")))
                     .append("，过敏史：").append(recordedOrNot(session.get("allergic_history")));
             if ("1".equals(String.valueOf(session.get("is_pregnant")))) {
-                sb.append("，妊娠期（孕").append(session.getOrDefault("gestational_weeks", "?")).append("周）");
+                profile.append("，妊娠期（孕").append(session.getOrDefault("gestational_weeks", "?")).append("周）");
             }
-            sb.append("\n");
+            sb.append(PromptIsolation.wrap("patient_profile", profile.toString()));
             Map<String, Object> lastRecord = db.queryOne(
                     "SELECT diagnosis, create_time FROM medical_record WHERE patient_id=:p AND status='SUBMITTED' ORDER BY id DESC LIMIT 1",
                     Map.of("p", patientId.longValue()));
             if (lastRecord != null) {
-                sb.append("【最近一次就诊诊断】").append(lastRecord.get("diagnosis")).append("\n");
+                sb.append(PromptIsolation.wrap("last_diagnosis",
+                        "【最近一次就诊诊断】" + lastRecord.get("diagnosis")));
             }
         }
         if (session != null && session.get("episode_id") instanceof Number episodeId) {
             String factContext = facts.buildAgentFactContext(episodeId.longValue());
             if (!factContext.isBlank()) {
-                sb.append("【当前已结构化事实】\n").append(factContext).append("\n");
+                sb.append(PromptIsolation.wrap("case_facts", "【当前已结构化事实】\n" + factContext));
             }
         }
         if (!readiness.missing().isEmpty()) {

@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * 病历七段结构化：① 主诉 ② 现病史 ③ 既往史 ④ 过敏史 ⑤ 辅助检查 ⑥ 诊断 ⑦ 处理意见。
- * DRAFT 草稿可继续编辑；SUBMITTED 提交后锁定，患者端与医生端均可查看。
+ * DRAFT 草稿可继续编辑且仅医生端可见；SUBMITTED 提交后锁定，患者端与医生端均可查看。
  */
 @Service
 public class MedicalRecordService {
@@ -32,6 +32,11 @@ public class MedicalRecordService {
     /** 新建或更新病历（草稿态）。已 SUBMITTED 的病历不可再改。 */
     @Transactional
     public long saveDraft(Map<String, Object> body) {
+        return saveDraft(body, null);
+    }
+
+    @Transactional
+    public long saveDraft(Map<String, Object> body, String operator) {
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         Map<String, Object> m = new LinkedHashMap<>(body);
         for (String segment : SEGMENTS) m.putIfAbsent(segment, "");
@@ -58,7 +63,7 @@ public class MedicalRecordService {
                     throw new BizException("病历已提交锁定，不可修改");
                 }
                 updateDraft(id, registrationId, patientId, doctorId, m);
-                audit("doctor-service", "MEDICAL_RECORD_DRAFT_SAVED", "record:" + id,
+                audit(operatorOf(operator), "MEDICAL_RECORD_DRAFT_SAVED", "record:" + id,
                         "registration=" + registrationId + ", patient=" + patientId + ", idempotent=true");
                 return id;
             }
@@ -66,7 +71,7 @@ public class MedicalRecordService {
                     + "present_illness, past_history, allergy_history, assistant_exam, diagnosis, treatment, status) "
                     + "VALUES (:registration_id,:patient_id,:doctor_id,:chief_complaint,:present_illness,:past_history,"
                     + ":allergy_history,:assistant_exam,:diagnosis,:treatment,'DRAFT')", m);
-            audit("doctor-service", "MEDICAL_RECORD_CREATED", "record:" + recordId,
+            audit(operatorOf(operator), "MEDICAL_RECORD_CREATED", "record:" + recordId,
                     "registration=" + registrationId + ", patient=" + patientId);
             return recordId;
         }
@@ -79,7 +84,7 @@ public class MedicalRecordService {
             throw new BizException("病历归属与挂号不一致");
         }
         updateDraft(id, registrationId, patientId, doctorId, m);
-        audit("doctor-service", "MEDICAL_RECORD_DRAFT_SAVED", "record:" + id,
+        audit(operatorOf(operator), "MEDICAL_RECORD_DRAFT_SAVED", "record:" + id,
                 "registration=" + registrationId + ", patient=" + patientId);
         return id;
     }
@@ -99,6 +104,11 @@ public class MedicalRecordService {
     /** 提交病历：草稿 → SUBMITTED 锁定；同步把对应挂号置为 DONE（完成就诊）。 */
     @Transactional
     public void submit(long recordId, long registrationId) {
+        submit(recordId, registrationId, null);
+    }
+
+    @Transactional
+    public void submit(long recordId, long registrationId, String operator) {
         Map<String, Object> payment = db.queryOne("SELECT payment_status FROM registration WHERE id=:id FOR UPDATE", Map.of("id", registrationId));
         if (payment == null || !"PAID".equals(String.valueOf(payment.get("payment_status")))) {
             throw new BizException("挂号费用尚未支付，不能完成接诊");
@@ -116,10 +126,10 @@ public class MedicalRecordService {
                 Map.of("id", recordId, "registration", registrationId));
         if (aff == 0) throw new BizException("病历不存在、挂号不匹配或已提交");
         int registrationUpdated = db.update("UPDATE registration SET status='DONE' WHERE id=:registration "
-                + "AND status='PAID' AND payment_status='PAID'", Map.of("registration", registrationId));
+                + "AND status IN ('PAID','CHECKED_IN') AND payment_status='PAID'", Map.of("registration", registrationId));
         if (registrationUpdated == 0) throw new BizException("挂号状态已变化，病历提交未完成");
         completeEpisode(registrationId);
-        audit("doctor-service", "MEDICAL_RECORD_SUBMITTED", "record:" + recordId,
+        audit(operatorOf(operator), "MEDICAL_RECORD_SUBMITTED", "record:" + recordId,
                 "registration=" + registrationId);
     }
 
@@ -133,6 +143,11 @@ public class MedicalRecordService {
     /** 完成就诊：必须存在内容完整的草稿，提交病历与结诊在同一事务内完成。 */
     @Transactional
     public void finishVisit(long registrationId) {
+        finishVisit(registrationId, null);
+    }
+
+    @Transactional
+    public void finishVisit(long registrationId, String operator) {
         Map<String, Object> record = db.queryOne("SELECT id, status, diagnosis, treatment FROM medical_record "
                 + "WHERE registration_id=:registration ORDER BY id DESC LIMIT 1 FOR UPDATE", Map.of("registration", registrationId));
         if (record == null) throw new BizException("请先保存病历，不能在没有临床记录的情况下结诊");
@@ -143,17 +158,17 @@ public class MedicalRecordService {
                 || record.get("treatment") == null || String.valueOf(record.get("treatment")).isBlank()) {
             throw new BizException("请补全诊断与处理意见后再完成接诊");
         }
-        Map<String, Object> registration = db.queryOne("SELECT id FROM registration WHERE id=:id AND status='PAID' AND payment_status='PAID' FOR UPDATE",
+        Map<String, Object> registration = db.queryOne("SELECT id FROM registration WHERE id=:id AND status IN ('PAID','CHECKED_IN') AND payment_status='PAID' FOR UPDATE",
                 Map.of("id", registrationId));
         if (registration == null) throw new BizException("挂号不存在、费用未支付或已结诊");
         int recordUpdated = db.update("UPDATE medical_record SET status='SUBMITTED' WHERE id=:record AND status='DRAFT'",
                 Map.of("record", record.get("id")));
         if (recordUpdated == 0) throw new BizException("病历状态已变化，请刷新后重试");
-        int registrationUpdated = db.update("UPDATE registration SET status='DONE' WHERE id=:id AND status='PAID' AND payment_status='PAID'",
+        int registrationUpdated = db.update("UPDATE registration SET status='DONE' WHERE id=:id AND status IN ('PAID','CHECKED_IN') AND payment_status='PAID'",
                 Map.of("id", registrationId));
         if (registrationUpdated == 0) throw new BizException("挂号状态已变化，请刷新后重试");
         completeEpisode(registrationId);
-        audit("doctor-service", "MEDICAL_RECORD_FINISHED", "registration:" + registrationId,
+        audit(operatorOf(operator), "MEDICAL_RECORD_FINISHED", "registration:" + registrationId,
                 "record=" + record.get("id"));
     }
 
@@ -180,6 +195,19 @@ public class MedicalRecordService {
                 "VISIT_COMPLETED", "DOCTOR", null, "registration-complete:" + registrationId,
                 "医生已提交病历，门诊事件完成", null);
         episodes.onVisitCompletedWithFollowUp(episodeId, registrationId, patientId);
+    }
+
+    /** 患者端病历详情：DRAFT 草稿对患者不可见，仅已签署/归档（SUBMITTED）可查看。 */
+    public Map<String, Object> detailForPatient(long recordId) {
+        Map<String, Object> detail = detail(recordId);
+        if (detail == null || !"SUBMITTED".equals(String.valueOf(detail.get("status")))) {
+            throw new BizException(403, "病历尚未签署归档，暂不可查看");
+        }
+        return detail;
+    }
+
+    private static String operatorOf(String operator) {
+        return operator == null || operator.isBlank() ? "doctor-service" : operator.trim();
     }
 
     private void audit(String operator, String action, String target, String detail) {
@@ -239,7 +267,7 @@ public class MedicalRecordService {
                         + "FROM medical_record r LEFT JOIN doctor d ON d.id=r.doctor_id "
                         + "LEFT JOIN registration reg ON reg.id=r.registration_id "
                         + "LEFT JOIN department dep ON dep.id=reg.department_id "
-                        + "WHERE r.patient_id=:p ORDER BY reg.work_date DESC, r.id DESC",
+                        + "WHERE r.patient_id=:p AND r.status='SUBMITTED' ORDER BY reg.work_date DESC, r.id DESC",
                 Map.of("p", patientId));
     }
 

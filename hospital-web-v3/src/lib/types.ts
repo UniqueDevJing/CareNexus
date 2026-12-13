@@ -43,7 +43,7 @@ export const asBoolean = (value: unknown) => value === true || value === 1 || va
  */
 const statusLabels: Record<string, string> = {
   // 挂号与账单
-  AWAITING_PAYMENT: '待支付', UNPAID: '待支付', PAID: '已支付', REFUNDED: '已退费',
+  AWAITING_PAYMENT: '待支付', UNPAID: '待支付', PAID: '已支付', REFUNDED: '已退费', REFUND_PENDING: '退款待处理',
   DONE: '已完成', CANCEL: '已取消', CANCELLED: '已取消', EXPIRED: '已过期',
   // 分诊建议
   PENDING: '待复核', NEED_MORE_INFO: '等待补充', CONFIRMED: '已确认', REGISTERED: '已预约',

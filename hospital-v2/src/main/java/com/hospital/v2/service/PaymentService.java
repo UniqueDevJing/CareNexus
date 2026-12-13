@@ -277,12 +277,19 @@ public class PaymentService {
     }
 
     @Transactional
-    public void refundBill(long billId, String reason) {
-        refundBill(billId, reason, "payment-service");
+    public String refundBill(long billId, String reason) {
+        return refundBill(billId, reason, "payment-service");
     }
 
+    /**
+     * 退款状态机：余额渠道为内部真退款（SUCCESS/REFUNDED）；
+     * 演示沙箱渠道为模拟退款（SIMULATED，显式标注，不产生真实资金）；
+     * 其余外部渠道未接真实网关，只登记 PENDING_EXTERNAL/REFUND_PENDING，
+     * 不得伪造外部退款成功，待人工/网关回调确认后再终结。
+     * 返回账单退款终态：REFUNDED 或 REFUND_PENDING。
+     */
     @Transactional
-    public void refundBill(long billId, String reason, String operator) {
+    public String refundBill(long billId, String reason, String operator) {
         Map<String, Object> bill = db.queryOne(
                 "SELECT id,patient_id,bill_type,source_id,amount,status FROM bill WHERE id=:id FOR UPDATE",
                 Map.of("id", billId));
@@ -338,7 +345,20 @@ public class PaymentService {
                 throw new BizException("患者已到院或进入诊疗流程，不能直接退费");
             }
         }
-        if ("BALANCE".equals(String.valueOf(payment.get("channel")))) {
+        String channel = String.valueOf(payment.get("channel"));
+        boolean balanceChannel = "BALANCE".equals(channel);
+        boolean simulatedChannel = SANDBOX_CHANNELS.contains(channel) && isDemoModeEffective();
+        String refundRecordStatus = balanceChannel ? "SUCCESS"
+                : simulatedChannel ? "SIMULATED" : "PENDING_EXTERNAL";
+        String billRefundStatus = "PENDING_EXTERNAL".equals(refundRecordStatus) ? "REFUND_PENDING" : "REFUNDED";
+        String refundReason = text(reason);
+        if (simulatedChannel) {
+            refundReason = "模拟退款（演示环境，不产生真实资金）" + (refundReason.isBlank() ? "" : "：" + refundReason);
+        } else if ("PENDING_EXTERNAL".equals(refundRecordStatus)) {
+            refundReason = "外部渠道退款待处理（未接真实网关，不得视为已到账）"
+                    + (refundReason.isBlank() ? "" : "：" + refundReason);
+        }
+        if (balanceChannel) {
             Map<String, Object> wallet = db.queryOne(
                     "SELECT balance FROM patient_profile WHERE id=:patient FOR UPDATE", Map.of("patient", bill.get("patient_id")));
             if (wallet == null) throw new BizException("患者账户不存在");
@@ -351,10 +371,21 @@ public class PaymentService {
                     "bill", billId, "remark", text(reason).isBlank() ? "账单退费" : text(reason)));
         }
         db.insert("INSERT INTO payment_record (bill_id,patient_id,transaction_type,amount,channel,status,refund_reason) "
-                + "VALUES (:bill,:patient,'REFUND',:amount,:channel,'SUCCESS',:reason)", Map.of(
+                + "VALUES (:bill,:patient,'REFUND',:amount,:channel,:status,:reason)", Map.of(
                 "bill", billId, "patient", bill.get("patient_id"), "amount", amount,
-                "channel", payment.get("channel"), "reason", text(reason)));
-        db.update("UPDATE bill SET status='REFUNDED' WHERE id=:id AND status='PAID'", Map.of("id", billId));
+                "channel", channel, "status", refundRecordStatus, "reason", refundReason));
+        int billUpdated = db.update("UPDATE bill SET status=:status WHERE id=:id AND status='PAID'",
+                Map.of("id", billId, "status", billRefundStatus));
+        if (billUpdated == 0) throw new BizException("账单状态已变化，请刷新后重试");
+        // 退款同步作废关联单据：未执行的检查/未发药处方不得在退款后继续流转。
+        if ("EXAMINATION".equals(String.valueOf(bill.get("bill_type")))) {
+            db.update("UPDATE exam_order SET status='CANCELLED' WHERE id=:id AND status='ORDERED'",
+                    Map.of("id", bill.get("source_id")));
+        }
+        if ("PRESCRIPTION".equals(String.valueOf(bill.get("bill_type")))) {
+            db.update("UPDATE prescription SET status='CANCELLED' WHERE id=:id AND status='ISSUED'",
+                    Map.of("id", bill.get("source_id")));
+        }
         if ("REGISTRATION".equals(String.valueOf(bill.get("bill_type")))) {
             Map<String, Object> registration = db.queryOne(
                     "SELECT id,status,schedule_id FROM registration WHERE id=:id FOR UPDATE",
@@ -365,9 +396,9 @@ public class PaymentService {
                 throw new BizException("该挂号已完成或已过期，不能退费");
             }
             boolean releaseSlot = !List.of("CANCEL", "CANCELLED").contains(registrationStatus);
-            int affected = db.update("UPDATE registration SET status='CANCELLED', payment_status='REFUNDED' "
-                    + "WHERE id=:id AND status NOT IN ('DONE','EXPIRED')",
-                    Map.of("id", bill.get("source_id")));
+            int affected = db.update("UPDATE registration SET status='CANCELLED', payment_status=:payStatus "
+                    + "WHERE id=:id AND status NOT IN ('DONE','EXPIRED','CHECKED_IN')",
+                    Map.of("id", bill.get("source_id"), "payStatus", billRefundStatus));
             if (affected == 0) throw new BizException("挂号状态已变化，请刷新后重试");
             if (releaseSlot) {
                 db.update("UPDATE doctor_schedule SET remain_num=LEAST(total_num, remain_num+1) "
@@ -377,8 +408,12 @@ public class PaymentService {
             episodes.cancelForRegistration(((Number) bill.get("source_id")).longValue(),
                     text(operator).isBlank() ? "PAYMENT_SERVICE" : operator, null);
         }
-        audit(text(operator).isBlank() ? "payment-service" : operator, "REFUND_SUCCESS", "bill:" + billId,
-                "patient=" + bill.get("patient_id") + ", type=" + bill.get("bill_type") + ", amount=" + amount);
+        String auditAction = "SUCCESS".equals(refundRecordStatus) ? "REFUND_SUCCESS"
+                : "SIMULATED".equals(refundRecordStatus) ? "REFUND_SIMULATED" : "REFUND_PENDING_EXTERNAL";
+        audit(text(operator).isBlank() ? "payment-service" : operator, auditAction, "bill:" + billId,
+                "patient=" + bill.get("patient_id") + ", type=" + bill.get("bill_type")
+                        + ", amount=" + amount + ", channel=" + channel + ", refund_status=" + refundRecordStatus);
+        return billRefundStatus;
     }
 
     public List<Map<String, Object>> listBillsByPatient(long patientId, String status) {
@@ -390,11 +425,12 @@ public class PaymentService {
                 + "LEFT JOIN department dep ON dep.id=r.department_id LEFT JOIN doctor doc ON doc.id=r.doctor_id "
                 + "WHERE b.patient_id=:patient";
         if (status != null && !status.isBlank()) {
-            if (!List.of("UNPAID", "PAID", "REFUNDED", "CANCELLED").contains(status)) throw new BizException("账单状态无效");
+            if (!List.of("UNPAID", "PAID", "REFUNDED", "REFUND_PENDING", "CANCELLED").contains(status)) throw new BizException("账单状态无效");
             sql += " AND b.status=:status"; p.put("status", status);
         }
         List<Map<String, Object>> rows = db.query(sql + " ORDER BY b.id DESC", p);
         rows.forEach(this::attachPaymentDeadline);
+        rows.forEach(this::attachRefundState);
         return rows;
     }
 
@@ -406,6 +442,7 @@ public class PaymentService {
         if (bill == null) throw new BizException("账单不存在或不属于当前患者");
         Map<String, Object> out = new LinkedHashMap<>(bill);
         attachPaymentDeadline(out);
+        attachRefundState(out);
         out.put("payments", db.query("SELECT id,transaction_type,amount,channel,trade_no,status,refund_reason,created_at "
                 + "FROM payment_record WHERE bill_id=:bill ORDER BY id DESC", Map.of("bill", billId)));
         return out;
@@ -454,6 +491,19 @@ public class PaymentService {
     private void audit(String operator, String action, String target, String detail) {
         db.insert("INSERT INTO operation_audit (operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
                 Map.of("operator", operator, "action", action, "target", target, "detail", detail));
+    }
+
+    /** 账单退款标注：模拟退款/外部待处理必须显式可见，不得与真实到账混同。 */
+    private void attachRefundState(Map<String, Object> bill) {
+        Map<String, Object> refund = db.queryOne(
+                "SELECT status, channel, refund_reason FROM payment_record "
+                        + "WHERE bill_id=:bill AND transaction_type='REFUND' ORDER BY id DESC LIMIT 1",
+                Map.of("bill", bill.get("id")));
+        if (refund == null) return;
+        bill.put("refund_status", refund.get("status"));
+        bill.put("refund_channel", refund.get("channel"));
+        bill.put("refund_simulated", "SIMULATED".equals(String.valueOf(refund.get("status"))));
+        bill.put("refund_pending_external", "PENDING_EXTERNAL".equals(String.valueOf(refund.get("status"))));
     }
 
     public Map<String, Object> getRevenueStats(String period, String start, String end) {

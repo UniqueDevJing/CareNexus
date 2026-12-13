@@ -671,9 +671,10 @@ public class AdminController {
     public Result<?> refund(@RequestBody Map<String, Object> body,
                             @AuthenticationPrincipal AuthPrincipal principal) {
         long billId = Long.parseLong(String.valueOf(body.get("billId")));
-        payments.refundBill(billId, String.valueOf(body.getOrDefault("reason", "管理员退费")),
+        String refundStatus = payments.refundBill(billId,
+                String.valueOf(body.getOrDefault("reason", "管理员退费")),
                 principal == null ? "admin" : principal.username());
-        audit(principal, "ADMIN_REFUND", "bill:" + billId, "");
-        return Result.ok();
+        audit(principal, "ADMIN_REFUND", "bill:" + billId, "refund_status=" + refundStatus);
+        return Result.ok(Map.of("billId", billId, "refundStatus", refundStatus));
     }
 }
