@@ -20,7 +20,7 @@ class RequestRateLimitFilterTest {
         FilterChain chain = (request, response) -> response.getWriter().write("ok");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/v2/api/auth/login");
         request.setRemoteAddr("10.0.0.7");
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             MockHttpServletResponse response = new MockHttpServletResponse();
             filter.doFilter(request, response, chain);
             assertEquals(200, response.getStatus());

@@ -68,7 +68,7 @@ public final class RequestRateLimitFilter extends OncePerRequestFilter {
     }
 
     private Policy policy(String uri) {
-        if (uri.endsWith("/api/auth/login")) return new Policy("login", 10);
+        if (uri.endsWith("/api/auth/login")) return new Policy("login", 30);
         if (uri.endsWith("/api/auth/register")) return new Policy("register", 5);
         if (uri.endsWith("/api/auth/refresh")) return new Policy("refresh", 30);
         if (uri.endsWith("/api/patient/chat") || uri.endsWith("/api/patient/triage")) {
