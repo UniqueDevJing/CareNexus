@@ -22,10 +22,29 @@ function queryString(params?: QueryParams) {
 
 let refreshing: Promise<boolean> | null = null
 
+/** 双提交 CSRF：从 XSRF-TOKEN cookie 读值，写请求回送 X-XSRF-TOKEN 头。 */
+function csrfToken() {
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)
+  return match ? decodeURIComponent(match[1]) : ''
+}
+
+async function ensureCsrf() {
+  if (!csrfToken()) {
+    await fetch(`${API_ROOT}/auth/csrf`, { credentials: 'include' }).catch(() => null)
+  }
+  return csrfToken()
+}
+
 /** Access cookie 过期时用 HttpOnly refresh cookie 换新，前端不接触任何令牌内容。 */
 function refreshSession() {
   if (!refreshing) {
-    refreshing = fetch(`${API_ROOT}/auth/refresh`, { method: 'POST', credentials: 'include' })
+    refreshing = ensureCsrf().then(token =>
+      fetch(`${API_ROOT}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { 'X-XSRF-TOKEN': token } : undefined
+      })
+    )
       .then(response => response.ok)
       .catch(() => false)
       .finally(() => { refreshing = null })
@@ -39,6 +58,11 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
   const isForm = typeof FormData !== 'undefined' && init.body instanceof FormData
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (init.body && !isForm) headers['Content-Type'] = 'application/json'
+  const method = (init.method || 'GET').toUpperCase()
+  if (method !== 'GET' && path !== '/auth/login' && path !== '/auth/register') {
+    const token = await ensureCsrf()
+    if (token) headers['X-XSRF-TOKEN'] = token
+  }
   const response = await fetch(`${API_ROOT}${path}`, {
     credentials: 'include',
     ...init,
@@ -91,10 +115,15 @@ export const api = {
     onEvent?: (event: string, data: string) => void
   ): Promise<void> {
     const timeout = AbortSignal.timeout(STREAM_TIMEOUT_MS)
+    const csrf = await ensureCsrf()
     const response = await fetch(`${API_ROOT}${path}`, {
       method: 'POST',
       credentials: 'include',
-      headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
+      headers: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-XSRF-TOKEN': csrf } : {})
+      },
       body: JSON.stringify(payload),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     })

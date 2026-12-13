@@ -34,7 +34,8 @@ const ROLE_WORKSTATION: Record<Role, string> = {
   triage_nurse: '预检分诊与医技台',
   receptionist: '门诊服务与排班台',
   clinical_lead: '临床治理与循证中心',
-  ops_admin: '平台可观测与网关台'
+  ops_admin: '平台可观测与网关台',
+  unknown: '未授权'
 }
 
 export function WorkstationShell({

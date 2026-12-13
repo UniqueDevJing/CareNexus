@@ -11,7 +11,8 @@ import { Badge, Button, EmptyState, LoadingState, MetricTile, Panel, PanelHeader
 import { EvidencePanel } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
-export function OpsWorkstation() {
+export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
+  const canRunEval = user.isAdmin === true
   const { tab, setTab } = useRouteTab('/ops', 'traces')
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
   const [evalJobId, setEvalJobId] = useState<string | null>(null)
@@ -226,10 +227,10 @@ export function OpsWorkstation() {
                   variant="primary"
                   onClick={() => runEval.mutate()}
                   loading={runEval.isPending}
-                  disabled={evalStatus === 'RUNNING' || evalStatus === 'PENDING'}
+                  disabled={!canRunEval || evalStatus === 'RUNNING' || evalStatus === 'PENDING'}
                 >
                   <Play className="h-3.5 w-3.5" />
-                  {evalStatus === 'RUNNING' || evalStatus === 'PENDING' ? '评测进行中…' : '运行基准评测'}
+                  {!canRunEval ? '运营只读 · 无评测权限' : evalStatus === 'RUNNING' || evalStatus === 'PENDING' ? '评测进行中…' : '运行基准评测'}
                 </Button>
               }
             />

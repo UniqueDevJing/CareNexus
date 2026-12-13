@@ -509,10 +509,13 @@ class HospitalV2FlowTest {
         assertThrows(BizException.class, () -> knowledge.reviewDoc(
                 uploadId, "SOURCE_VERIFIED", "缺少来源", "admin", Map.of()));
 
-        Map<String, Object> verified = knowledge.reviewDoc(uploadId, "SOURCE_VERIFIED", "管理员核验", "admin",
+        // 来源登记与审核通过分离：先登记，再单独核验。
+        knowledge.reviewDoc(uploadId, "PENDING_REVIEW", "登记来源", "admin",
                 Map.of("sourceOrganization", "国家卫生健康委",
                         "sourceUrl", "https://www.nhc.gov.cn/example-guideline",
                         "sourceVersion", "2025版"));
+        Map<String, Object> verified = knowledge.reviewDoc(uploadId, "SOURCE_VERIFIED", "管理员核验", "admin",
+                Map.of());
         assertEquals("SOURCE_VERIFIED", verified.get("review_status"));
         assertEquals("国家卫生健康委", verified.get("source_organization"));
         assertEquals("https://www.nhc.gov.cn/example-guideline", verified.get("source_url"));

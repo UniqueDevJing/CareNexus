@@ -57,12 +57,12 @@ class AuthSecurityTest {
     @Test
     void loginIssuesHttpOnlySessionCookie() throws Exception {
         String body = json.createObjectNode().put("username", "patient").put("password", "123456").toString();
-        String cookie = mvc.perform(post("/api/auth/login")
+        var cookies = mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getHeader("Set-Cookie");
-        assertNotNull(cookie);
-        org.junit.jupiter.api.Assertions.assertTrue(cookie.contains("hospital_session=") && cookie.contains("HttpOnly"));
+                .andReturn().getResponse().getHeaders("Set-Cookie");
+        org.junit.jupiter.api.Assertions.assertTrue(cookies.stream()
+                .anyMatch(c -> c.contains("hospital_session=") && c.contains("HttpOnly")));
     }
 
     @Test
@@ -75,7 +75,10 @@ class AuthSecurityTest {
         var refresh = login.getResponse().getCookie("hospital_refresh");
         assertNotNull(refresh);
         assertEquals("hospital_refresh", refresh.getName());
-        var response = mvc.perform(post("/api/auth/refresh").cookie(refresh))
+        var csrf = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("XSRF-TOKEN");
+        var response = mvc.perform(post("/api/auth/refresh").cookie(refresh, csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse();
         assertNotNull(response.getCookie("hospital_session"));
@@ -100,12 +103,12 @@ class AuthSecurityTest {
                 .put("password", "qa-password-123")
                 .put("name", "注册测试患者")
                 .toString();
-        String cookie = mvc.perform(post("/api/auth/register")
+        var cookies = mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getHeader("Set-Cookie");
-        org.junit.jupiter.api.Assertions.assertNotNull(cookie);
-        org.junit.jupiter.api.Assertions.assertTrue(cookie.contains("hospital_session=") && cookie.contains("HttpOnly"));
+                .andReturn().getResponse().getHeaders("Set-Cookie");
+        org.junit.jupiter.api.Assertions.assertTrue(cookies.stream()
+                .anyMatch(c -> c.contains("hospital_session=") && c.contains("HttpOnly")));
     }
 
     @Test
@@ -116,11 +119,11 @@ class AuthSecurityTest {
 
     private String login(String username, String password) throws Exception {
         String body = json.createObjectNode().put("username", username).put("password", password).toString();
-        String response = mvc.perform(post("/api/auth/login")
+        var result = mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        JsonNode root = json.readTree(response);
-        return root.path("data").path("token").asText();
+                .andReturn();
+        // access token 只在 HttpOnly cookie 中，响应体不再返回。
+        return result.getResponse().getCookie("hospital_session").getValue();
     }
 }

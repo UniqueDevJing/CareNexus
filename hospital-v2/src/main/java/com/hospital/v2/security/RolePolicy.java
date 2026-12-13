@@ -14,7 +14,9 @@ public final class RolePolicy {
             case "frontdesk", "receptionist" -> "receptionist";
             case "clinical", "clinical_lead" -> "clinical_lead";
             case "doctor" -> "doctor";
-            default -> "patient";
+            case "patient" -> "patient";
+            // 未知角色 fail-closed：不得回退患者，capabilities 为空且无工作台。
+            default -> "unknown";
         };
     }
 
@@ -28,6 +30,10 @@ public final class RolePolicy {
             case "ops_admin" -> List.of("ops.overview.read", "ops.runs.read", "ops.audit.read", "ops.access.read");
             default -> List.of();
         };
+    }
+
+    public static boolean isKnown(String raw) {
+        return !"unknown".equals(canonical(raw));
     }
 
     public static String normalize(String raw) {

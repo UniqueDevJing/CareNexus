@@ -50,7 +50,7 @@ public class AuthController {
         String username = text(body.get("username"));
         String password = text(body.get("password"));
         Map<String, Object> row = db.queryOne(
-                "SELECT id,username,password,real_name,role,token_version FROM user_account WHERE username=:u",
+                "SELECT id,username,password,real_name,role,token_version,must_change_password FROM user_account WHERE username=:u",
                 Map.of("u", username));
         if (row == null || !passwords.matches(password, String.valueOf(row.get("password")))) {
             audit(username.isBlank() ? "anonymous" : username, "LOGIN_FAILED", "account:" + username,
@@ -60,9 +60,9 @@ public class AuthController {
         AuthPrincipal p = new AuthPrincipal(((Number) row.get("id")).longValue(), username,
                 String.valueOf(row.get("role")));
         int tokenVersion = number(row.get("token_version"));
-        Map<String, Object> out = response(p, String.valueOf(row.get("real_name")), tokenVersion);
-        setSessionCookie(response, String.valueOf(out.get("token")));
-        setRefreshCookie(response, tokens.issueRefresh(p, tokenVersion));
+        Map<String, Object> out = response(p, String.valueOf(row.get("real_name")), number(row.get("must_change_password")) == 1);
+        setSessionCookie(response, tokens.issue(p, tokenVersion));
+        setRefreshCookie(response, issueRefresh(p, tokenVersion));
         audit(username, "LOGIN_SUCCESS", "account:" + p.userId(), "role=" + p.role());
         return Result.ok(out);
     }
@@ -106,46 +106,133 @@ public class AuthController {
             throw new BizException("用户名已存在");
         }
         AuthPrincipal p = new AuthPrincipal(uid, username, "patient");
-        Map<String, Object> out = response(p, name, 0);
-        // 注册成功即建立同一 HttpOnly 会话，避免前端只能拿到响应 token 却无法进入受保护页面。
-        setSessionCookie(response, String.valueOf(out.get("token")));
-        setRefreshCookie(response, tokens.issueRefresh(p, 0));
+        Map<String, Object> out = response(p, name, false);
+        // 注册成功即建立同一 HttpOnly 会话；响应体不返回 access token。
+        setSessionCookie(response, tokens.issue(p, 0));
+        setRefreshCookie(response, issueRefresh(p, 0));
         return Result.ok(out);
+    }
+
+    /** 供前端在登录前取得 XSRF-TOKEN cookie（双提交 CSRF）。 */
+    @GetMapping("/csrf")
+    public Result<?> csrf() {
+        return Result.ok(Map.of("csrf", true));
     }
 
     @GetMapping("/me")
     public Result<?> me(@AuthenticationPrincipal AuthPrincipal p) {
-        Map<String, Object> row = db.queryOne("SELECT real_name, token_version FROM user_account WHERE id=:id", Map.of("id", p.userId()));
-        return Result.ok(response(p, row == null ? p.username() : String.valueOf(row.get("real_name")), row == null ? 0 : number(row.get("token_version"))));
+        // 角色以库中当前值为准且不签发新 access token；降权后前端据此切换/拒绝工作台。
+        Map<String, Object> row = db.queryOne(
+                "SELECT username, real_name, role, must_change_password FROM user_account WHERE id=:id",
+                Map.of("id", p.userId()));
+        if (row == null) throw new BizException(401, "账号不存在或已失效");
+        AuthPrincipal current = new AuthPrincipal(p.userId(), String.valueOf(row.get("username")),
+                String.valueOf(row.get("role")));
+        return Result.ok(response(current, String.valueOf(row.get("real_name")),
+                number(row.get("must_change_password")) == 1));
+    }
+
+    /** 临时密码首次登录强制改密：校验旧密码后清标记并撤销旧令牌、签发新会话。 */
+    @PostMapping("/change-password")
+    public Result<?> changePassword(@RequestBody Map<String, Object> body,
+                                    @AuthenticationPrincipal AuthPrincipal p,
+                                    HttpServletResponse response) {
+        if (p == null) throw new BizException(401, "未登录或登录已过期");
+        String current = text(body.get("currentPassword"));
+        String next = text(body.get("newPassword"));
+        int bytes = next.getBytes(StandardCharsets.UTF_8).length;
+        if (next.length() < 8 || next.length() > 72 || bytes > 72) {
+            throw new BizException("新密码需为 8-72 个字符且 UTF-8 字节数不超过 72");
+        }
+        Map<String, Object> row = db.queryOne("SELECT password, role, real_name FROM user_account WHERE id=:id",
+                Map.of("id", p.userId()));
+        if (row == null || !passwords.matches(current, String.valueOf(row.get("password")))) {
+            throw new BizException("当前密码不正确");
+        }
+        if (passwords.matches(next, String.valueOf(row.get("password")))) {
+            throw new BizException("新密码不能与当前密码相同");
+        }
+        db.update("UPDATE user_account SET password=:pw, must_change_password=0, token_version=token_version+1 WHERE id=:id",
+                Map.of("pw", passwords.encode(next), "id", p.userId()));
+        revokeAllRefresh(p.userId());
+        Map<String, Object> fresh = db.queryOne("SELECT token_version FROM user_account WHERE id=:id",
+                Map.of("id", p.userId()));
+        AuthPrincipal principal = new AuthPrincipal(p.userId(), p.username(), String.valueOf(row.get("role")));
+        setSessionCookie(response, tokens.issue(principal, number(fresh.get("token_version"))));
+        setRefreshCookie(response, issueRefresh(principal, number(fresh.get("token_version"))));
+        audit(p.username(), "PASSWORD_CHANGED", "account:" + p.userId(), "must_change cleared");
+        return Result.ok(response(principal, String.valueOf(row.get("real_name")), false));
     }
 
     @PostMapping("/logout")
     public Result<?> logout(HttpServletResponse response, @AuthenticationPrincipal AuthPrincipal principal) {
         if (principal != null) {
             db.update("UPDATE user_account SET token_version=token_version+1 WHERE id=:id", Map.of("id", principal.userId()));
+            revokeAllRefresh(principal.userId());
         }
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie("").maxAge(0).build().toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie("").maxAge(0).build().toString());
         return Result.ok();
     }
 
-    /** 用 HttpOnly refresh cookie 换取短时 access cookie，前端不接触 refresh token。 */
+    /** 用 HttpOnly refresh cookie 换取短时 access cookie：单次轮换、重放撤销整户、角色重查。 */
     @PostMapping("/refresh")
     public Result<?> refresh(@CookieValue(value = "hospital_refresh", required = false) String refreshToken,
                              HttpServletResponse response) {
         if (refreshToken == null || refreshToken.isBlank()) throw new BizException(401, "刷新令牌不存在或已失效");
-        AuthPrincipal p;
-        try { p = tokens.verifyRefresh(refreshToken); }
-        catch (IllegalArgumentException e) { throw new BizException(401, "刷新令牌不存在或已失效"); }
-        Map<String, Object> account = db.queryOne("SELECT real_name, token_version FROM user_account WHERE id=:id", Map.of("id", p.userId()));
+        AuthPrincipal claimed;
+        String jti;
+        try {
+            claimed = tokens.verifyRefresh(refreshToken);
+            jti = tokens.refreshId(refreshToken);
+        } catch (IllegalArgumentException e) { throw new BizException(401, "刷新令牌不存在或已失效"); }
+        if (jti.isBlank()) throw new BizException(401, "刷新令牌不存在或已失效");
+        Map<String, Object> stored = db.queryOne(
+                "SELECT user_id, status FROM refresh_token WHERE jti_hash=:h",
+                Map.of("h", crypto.sha256(jti)));
+        if (stored == null) throw new BizException(401, "刷新令牌不存在或已失效");
+        long userId = ((Number) stored.get("user_id")).longValue();
+        if (!"ACTIVE".equals(String.valueOf(stored.get("status")))) {
+            // 已消费/已撤销的 refresh 再次出现即重放：撤销该用户全部 refresh 并递增令牌版本。
+            revokeAllRefresh(userId);
+            db.update("UPDATE user_account SET token_version=token_version+1 WHERE id=:id", Map.of("id", userId));
+            audit(claimed.username(), "REFRESH_REPLAY", "account:" + userId, "all refresh tokens revoked");
+            throw new BizException(401, "刷新令牌不存在或已失效");
+        }
+        Map<String, Object> account = db.queryOne(
+                "SELECT username, real_name, role, token_version, must_change_password FROM user_account WHERE id=:id",
+                Map.of("id", userId));
         if (account == null) throw new BizException(401, "账号不存在或已失效");
         int tokenVersion = number(account.get("token_version"));
-        try { p = tokens.verifyRefresh(refreshToken, tokenVersion); }
+        try { tokens.verifyRefresh(refreshToken, tokenVersion); }
         catch (IllegalArgumentException e) { throw new BizException(401, "刷新令牌不存在或已失效"); }
-        Map<String, Object> out = response(p, String.valueOf(account.get("real_name")), tokenVersion);
-        setSessionCookie(response, String.valueOf(out.get("token")));
-        setRefreshCookie(response, tokens.issueRefresh(p, tokenVersion));
-        return Result.ok(Map.of("token", out.get("token"), "expiresIn", cookieMaxAgeSeconds));
+        int consumed = db.update(
+                "UPDATE refresh_token SET status='CONSUMED', consumed_time=CURRENT_TIMESTAMP "
+                        + "WHERE jti_hash=:h AND status='ACTIVE'",
+                Map.of("h", crypto.sha256(jti)));
+        if (consumed == 0) throw new BizException(401, "刷新令牌不存在或已失效");
+        // 角色以库中当前值为准，降权在刷新时即时生效。
+        AuthPrincipal p = new AuthPrincipal(userId, String.valueOf(account.get("username")),
+                String.valueOf(account.get("role")));
+        setSessionCookie(response, tokens.issue(p, tokenVersion));
+        setRefreshCookie(response, issueRefresh(p, tokenVersion));
+        Map<String, Object> out = response(p, String.valueOf(account.get("real_name")),
+                number(account.get("must_change_password")) == 1);
+        out.put("expiresIn", cookieMaxAgeSeconds);
+        return Result.ok(out);
+    }
+
+    /** 签发 refresh 并登记 jti 哈希，服务端可单次消费与整户撤销。 */
+    private String issueRefresh(AuthPrincipal p, int tokenVersion) {
+        String jti = java.util.UUID.randomUUID().toString();
+        db.insert("INSERT INTO refresh_token(user_id, jti_hash, status) VALUES (:uid,:h,'ACTIVE')",
+                Map.of("uid", p.userId(), "h", crypto.sha256(jti)));
+        return tokens.issueRefresh(p, tokenVersion, jti);
+    }
+
+    private void revokeAllRefresh(long userId) {
+        db.update("UPDATE refresh_token SET status='REVOKED' WHERE user_id=:id AND status='ACTIVE'",
+                Map.of("id", userId));
     }
 
     private void setSessionCookie(HttpServletResponse response, String token) {
@@ -174,9 +261,11 @@ public class AuthController {
                 .maxAge(token.isBlank() ? 0 : refreshCookieMaxAgeSeconds);
     }
 
-    private Map<String, Object> response(AuthPrincipal p, String name, int tokenVersion) {
+    private Map<String, Object> response(AuthPrincipal p, String name, boolean mustChangePassword) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("token", tokens.issue(p, tokenVersion)); out.put("userId", p.userId());
+        // access token 只经 HttpOnly cookie 下发，响应体不返回。
+        out.put("userId", p.userId());
+        out.put("mustChangePassword", mustChangePassword);
         out.put("username", p.username()); out.put("name", name); out.put("role", p.role());
         out.put("workspaceRole", RolePolicy.canonical(p.role()));
         out.put("capabilities", RolePolicy.capabilities(p.role()));

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -6,7 +6,7 @@ import { create } from 'zustand'
 import { api } from './lib/api'
 import { canonicalRole, workspaceFor } from './app/workspaces'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { LoadingState } from './components/ui/primitives'
+import { Button, Field, Input, LoadingState, Panel } from './components/ui/primitives'
 import { AuthWorkstation } from './workstations/AuthWorkstation'
 import { WorkstationShell } from './workstations/WorkstationShell'
 import { useCareSize, useTheme } from './console/theme'
@@ -28,6 +28,7 @@ type AuthPayload = {
   role?: string
   workspaceRole?: string
   capabilities?: string[]
+  mustChangePassword?: boolean
 }
 
 function toUser(data: AuthPayload): User {
@@ -36,7 +37,8 @@ function toUser(data: AuthPayload): User {
     name: data.name || data.real_name || data.username,
     role: canonicalRole(data.workspaceRole || data.role),
     capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
-    isAdmin: String(data.role || '').toLowerCase() === 'admin'
+    isAdmin: String(data.role || '').toLowerCase() === 'admin',
+    mustChangePassword: data.mustChangePassword === true
   }
 }
 
@@ -51,7 +53,8 @@ function readUser(): User | null {
       name: parsed.name || parsed.real_name || parsed.username,
       role: canonicalRole(parsed.workspaceRole || parsed.role),
       capabilities: Array.isArray(parsed.capabilities) ? parsed.capabilities : [],
-      isAdmin: parsed.isAdmin === true
+      isAdmin: parsed.isAdmin === true,
+      mustChangePassword: parsed.mustChangePassword === true
     }
   } catch {
     return null
@@ -81,7 +84,7 @@ export default function App() {
 
   const handleSignedIn = (user: User) => {
     setUser(user)
-    navigate(workspaceFor(user.role).nav[0].path, { replace: true })
+    navigate(user.role === 'unknown' ? '/' : workspaceFor(user.role).nav[0].path, { replace: true })
   }
 
   return (
@@ -118,6 +121,7 @@ function Protected() {
       server.name !== user.name ||
       server.username !== user.username ||
       server.isAdmin !== user.isAdmin ||
+      server.mustChangePassword !== user.mustChangePassword ||
       capsChanged
     ) {
       setUser(server)
@@ -136,6 +140,20 @@ function Protected() {
 
   if (!user) return <Navigate to="/login" replace />
   if (me.isLoading && !me.data) return <LoadingState label="正在验证临床工作台授权…" />
+  if (user.role === 'unknown') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-ink">
+        <Panel className="w-full max-w-md space-y-4 p-8">
+          <h1 className="text-lg font-semibold">账号角色未授权</h1>
+          <p className="text-sm text-muted">当前账号角色不在系统授权范围内，无法进入任何工作台。请联系管理员核对角色配置。</p>
+          <Button variant="primary" onClick={() => void handleLogout()}>退出登录</Button>
+        </Panel>
+      </div>
+    )
+  }
+  if (user.mustChangePassword) {
+    return <ChangePasswordGate user={user} onDone={setUser} onLogout={() => void handleLogout()} />
+  }
 
   const handleLogout = async () => {
     await api.post('/auth/logout').catch(() => {})
@@ -188,7 +206,7 @@ function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
             <Route path="/care" element={<Navigate to="/care/triage" replace />} />
             <Route path="/care/:tab" element={<Gate user={user} role="patient"><PatientWorkstation /></Gate>} />
             <Route path="/ops" element={<Navigate to="/ops/traces" replace />} />
-            <Route path="/ops/:tab" element={<Gate user={user} role="ops_admin"><OpsWorkstation /></Gate>} />
+            <Route path="/ops/:tab" element={<Gate user={user} role="ops_admin"><OpsWorkstation user={user} /></Gate>} />
             <Route path="/clinical" element={<Navigate to="/clinical/evidence" replace />} />
             <Route path="/clinical/:tab" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
 
@@ -206,4 +224,43 @@ function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
 
 function Gate({ user, role, children }: { user: User; role: Role; children: ReactNode }) {
   return user.role === role ? <>{children}</> : <Navigate to={workspaceFor(user.role).nav[0].path} replace />
+}
+
+
+/** 临时密码首次登录强制改密：改密完成前不进入工作台。 */
+function ChangePasswordGate({ user, onDone, onLogout }: { user: User; onDone: (u: User) => void; onLogout: () => void }) {
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api.post<AuthPayload>('/auth/change-password', { currentPassword: current, newPassword: next })
+      onDone({ ...toUser(data), username: user.username })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '改密失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-ink">
+      <Panel className="w-full max-w-md space-y-4 p-8">
+        <h1 className="text-lg font-semibold">首次登录请修改临时密码</h1>
+        <Field label="当前临时密码" required>
+          <Input type="password" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" />
+        </Field>
+        <Field label="新密码（8-72 位）" required>
+          <Input type="password" value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password" />
+        </Field>
+        {error ? <p className="text-sm text-critical" role="alert">{error}</p> : null}
+        <div className="flex gap-2">
+          <Button variant="primary" loading={busy} disabled={!current || next.length < 8} onClick={() => void submit()}>修改密码</Button>
+          <Button onClick={onLogout}>退出登录</Button>
+        </div>
+      </Panel>
+    </div>
+  )
 }

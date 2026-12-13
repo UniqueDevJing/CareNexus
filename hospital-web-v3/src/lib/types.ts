@@ -1,6 +1,6 @@
 export type Row = Record<string, unknown>
 
-export type Role = 'patient' | 'receptionist' | 'triage_nurse' | 'doctor' | 'clinical_lead' | 'ops_admin'
+export type Role = 'patient' | 'receptionist' | 'triage_nurse' | 'doctor' | 'clinical_lead' | 'ops_admin' | 'unknown'
 
 export type User = {
   username: string
@@ -8,6 +8,7 @@ export type User = {
   role: Role
   capabilities: string[]
   isAdmin?: boolean
+  mustChangePassword?: boolean
 }
 
 export const asRows = (value: unknown): Row[] => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') as Row[] : []

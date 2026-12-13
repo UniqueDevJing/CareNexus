@@ -107,4 +107,4 @@ export const canonicalRole = (value: unknown): Role =>
     frontdesk: 'receptionist',
     clinical: 'clinical_lead',
     clinical_lead: 'clinical_lead'
-  } as Record<string, Role>)[String(value || '').trim().toLowerCase()] ?? 'patient'
+  } as Record<string, Role>)[String(value || '').trim().toLowerCase()] ?? 'unknown'
