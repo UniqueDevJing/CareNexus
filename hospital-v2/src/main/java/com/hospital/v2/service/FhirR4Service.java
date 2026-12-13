@@ -1,5 +1,6 @@
 package com.hospital.v2.service;
 
+import com.hospital.v2.common.BizException;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.security.AuthPrincipal;
 import org.springframework.stereotype.Service;
@@ -20,9 +21,11 @@ import java.util.Map;
 @Service
 public class FhirR4Service {
     private final Db db;
+    private final PaymentService payments;
 
-    public FhirR4Service(Db db) {
+    public FhirR4Service(Db db, PaymentService payments) {
         this.db = db;
+        this.payments = payments;
     }
 
     public Map<String, Object> capabilityStatement() {
@@ -119,6 +122,11 @@ public class FhirR4Service {
     }
 
     public Map<String, Object> simulateHisSync(AuthPrincipal principal) {
+        // HIS 同步是演练写端点（写审计、冒充同步完成），仅演示环境可用；
+        // 只读 FHIR 映射（metadata/Slot/Appointment）不受门禁影响。
+        if (!payments.isDemoModeEffective()) {
+            throw new BizException(403, "HIS/FHIR 同步演练仅在显式演示环境可用，当前环境已禁用");
+        }
         long t0 = System.currentTimeMillis();
         Map<String, Object> slots = slotBundle(null);
         Map<String, Object> appts = appointmentBundle();

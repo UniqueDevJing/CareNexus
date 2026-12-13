@@ -30,6 +30,7 @@ public class WaitlistService {
         if (!ScheduleAvailabilityPolicy.isBookable(workDate, period)) {
             throw new BizException("目标时段已过预约截止时间，请选择后续时段");
         }
+        assertNotRedFlagBypass(patientId, suggestionId, departmentId);
         Map<String, Object> existing = db.queryOne(
                 "SELECT id, status FROM schedule_waitlist WHERE patient_id=:patient AND department_id=:dept "
                         + "AND work_date=:date AND period=:period AND status IN ('WAITING','PROMOTED') LIMIT 1",
@@ -88,6 +89,32 @@ public class WaitlistService {
         db.update("UPDATE schedule_waitlist SET status='PROMOTED', update_time=CURRENT_TIMESTAMP, "
                         + "note='已有余号释放或医生加号，请尽快返回导诊台选号预约' WHERE id=:id AND status='WAITING'",
                 Map.of("id", next.get("id")));
+    }
+
+    /**
+     * 红旗/危机患者不得经候补绕过危机锁定走普通门诊：候补必须绑定本人已确认、
+     * 非红旗的分诊建议；红旗建议仅可候补急诊科（与人工复核 CONFIRM 口径一致）。
+     */
+    private void assertNotRedFlagBypass(long patientId, Long suggestionId, long departmentId) {
+        if (suggestionId == null) {
+            throw new BizException("候补必须绑定已确认的分诊建议，请先完成分诊");
+        }
+        Map<String, Object> sug = db.queryOne(
+                "SELECT patient_id, status, red_flag FROM triage_suggestion WHERE id=:id",
+                Map.of("id", suggestionId));
+        if (sug == null || !String.valueOf(patientId).equals(String.valueOf(sug.get("patient_id")))) {
+            throw new BizException("无权使用其他患者的分诊建议候补");
+        }
+        if (!"CONFIRMED".equals(String.valueOf(sug.get("status")))) {
+            throw new BizException("分诊建议尚未确认，暂不能候补，请等待人工复核");
+        }
+        if (sug.get("red_flag") instanceof Number red && red.intValue() == 1) {
+            Map<String, Object> dept = db.queryOne("SELECT code FROM department WHERE id=:id",
+                    Map.of("id", departmentId));
+            if (dept == null || !"emerg".equalsIgnoreCase(String.valueOf(dept.get("code")))) {
+                throw new BizException("命中危急征象的患者不能候补普通门诊，请按急诊指引就诊");
+            }
+        }
     }
 
     /** 统计各科室当日及近 7 日号源饱和度与候补积压，供服务台与医生端协同扩容。 */

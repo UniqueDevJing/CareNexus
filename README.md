@@ -181,7 +181,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | 模拟充值 | 余额直接入账，不产生真实资金 | `HOSPITAL_DEMO_MODE` | 开启（界面标注「模拟充值（演示）」） | 禁止：开启即启动失败，接口返回 403 |
 | 支付沙箱 | 沙箱创建/回调自结算，HMAC 签名绑定金额/过期/nonce | `HOSPITAL_DEMO_MODE` | 开启 | 禁止：同上，HMAC 密钥不能单独启用 |
-| HIS / FHIR R4 对接 | 排班/预约映射为 FHIR 资源 + HIS 同步演练，非真实医院 HIS | 无独立开关 | 可用（模拟演练） | 未接真实 HIS 前不得宣称已对接；上线前须禁用演练端点或替换为真实接口 |
+| HIS / FHIR R4 对接 | 排班/预约映射为 FHIR 资源（只读）+ HIS 同步演练（写端点），非真实医院 HIS | 同步演练随 `HOSPITAL_DEMO_MODE` | 可用（模拟演练） | 同步演练接口返回 403；只读映射保留。未接真实 HIS 前不得宣称已对接 |
 | LLM Mock | 确定性离线模型脚本驱动 ReAct，非真实模型推理 | `LLM_MODE=mock` + `CARENEXUS_ALLOW_MOCK_PROVIDER` | 允许 | 禁止：必须 `LLM_MODE=real` + HTTPS 模型端点，否则启动失败 |
 | 演示排班自愈 | 为无未来号源的医生自动补 7 日 AM/PM 号源，并补齐演示角色账号 | `HOSPITAL_SEED_DEMO_SCHEDULES` | 显式开启才执行 | 禁止：默认关闭，开启即启动失败；真实排班来自医院排班系统 |
 | 合成数据 / 演示账号种子 | 空库导入 `schema.sql` + `data.sql`（含公开弱口令账号） | `HOSPITAL_SEED_DEMO_DATA` | 显式开启才导入 | 禁止：默认关闭且开启即启动失败；空库拒绝启动，须导入审批后的医院基础数据 |

@@ -35,7 +35,8 @@ public class ClinicalOrderService {
         long patientId = requiredId(body, "patientId");
         assertDoctorRegistration(registrationId, patientId, doctorId);
         String name = requiredText(body, "itemName", 128);
-        BigDecimal fee = amount(body.get("fee"));
+        // 检查费用必填且 >0：0 元单的账单无法支付、永不进入护士队列
+        BigDecimal fee = positiveAmount(body.get("fee"), "检查费用");
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("registration", registrationId); p.put("patient", patientId); p.put("doctor", doctorId);
         p.put("code", text(body.get("itemCode"))); p.put("name", name); p.put("fee", fee);

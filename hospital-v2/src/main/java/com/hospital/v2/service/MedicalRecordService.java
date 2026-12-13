@@ -103,6 +103,15 @@ public class MedicalRecordService {
         if (payment == null || !"PAID".equals(String.valueOf(payment.get("payment_status")))) {
             throw new BizException("挂号费用尚未支付，不能完成接诊");
         }
+        // 与 finishVisit 同口径：签署归档必须有诊断与处理意见，草稿保存不受影响
+        Map<String, Object> record = db.queryOne(
+                "SELECT diagnosis, treatment FROM medical_record WHERE id=:id AND registration_id=:registration AND status='DRAFT' FOR UPDATE",
+                Map.of("id", recordId, "registration", registrationId));
+        if (record == null) throw new BizException("病历不存在、挂号不匹配或已提交");
+        if (record.get("diagnosis") == null || String.valueOf(record.get("diagnosis")).isBlank()
+                || record.get("treatment") == null || String.valueOf(record.get("treatment")).isBlank()) {
+            throw new BizException("请补全诊断与处理意见后再签署归档");
+        }
         int aff = db.update("UPDATE medical_record SET status='SUBMITTED' WHERE id=:id AND registration_id=:registration AND status='DRAFT'",
                 Map.of("id", recordId, "registration", registrationId));
         if (aff == 0) throw new BizException("病历不存在、挂号不匹配或已提交");

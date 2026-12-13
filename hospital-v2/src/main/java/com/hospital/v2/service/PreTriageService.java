@@ -266,8 +266,8 @@ public class PreTriageService {
         if (session != null && session.get("patient_id") instanceof Number patientId) {
             sb.append("【就诊人档案】性别：").append(session.getOrDefault("gender", "未知"))
                     .append("，年龄：").append(session.getOrDefault("age", "未知"))
-                    .append("，既往史：").append(session.getOrDefault("past_history", "无"))
-                    .append("，过敏史：").append(session.getOrDefault("allergic_history", "无"));
+                    .append("，既往史：").append(recordedOrNot(session.get("past_history")))
+                    .append("，过敏史：").append(recordedOrNot(session.get("allergic_history")));
             if ("1".equals(String.valueOf(session.get("is_pregnant")))) {
                 sb.append("，妊娠期（孕").append(session.getOrDefault("gestational_weeks", "?")).append("周）");
             }
@@ -426,5 +426,11 @@ public class PreTriageService {
             appendUser(sessionId, supplemental);
         }
         return String.join("，", statements);
+    }
+
+    /** 档案字段缺失只代表未记录，拼进 prompt 时不得冒充阴性事实（“无”）。 */
+    private static String recordedOrNot(Object value) {
+        String text = value == null ? "" : String.valueOf(value).trim();
+        return text.isBlank() || "—".equals(text) ? "未记录" : text;
     }
 }

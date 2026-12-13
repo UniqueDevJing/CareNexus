@@ -64,7 +64,7 @@ class ConcurrencyAndRecordTest {
     }
     @Test void record_is_unique_and_submission_locks_both_record_and_visit() {
         long registration=db.insert("INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) VALUES(1,1,1,1,:date,'PM','PAID','PAID')",Map.of("date",LocalDate.now().plusDays(101)));
-        Map<String,Object> body=new HashMap<>(Map.of("registration_id",registration,"patient_id",1,"doctor_id",1,"chief_complaint","测试"));
+        Map<String,Object> body=new HashMap<>(Map.of("registration_id",registration,"patient_id",1,"doctor_id",1,"chief_complaint","测试","diagnosis","上呼吸道感染","treatment","对症处理"));
         long id=records.saveDraft(body);
         assertEquals(id, records.saveDraft(body), "重复保存同一挂号草稿应幂等更新，而不是创建第二份病历");
         records.submit(id,registration);

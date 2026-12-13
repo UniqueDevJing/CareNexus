@@ -605,6 +605,12 @@ export function PatientWorkstation() {
                   />
                   <div className="space-y-3 p-4">
                     <p className="text-xs leading-relaxed text-ink-secondary">{asText(suggestion.reason)}</p>
+                    {suggestionStatus === 'NEED_MORE_INFO' && asRawText(suggestion.manual_question) ? (
+                      <div role="alert" className="rounded border border-caution-line bg-caution-wash p-3 text-xs font-medium text-caution">
+                        临床团队需要您补充：{asText(suggestion.manual_question)}
+                        <div className="mt-1 font-normal">请在上方预问诊对话中回复补充信息，回复后将重新进入人工复核。</div>
+                      </div>
+                    ) : null}
                     {asNumber(suggestion.red_flag) === 1 && asRawText(suggestion.red_flag_advice) ? (
                       <div className="rounded border border-critical-line bg-critical-wash p-3 text-xs font-medium text-critical">
                         危急处置指引：{asText(suggestion.red_flag_advice)}

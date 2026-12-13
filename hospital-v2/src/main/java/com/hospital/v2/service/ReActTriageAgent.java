@@ -90,8 +90,8 @@ public class ReActTriageAgent {
             Map<String, Object> p = prefetched.patientProfile();
             sb.append("【已预取患者档案】性别：").append(p.getOrDefault("gender", "未知"))
                     .append("，年龄：").append(p.getOrDefault("age", "未知"))
-                    .append("，既往史：").append(p.getOrDefault("past_history", "无"))
-                    .append("，过敏史：").append(p.getOrDefault("allergic_history", "无"));
+                    .append("，既往史：").append(recordedOrNot(p.get("past_history")))
+                    .append("，过敏史：").append(recordedOrNot(p.get("allergic_history")));
             if ("1".equals(String.valueOf(p.get("is_pregnant")))) {
                 sb.append("，妊娠期（孕").append(p.getOrDefault("gestational_weeks", "?")).append("周）");
             }
@@ -733,5 +733,11 @@ public class ReActTriageAgent {
         if (o == null) return d;
         if (o instanceof Number) return ((Number) o).longValue();
         try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return d; }
+    }
+
+    /** 档案字段缺失只代表未记录，拼进 prompt 时不得冒充阴性事实（“无”）。 */
+    private static String recordedOrNot(Object value) {
+        String text = value == null ? "" : String.valueOf(value).trim();
+        return text.isBlank() || "—".equals(text) ? "未记录" : text;
     }
 }
