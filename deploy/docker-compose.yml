@@ -1,3 +1,7 @@
+# 真实生产姿态的 Compose（默认 CARENEXUS_ENV=production）：演示/种子/Mock 默认全关，
+# AUTH_COOKIE_SECURE 必须为 true 且入口为 HTTPS，否则后端拒绝启动。
+# 当前公网入口是 validation 隔离演示（见 README/部署指南），不是本文件的默认姿态；
+# 若用本文件跑演示，必须显式设 CARENEXUS_ENV=validation 并逐项开启演示开关。
 services:
   mysql:
     image: mysql:8.0
@@ -32,18 +36,23 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
       CARENEXUS_AES_KEY: "${CARENEXUS_AES_KEY:?Set CARENEXUS_AES_KEY explicitly}"
-      # Must be set explicitly: use false for the bundled HTTP demo, true only behind HTTPS.
+      # Must be set explicitly: true behind HTTPS (required for production);
+      # false only for a validation demo on plain HTTP, otherwise startup is rejected.
       AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:?Set AUTH_COOKIE_SECURE explicitly}"
       LLM_MODE: ${LLM_MODE:-real}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
       LLM_API_KEY: "${LLM_API_KEY:?Set LLM_API_KEY explicitly}"
       LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-qwen-flash}
       LLM_EMBEDDING_MODEL: ${LLM_EMBEDDING_MODEL:-text-embedding-v3}
+      # 环境身份：默认真实生产姿态。仅隔离演示可显式设 CARENEXUS_ENV=validation，
+      # 此时才允许 demo-mode/演示种子/HTTP Cookie；非 validation 开启任一演示开关都会启动失败。
+      CARENEXUS_ENV: ${CARENEXUS_ENV:-production}
       # Demo data is opt-in. Production remains fail-closed on an empty volume.
       HOSPITAL_SEED_DEMO_DATA: ${HOSPITAL_SEED_DEMO_DATA:-false}
-      HOSPITAL_SEED_DEMO_SCHEDULES: ${HOSPITAL_SEED_DEMO_SCHEDULES:-true}
+      HOSPITAL_SEED_DEMO_SCHEDULES: ${HOSPITAL_SEED_DEMO_SCHEDULES:-false}
       # Simulated recharge/payment: demo only, production startup rejects true.
       HOSPITAL_DEMO_MODE: ${HOSPITAL_DEMO_MODE:-false}
+      CARENEXUS_ALLOW_MOCK_PROVIDER: ${CARENEXUS_ALLOW_MOCK_PROVIDER:-false}
     expose:
       - "18092"
     healthcheck:

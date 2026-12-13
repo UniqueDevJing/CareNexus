@@ -36,10 +36,18 @@ public class NurseController {
     @GetMapping("/agent-tasks")
     public Result<?> agentTasks() { return Result.ok(episodes.clinicalTasks()); }
 
+    @PostMapping("/agent-tasks/claim")
+    public Result<?> claimAgentTask(@RequestParam long taskId,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        episodes.claimClinicalTask(taskId, principal == null ? 0L : principal.userId());
+        return Result.ok(Map.of("taskId", taskId, "status", "IN_PROGRESS"));
+    }
+
     @PostMapping("/agent-tasks/complete")
     public Result<?> completeAgentTask(@RequestParam long taskId,
+                                       @RequestParam(required = false) String dispositionNote,
                                        @AuthenticationPrincipal AuthPrincipal principal) {
-        episodes.completeClinicalTaskById(taskId, principal == null ? 0L : principal.userId());
+        episodes.completeClinicalTaskById(taskId, principal == null ? 0L : principal.userId(), dispositionNote);
         return Result.ok(Map.of("taskId", taskId, "status", "DONE"));
     }
 

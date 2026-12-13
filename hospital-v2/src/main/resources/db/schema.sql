@@ -581,7 +581,9 @@ CREATE TABLE agent_task (
     assigned_id     BIGINT,
     due_time        DATETIME,
     create_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    claim_time      DATETIME,
     complete_time   DATETIME,
+    disposition_note VARCHAR(512),
     PRIMARY KEY (id),
     KEY idx_agent_task_episode (episode_id, status),
     KEY idx_agent_task_role (assigned_role, status)

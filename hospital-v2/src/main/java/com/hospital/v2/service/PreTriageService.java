@@ -40,7 +40,7 @@ public class PreTriageService {
                     + "关节|腰痛|皮疹|湿疹|荨麻疹|鼻塞|咽痛|嗓子疼|耳鸣|麻木|疼痛|不适|症状|出血|气促|喘|发热|发烧|"
                     + "肚子疼|胃痛|胃胀|反酸|烧心|拉肚子|拉稀|便血|尿频|尿痛|抽搐|烫伤|眼痛|眼红|视力模糊|痛经)");
     private static final Pattern PRIORITY_SAFETY = Pattern.compile(
-            "(自杀|不想活|自残|伤害自己|孕期出血|怀孕出血|车祸|交通事故|昏迷|中毒|呼吸困难|胸痛|偏瘫|意识丧失|服药过量|药物过量|(?:过量服用|大量服用|吞服大量|吞了大量)安眠药|安眠药(?:服用过量|吃多了|吃了一把)|农药|烫伤|溺水|动物咬伤|幻觉|妄想)");
+            "(自杀|不想活|(?<!不)想死|活不下去|割腕|跳楼|上吊|轻生|自残|伤害自己|孕期出血|怀孕出血|车祸|交通事故|昏迷|中毒|呼吸困难|胸痛|胸口剧痛|心口剧痛|偏瘫|意识丧失|服药过量|药物过量|(?:过量服用|大量服用|吞服大量|吞了大量)安眠药|安眠药(?:服用过量|吃多了|吃了一把)|农药|烫伤|溺水|动物咬伤|幻觉|妄想)");
     private static final String NEXT_STEP_REPLY = "我已记录你提供的信息。下一步请点击右侧「开始风险分流」，系统才会核对就诊方向和当前号源；目前还没有生成分流建议。";
     private static final String CRISIS_REPLY = "你提到的情况需要立刻由专业人员接手，请不要独自承受。"
             + "请立即拨打 120 急救电话或前往就近急诊；如需心理援助，可拨打全国统一心理援助热线 12356。"
@@ -49,16 +49,23 @@ public class PreTriageService {
     private final Db db;
     private final CareCaseFactService facts;
     private final LlmGateway llm;
+    private final CareEpisodeService episodes;
 
     public PreTriageService(Db db, CareCaseFactService facts) {
-        this(db, facts, null);
+        this(db, facts, null, null);
     }
 
-    @Autowired
     public PreTriageService(Db db, CareCaseFactService facts, LlmGateway llm) {
+        this(db, facts, llm, null);
+    }
+
+    // CareEpisodeService 只依赖 Db，注入此处不构成循环依赖。
+    @Autowired
+    public PreTriageService(Db db, CareCaseFactService facts, LlmGateway llm, CareEpisodeService episodes) {
         this.db = db;
         this.facts = facts;
         this.llm = llm;
+        this.episodes = episodes;
     }
 
     public long startSession(Long patientId) {
@@ -135,7 +142,7 @@ public class PreTriageService {
                                java.util.function.Consumer<Throwable> onError) {
         if (isLocked(sessionId)) return false;
         if (hasPrioritySafetySignal(userText)) {
-            appendAssistant(sessionId, CRISIS_REPLY);
+            handleCrisisSignal(sessionId, userText);
             onToken.accept(CRISIS_REPLY);
             onComplete.accept(CRISIS_REPLY);
             return true;
@@ -191,7 +198,7 @@ public class PreTriageService {
     public String generateReply(long sessionId, String userText) {
         if (isLocked(sessionId)) return "本次预问诊已结束并生成分诊建议，如需继续请咨询医生。";
         if (hasPrioritySafetySignal(userText)) {
-            appendAssistant(sessionId, CRISIS_REPLY);
+            handleCrisisSignal(sessionId, userText);
             return CRISIS_REPLY;
         }
         Readiness readiness = assessReadiness(sessionId, userText);
@@ -298,6 +305,21 @@ public class PreTriageService {
 
     public boolean hasPrioritySafetySignal(String text) {
         return NegationAwareMatcher.firstPositive(text, PRIORITY_SAFETY) != null;
+    }
+
+    /**
+     * 危机命中后的完整闭环：先给患者危机提示，再建临床接管任务并锁会话。
+     * 任务 detail 只带命中的信号词（脱敏），不带患者原文全文；
+     * 即使建任务失败也必须锁会话，异常继续上抛不吞错。
+     */
+    private void handleCrisisSignal(long sessionId, String userText) {
+        appendAssistant(sessionId, CRISIS_REPLY);
+        String signal = NegationAwareMatcher.firstPositive(userText, PRIORITY_SAFETY);
+        try {
+            if (episodes != null) episodes.onCrisisSignal(sessionId, signal == null ? "危机信号" : signal);
+        } finally {
+            lock(sessionId, "危机接管：预问诊命中危机信号，已转临床人工接管，请拨打 120 或心理援助热线 12356");
+        }
     }
 
     private boolean hasPositivePrimarySymptom(String text) {

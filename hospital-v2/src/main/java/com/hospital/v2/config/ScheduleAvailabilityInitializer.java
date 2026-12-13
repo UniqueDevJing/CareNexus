@@ -1,9 +1,11 @@
 package com.hospital.v2.config;
 
 import com.hospital.v2.service.ScheduleAvailabilityPolicy;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -14,17 +16,29 @@ import java.util.Map;
 
 /**
  * 演示环境的号源自愈：数据包中的固定日期会自然过期，导致“智能分诊成功但永远无号源”。
- * 只在 mysql 演示配置开启，且只为没有任何未来可用排班的医生新增未来号源，不修改历史排班。
+ * 排班自愈由 hospital.schedule.seed-demo 控制（mysql 生产默认关闭且非 validation 开启会启动失败），
+ * 只为没有任何未来可用排班的医生新增未来号源，不修改历史排班。
+ * 补齐弱口令演示账号是更强的动作，单独门禁：本地 H2 演示可执行；
+ * mysql profile 下仅 validation + demo-mode 同时成立时执行，真实生产永不创建演示账号。
  */
 @Component
 @Order(4)
 public final class ScheduleAvailabilityInitializer implements ApplicationRunner {
     private final JdbcTemplate jdbc;
     private final HospitalProps props;
+    private final Environment environment;
+    private final boolean demoMode;
+    private final String environmentName;
 
-    public ScheduleAvailabilityInitializer(JdbcTemplate jdbc, HospitalProps props) {
+    public ScheduleAvailabilityInitializer(JdbcTemplate jdbc, HospitalProps props,
+                                           Environment environment,
+                                           @Value("${hospital.demo-mode:false}") boolean demoMode,
+                                           @Value("${hospital.environment:local}") String environmentName) {
         this.jdbc = jdbc;
         this.props = props;
+        this.environment = environment;
+        this.demoMode = demoMode;
+        this.environmentName = environmentName;
     }
 
     private static final String DEMO_BCRYPT_123456 =
@@ -39,6 +53,11 @@ public final class ScheduleAvailabilityInitializer implements ApplicationRunner 
     /** 兼容升级前初始化的演示库：补齐六角色体验账号（frontdesk / clinical / ops / nurse），不覆盖已有账号密码。 */
     private void ensureDemoRoleAccounts() {
         if (!props.getSchedule().isSeedDemo()) return;
+        boolean isMysql = environment != null && environment.matchesProfiles("mysql");
+        if (isMysql && !(demoMode && "validation".equalsIgnoreCase(
+                environmentName == null ? "" : environmentName.trim()))) {
+            return;
+        }
         List<String[]> accounts = List.of(
                 new String[]{"nurse", "导诊护士", "nurse", "13900000004"},
                 new String[]{"frontdesk", "门诊服务台", "receptionist", "13900000005"},

@@ -48,7 +48,7 @@ public final class CareEpisodeSchemaInitializer implements ApplicationRunner {
                 + "id BIGINT NOT NULL AUTO_INCREMENT, episode_id BIGINT NOT NULL, task_type VARCHAR(48) NOT NULL, "
                 + "status VARCHAR(24) NOT NULL DEFAULT 'OPEN', priority VARCHAR(16) NOT NULL DEFAULT 'NORMAL', "
                 + "title VARCHAR(128) NOT NULL, detail VARCHAR(1000), assigned_role VARCHAR(24), assigned_id BIGINT, due_time DATETIME, "
-                + "create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, complete_time DATETIME, PRIMARY KEY (id), "
+                + "create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, claim_time DATETIME, complete_time DATETIME, " + "disposition_note VARCHAR(512), PRIMARY KEY (id), "
                 + "KEY idx_agent_task_episode (episode_id, status), KEY idx_agent_task_role (assigned_role, status)"
                 + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         jdbc.execute("CREATE TABLE IF NOT EXISTS care_case_fact ("
@@ -96,7 +96,9 @@ public final class CareEpisodeSchemaInitializer implements ApplicationRunner {
                 "ALTER TABLE triage_suggestion ADD COLUMN urgency_level VARCHAR(24) DEFAULT 'ROUTINE'",
                 "ALTER TABLE triage_suggestion ADD COLUMN alt_department_id BIGINT DEFAULT NULL",
                 "ALTER TABLE triage_suggestion ADD COLUMN alt_condition VARCHAR(255) DEFAULT NULL",
-                "ALTER TABLE triage_suggestion ADD COLUMN pre_visit_advice VARCHAR(512) DEFAULT NULL"
+                "ALTER TABLE triage_suggestion ADD COLUMN pre_visit_advice VARCHAR(512) DEFAULT NULL",
+                "ALTER TABLE agent_task ADD COLUMN claim_time DATETIME",
+                "ALTER TABLE agent_task ADD COLUMN disposition_note VARCHAR(512)"
         };
         for (String sql : alters) {
             try {
