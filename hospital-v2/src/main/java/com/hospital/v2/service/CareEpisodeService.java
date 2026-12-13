@@ -146,29 +146,137 @@ public class CareEpisodeService {
                 Map.of("doctor", doctorId));
     }
 
-    /** 危急征象任务必须有可见的临床处理入口，不能只停留在患者端提示。 */
+    /** 危急征象任务必须有可见的临床处理入口，不能只停留在患者端提示。危机任务（URGENT）排序最前。 */
     public List<Map<String, Object>> clinicalTasks() {
         return db.query("SELECT t.id task_id,t.episode_id,t.task_type,t.status,t.priority,t.title,t.detail,t.assigned_id,"
+                        + "u.real_name assigned_name,t.claim_time,t.disposition_note,t.complete_time,"
                         + "t.due_time,t.create_time,e.status episode_status,e.patient_id,p.name patient_name "
                         + "FROM agent_task t JOIN care_episode e ON e.id=t.episode_id "
                         + "LEFT JOIN patient_profile p ON p.id=e.patient_id "
+                        + "LEFT JOIN user_account u ON u.id=t.assigned_id "
                         + "WHERE t.assigned_role='CLINICAL' AND t.status IN ('OPEN','IN_PROGRESS') "
-                        + "ORDER BY CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END, t.due_time, t.id",
+                        + "ORDER BY CASE WHEN t.task_type='EMERGENCY_ESCALATION' THEN 0 ELSE 1 END, "
+                        + "CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END, t.due_time, t.id",
                 Map.of());
     }
 
+    /**
+     * 预问诊阶段命中危机信号（自伤/自杀/危急征象）时的接管闭环，与正式分诊红旗同路：
+     * episode 转 EMERGENCY_GUIDANCE + 建 URGENT/CLINICAL 的 EMERGENCY_ESCALATION 任务。
+     * 幂等：同一 episode 已有 OPEN/IN_PROGRESS 的危机任务时不重复建。
+     * signalSummary 只应传命中的信号类别/关键词（脱敏截断），不得传患者原文全文。
+     * 会话无 episode（异常/旧数据）时无法建任务：写 operation_audit 留痕并返回 false，
+     * 调用方仍须锁会话并给患者危机提示，不能因此放行继续问诊。
+     */
     @Transactional
+    public boolean onCrisisSignal(long sessionId, String signalSummary) {
+        String summary = signalSummary == null || signalSummary.isBlank() ? "危机信号" : clip(signalSummary.trim());
+        Map<String, Object> row = db.queryOne("SELECT episode_id,patient_id FROM pre_triage_session WHERE id=:id",
+                Map.of("id", sessionId));
+        if (row == null || row.get("episode_id") == null) {
+            audit("SYSTEM", "CRISIS_SIGNAL_NO_EPISODE", "session:" + sessionId,
+                    "预问诊命中危机信号（" + summary + "）但会话无关联就医事件，未能建临床接管任务；会话已锁定，需人工核查");
+            return false;
+        }
+        long episodeId = ((Number) row.get("episode_id")).longValue();
+        long patientId = ((Number) row.get("patient_id")).longValue();
+        Map<String, Object> episode = db.queryOne("SELECT status FROM care_episode WHERE id=:id FOR UPDATE",
+                Map.of("id", episodeId));
+        if (episode == null) {
+            audit("SYSTEM", "CRISIS_SIGNAL_NO_EPISODE", "session:" + sessionId,
+                    "预问诊命中危机信号（" + summary + "）但就医事件不存在，未能建临床接管任务；会话已锁定，需人工核查");
+            return false;
+        }
+        String status = String.valueOf(episode.get("status"));
+        Map<String, Object> open = db.queryOne("SELECT id FROM agent_task WHERE episode_id=:ep "
+                        + "AND task_type='EMERGENCY_ESCALATION' AND status IN ('OPEN','IN_PROGRESS') LIMIT 1",
+                Map.of("ep", episodeId));
+        if (open != null) {
+            // 已有危机任务在处理中：重复触发不重复建，只留一条事件说明再次命中。
+            appendEvent(episodeId, status, status, "CRISIS_SIGNAL_REPEATED", "SYSTEM", null,
+                    "crisis-repeat:" + sessionId + ":" + System.currentTimeMillis(),
+                    "预问诊再次命中危机信号（" + summary + "），已有危机接管任务处理中");
+            return true;
+        }
+        String detail = "预问诊命中危机信号（" + summary + "），请立即联系患者、评估安全并接管处置；"
+                + "患者端已提示拨打 120 / 心理援助热线 12356 并锁定会话。";
+        if (EMERGENCY_GUIDANCE.equals(status)) {
+            appendEvent(episodeId, status, status, "CRISIS_SIGNAL", "SYSTEM", null,
+                    "crisis:" + sessionId, detail);
+        } else if (COMPLETED.equals(status) || CANCELLED.equals(status)) {
+            // 终态 episode 不回退状态，但危机任务仍须建出并可见，不能因已结诊而丢弃信号。
+            appendEvent(episodeId, status, status, "CRISIS_SIGNAL", "SYSTEM", null,
+                    "crisis:" + sessionId, detail + "（就医事件已终态，仅建接管任务）");
+        } else {
+            if (!transition(episodeId, patientId, EMERGENCY_GUIDANCE, "CRISIS_SIGNAL", "SYSTEM", null,
+                    "crisis:" + sessionId, detail)) return true;
+            closeOpenTasks(episodeId);
+        }
+        createTask(episodeId, EMERGENCY_ESCALATION, "OPEN", "URGENT", "危机接管：立即联系患者并评估安全",
+                detail, "CLINICAL");
+        return true;
+    }
+
+    /** 临床任务接单：条件更新 OPEN→IN_PROGRESS，重复接单（已被他人接走）抛 409 冲突。 */
+    @Transactional
+    public void claimClinicalTask(long taskId, long operatorId) {
+        int updated = db.update("UPDATE agent_task SET status='IN_PROGRESS',assigned_id=:operator,"
+                        + "claim_time=CURRENT_TIMESTAMP WHERE id=:id AND assigned_role='CLINICAL' AND status='OPEN'",
+                Map.of("id", taskId, "operator", operatorId));
+        if (updated == 1) {
+            audit(String.valueOf(operatorId), "CLINICAL_TASK_CLAIMED", "agent_task:" + taskId, "临床任务已接单");
+            return;
+        }
+        Map<String, Object> task = db.queryOne("SELECT status,assigned_id FROM agent_task "
+                + "WHERE id=:id AND assigned_role='CLINICAL'", Map.of("id", taskId));
+        if (task == null) throw new BizException("临床任务不存在或不属于临床接管队列");
+        if ("IN_PROGRESS".equals(String.valueOf(task.get("status")))) {
+            throw new BizException(409, "该临床任务已被接单，请刷新队列");
+        }
+        throw new BizException("临床任务已完成或已取消，不能接单");
+    }
+
     public void completeClinicalTaskById(long taskId, long operatorId) {
-        Map<String, Object> task = db.queryOne("SELECT id,episode_id,task_type,status FROM agent_task "
+        completeClinicalTaskById(taskId, operatorId, null);
+    }
+
+    /**
+     * 完成临床任务并落处置结论。
+     * 危机任务（EMERGENCY_ESCALATION）必须先接单、仅接单人可完成、处置结论必填；
+     * 普通临床任务兼容旧行为（OPEN 可直接完成），但已接单时同样仅接单人可完成。
+     */
+    @Transactional
+    public void completeClinicalTaskById(long taskId, long operatorId, String dispositionNote) {
+        Map<String, Object> task = db.queryOne("SELECT id,episode_id,task_type,status,assigned_id FROM agent_task "
                 + "WHERE id=:id AND assigned_role='CLINICAL' FOR UPDATE", Map.of("id", taskId));
         if (task == null || !("OPEN".equals(String.valueOf(task.get("status")))
                 || "IN_PROGRESS".equals(String.valueOf(task.get("status"))))) {
             throw new BizException("临床任务不存在、已完成或不属于临床接管队列");
         }
-        int updated = db.update("UPDATE agent_task SET status='DONE',complete_time=CURRENT_TIMESTAMP,assigned_id=:operator "
+        boolean crisis = EMERGENCY_ESCALATION.equals(String.valueOf(task.get("task_type")));
+        String note = dispositionNote == null ? "" : dispositionNote.trim();
+        if (crisis && note.isBlank()) {
+            throw new BizException("危机接管任务必须填写处置结论后才能完成");
+        }
+        if (crisis && !"IN_PROGRESS".equals(String.valueOf(task.get("status")))) {
+            throw new BizException(409, "危机接管任务须先接单再完成处置");
+        }
+        if ("IN_PROGRESS".equals(String.valueOf(task.get("status")))
+                && task.get("assigned_id") instanceof Number assignee
+                && assignee.longValue() != operatorId) {
+            throw new BizException(403, "该临床任务已由其他临床人员接单，仅接单人可完成处置");
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("id", taskId);
+        values.put("operator", operatorId);
+        values.put("note", note.isBlank() ? null : note.substring(0, Math.min(512, note.length())));
+        int updated = db.update("UPDATE agent_task SET status='DONE',complete_time=CURRENT_TIMESTAMP,"
+                        + "assigned_id=:operator,disposition_note=:note "
                         + "WHERE id=:id AND assigned_role='CLINICAL' AND status IN ('OPEN','IN_PROGRESS')",
-                Map.of("id", taskId, "operator", operatorId));
+                values);
         if (updated == 0) throw new BizException("临床任务不存在、已完成或不属于临床接管队列");
+        audit(String.valueOf(operatorId), crisis ? "CRISIS_TASK_DISPOSED" : "CLINICAL_TASK_COMPLETED",
+                "agent_task:" + taskId, note.isBlank() ? "临床任务已完成" : "处置结论：" + clip(note));
         if (EMERGENCY_ESCALATION.equals(String.valueOf(task.get("task_type")))) {
             Map<String, Object> episode = db.queryOne("SELECT patient_id,status FROM care_episode WHERE id=:id FOR UPDATE",
                     Map.of("id", task.get("episode_id")));
@@ -594,6 +702,16 @@ public class CareEpisodeService {
         Map<String, Object> row = db.queryOne("SELECT id FROM care_episode WHERE id=:id AND patient_id=:patient",
                 Map.of("id", episodeId, "patient", patientId));
         if (row == null) throw new BizException("就诊任务不存在或无权访问");
+    }
+
+    private void audit(String operator, String action, String target, String detail) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("operator", operator);
+        values.put("action", action);
+        values.put("target", target);
+        values.put("detail", clip(detail));
+        db.insert("INSERT INTO operation_audit (operator, action, target, detail) "
+                + "VALUES (:operator,:action,:target,:detail)", values);
     }
 
     private String clip(String text) {

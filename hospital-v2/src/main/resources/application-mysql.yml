@@ -33,12 +33,14 @@ hospital:
     chat-model: ${LLM_CHAT_MODEL:qwen-flash}
     embedding-model: ${LLM_EMBEDDING_MODEL:text-embedding-v3}
   schedule:
-    # 演示服务器若数据库中排班已全部过期，自动按现有医生补齐未来可预约号源。
-    # 接入真实医院排班系统时设置 HOSPITAL_SEED_DEMO_SCHEDULES=false。
-    seed-demo: ${HOSPITAL_SEED_DEMO_SCHEDULES:true}
+    # 生产默认关闭演示排班自愈；仅 validation 隔离演示可显式设 true
+    # （非 validation 开启会被 ProductionConfigValidator 拒绝启动）。
+    # 真实医院排班应来自排班系统，不得靠演示种子补号源。
+    seed-demo: ${HOSPITAL_SEED_DEMO_SCHEDULES:false}
   security:
     rate-limit:
       enabled: ${CARENEXUS_RATE_LIMIT_ENABLED:true}
   # 空数据库默认拒绝启动，避免把公开演示账号和固定排班带入生产。
-  # 仅在隔离演示环境显式设置 HOSPITAL_SEED_DEMO_DATA=true。
+  # 仅 validation 隔离演示环境可显式设置 HOSPITAL_SEED_DEMO_DATA=true
+  # （非 validation 开启会被 ProductionConfigValidator 拒绝启动）。
   seed-demo-data: ${HOSPITAL_SEED_DEMO_DATA:false}

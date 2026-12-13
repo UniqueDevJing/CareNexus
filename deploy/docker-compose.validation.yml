@@ -1,3 +1,7 @@
+# validation 隔离验证环境：合成数据 + 演示账号 + Mock 模型 + 模拟充值，禁止承载真实患者数据。
+# 仅限本机/隔离网络使用：下方映射的 13316/18093/8083 端口禁止暴露到公网，
+# 尤其 MySQL 端口与弱口令演示账号一旦公网可达即等同公开凭据。
+# 公网演示入口若复用此姿态，必须另行收敛端口暴露并按部署指南的 HTTPS 清单整改。
 services:
   mysql-validation:
     image: mysql:8.0
@@ -39,6 +43,7 @@ services:
       LLM_API_KEY: validation-not-a-real-key
       HOSPITAL_SEED_DEMO_DATA: "true"
       HOSPITAL_SEED_DEMO_SCHEDULES: "true"
+      HOSPITAL_DEMO_MODE: "true"
     ports:
       - "18093:18092"
     networks:

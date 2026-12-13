@@ -7,7 +7,7 @@
 把患者自然语言预问诊、循证医学 RAG 检索、结构化证据账本、7 日分时段排班与候补唤醒、模拟 HIS/FHIR R4 与支付沙箱、医生三栏接诊与诊后随访串成一条**状态可追溯、边界确定、人机协同**的医疗工作台。
 
 <p>
-  <a href="http://182.92.240.104/CareNexus/"><strong>在线体验入口 →</strong></a>
+  <a href="http://182.92.240.104/CareNexus/"><strong>validation 隔离演示入口（HTTP · 合成数据）→</strong></a>
   ·
   <a href="README_EN.md"><strong>English</strong></a>
   ·
@@ -39,6 +39,8 @@
 </div>
 
 > **工程定位声明**：CareNexus 是一个面向门诊场景、可持续演进的智能分诊与临床协作系统工程验证项目。项目采用隔离验证环境与合成测试数据，**不替代执业医生临床诊断**，不接入真实患者隐私数据。
+>
+> **环境身份（先读这一段）**：上方公网入口是 **validation 隔离演示环境**，不是真实生产系统：使用合成数据与公开演示账号、开启模拟充值、当前为 HTTP 明文入口。真实生产（`CARENEXUS_ENV=production`）与演示严格分离，后端启动校验会拒绝演示账号种子、模拟充值/支付、LLM Mock、演示排班、HTTP Cookie 与已知本地密钥（见下方「模拟功能清单」与 [deploy/部署指南.md](deploy/部署指南.md) 的环境矩阵）。
 
 ---
 
@@ -154,9 +156,11 @@ flowchart LR
 
 ---
 
-## 六大角色工作台与在线体验
+## 六大角色工作台与 validation 演示入口
 
-**公网演示入口：** [http://182.92.240.104/CareNexus/](http://182.92.240.104/CareNexus/)
+**公网入口（validation 隔离演示，非真实生产）：** [http://182.92.240.104/CareNexus/](http://182.92.240.104/CareNexus/)
+
+该入口的运行姿态：`CARENEXUS_ENV=validation` + `HOSPITAL_DEMO_MODE=true`，数据为合成演示数据，账号为下方公开演示账号，模拟充值开启，入口当前为 HTTP（浏览器会提示不安全连接；HTTPS 整改清单见部署指南，待服务器侧执行）。请勿在该入口录入任何真实患者信息。
 
 | 角色 | 演示账号 / 密码 | 工作面入口 | 信息形态 | 核心业务职责 |
 | --- | --- | --- | --- | --- |
@@ -169,7 +173,20 @@ flowchart LR
 
 > 每个角色有一个工作站，站内含 2–4 个导航标签（见 `src/app/workspaces.ts`）；旧路径统一重定向到当前标签路由。
 
-> 上述账号仅用于隔离验证环境体验测试数据；正式商用前请务必更换数据库密码、JWT 密钥、AES-256-GCM 密钥与大模型 API Key，并启用 HTTPS。
+> 上述账号仅用于 validation 隔离演示环境体验合成数据，密码公开可查，**真实生产严禁使用或保留这些账号**。
+
+### 模拟功能清单（演示 vs 真实生产）
+
+| 模拟功能 | 性质 | 开关 | validation 演示 | 真实生产（`CARENEXUS_ENV=production`） |
+| --- | --- | --- | --- | --- |
+| 模拟充值 | 余额直接入账，不产生真实资金 | `HOSPITAL_DEMO_MODE` | 开启（界面标注「模拟充值（演示）」） | 禁止：开启即启动失败，接口返回 403 |
+| 支付沙箱 | 沙箱创建/回调自结算，HMAC 签名绑定金额/过期/nonce | `HOSPITAL_DEMO_MODE` | 开启 | 禁止：同上，HMAC 密钥不能单独启用 |
+| HIS / FHIR R4 对接 | 排班/预约映射为 FHIR 资源（只读）+ HIS 同步演练（写端点），非真实医院 HIS | 同步演练随 `HOSPITAL_DEMO_MODE` | 可用（模拟演练） | 同步演练接口返回 403；只读映射保留。未接真实 HIS 前不得宣称已对接 |
+| LLM Mock | 确定性离线模型脚本驱动 ReAct，非真实模型推理 | `LLM_MODE=mock` + `CARENEXUS_ALLOW_MOCK_PROVIDER` | 允许 | 禁止：必须 `LLM_MODE=real` + HTTPS 模型端点，否则启动失败 |
+| 演示排班自愈 | 为无未来号源的医生自动补 7 日 AM/PM 号源，并补齐演示角色账号 | `HOSPITAL_SEED_DEMO_SCHEDULES` | 显式开启才执行 | 禁止：默认关闭，开启即启动失败；真实排班来自医院排班系统 |
+| 合成数据 / 演示账号种子 | 空库导入 `schema.sql` + `data.sql`（含公开弱口令账号） | `HOSPITAL_SEED_DEMO_DATA` | 显式开启才导入 | 禁止：默认关闭且开启即启动失败；空库拒绝启动，须导入审批后的医院基础数据 |
+
+真实生产还要求：`AUTH_COOKIE_SECURE=true` 且入口为 HTTPS、JWT/AES/数据库/模型密钥全部独立随机生成（已知本地 AES 默认值会被拒绝）、禁用并删除全部演示账号。
 
 ---
 
@@ -179,11 +196,11 @@ flowchart LR
 
 | 层次 | 技术栈 |
 | --- | --- |
-| **生产前端 (`hospital-web-v3`)** | React 19、TypeScript 5.9（strict）、Vite 6、Tailwind CSS 4、React Router 7、TanStack Query 5、Zustand 5、Radix（Dialog/Tabs/ScrollArea/Tooltip）、Lucide React、Recharts、Sonner；样式为 Tailwind v4 工具类 + 自研三层设计令牌映射（`src/console/tokens.css` → `src/styles/app.css` 的 `@theme inline`），全站单轨暗色 |
+| **前端 (`hospital-web-v3`)** | React 19、TypeScript 5.9（strict）、Vite 6、Tailwind CSS 4、React Router 7、TanStack Query 5、Zustand 5、Radix（Dialog/Tabs/ScrollArea/Tooltip）、Lucide React、Recharts、Sonner；样式为 Tailwind v4 工具类 + 自研三层设计令牌映射（`src/console/tokens.css` → `src/styles/app.css` 的 `@theme inline`），全站单轨暗色 |
 | **后端服务 (`hospital-v2`)** | Java 21、Spring Boot 3.5、Spring Security（JWT + HttpOnly Cookie）、Spring JDBC |
 | **智能体编排** | LangChain4j 1.15、OpenAI 兼容模型接口、RAG 知识库检索、受控工具中心（ToolCenter）、SSE 流式响应 |
-| **数据存储** | MySQL 8（生产配置）、H2（本地零依赖内存库与单元测试） |
-| **工程与部署 (`deploy`)** | Docker Compose、Nginx 反向代理、GitHub Actions（CI + 自动构建与生产部署）、Playwright E2E |
+| **数据存储** | MySQL 8（`mysql` profile，真实生产与 validation 演示共用、靠 `CARENEXUS_ENV` 分离姿态）、H2（本地零依赖内存库与单元测试） |
+| **工程与部署 (`deploy`)** | Docker Compose、Nginx 反向代理、GitHub Actions（CI + 自动部署；当前部署目标为 validation 演示服务器）、Playwright E2E |
 
 ### 代码导读与学习路径
 
@@ -197,7 +214,7 @@ CareNexus/
 │       ├── security/                     # JWT 鉴权、对象级归属校验、登录限流、AES-256-GCM 加密
 │       ├── boot/                         # 启动迁移与初始化（知识证据、临床目录、分诊流程）
 │       └── config/ dao/ domain/ port/ common/
-├── hospital-web-v3/                      # React 19 + TypeScript + Tailwind v4 生产前端
+├── hospital-web-v3/                      # React 19 + TypeScript + Tailwind v4 前端
 │   ├── DESIGN-SYSTEM.md                  # 设计体系（Clinical Chart）：令牌三层、色彩纪律、证据即界面
 │   ├── src/workstations/                 # 六角色工作站 + Auth + EvidencePanel + WorkstationShell
 │   ├── src/components/ui/primitives.tsx  # shadcn 风格原语层（Button / Panel / Drawer / Tabs …）
@@ -216,7 +233,7 @@ CareNexus/
 │   └── tests/a11y.spec.ts                # 8 工作面 × 2 视口 axe WCAG 2.1 AA（单轨暗色）
 ├── deploy/                               # Docker Compose、Nginx 与部署脚本
 ├── docs/                                 # 架构演进文档与演示媒体资源（docs/assets/）
-└── .github/workflows/                    # CI 自动化测试与生产环境持续部署流水线
+└── .github/workflows/                    # CI 自动化测试与持续部署流水线（当前目标：validation 演示服务器）
 ```
 
 ---
@@ -276,7 +293,7 @@ node scripts/seed-demo-data.mjs --bulk   # 再加 10 个演示患者，让候诊
 - **测试计划与基线：** [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md)
 - **工程复盘与项目亮点：** [JOB_PORTFOLIO.md](JOB_PORTFOLIO.md)
 - **医学知识来源声明：** [MEDICAL_KNOWLEDGE_SOURCES.md](MEDICAL_KNOWLEDGE_SOURCES.md)
-- **生产部署指南：** [deploy/部署指南.md](deploy/部署指南.md)
+- **部署指南（production / validation 环境分离与 HTTPS 清单）：** [deploy/部署指南.md](deploy/部署指南.md)
 
 **数据与安全约束：**
 1. 患者仅可访问本人及已授权家庭成员的预问诊会话、挂号记录、账单与电子病历；

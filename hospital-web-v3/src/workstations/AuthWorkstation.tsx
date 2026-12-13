@@ -29,7 +29,7 @@ export function AuthWorkstation({
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [realName, setRealName] = useState('')
-  const [gender, setGender] = useState('男')
+  const [gender, setGender] = useState('')
   const [age, setAge] = useState('')
   const [phone, setPhone] = useState('')
   const [idCard, setIdCard] = useState('')
@@ -39,6 +39,10 @@ export function AuthWorkstation({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
+    if (mode === 'register' && !gender) {
+      setError('请选择性别')
+      return
+    }
     setBusy(true)
     try {
       const payload =
@@ -133,13 +137,15 @@ export function AuthWorkstation({
                   />
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="性别">
+                  <Field label="性别" required>
                     <Select
                       aria-label="性别"
                       className="h-14 px-4 text-[15px]"
                       value={gender}
                       onChange={e => setGender(e.target.value)}
+                      required
                     >
+                      <option value="">请选择</option>
                       <option value="男">男</option>
                       <option value="女">女</option>
                     </Select>

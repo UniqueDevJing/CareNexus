@@ -167,7 +167,7 @@ public class RegistrationService {
 
     private Map<String, Object> confirmedSuggestion(Long suggestionId, Long patientId, boolean lock) {
         Map<String, Object> sug = db.queryOne(
-                "SELECT id, session_id, patient_id, department_id, doctor_id, status FROM triage_suggestion WHERE id=:id"
+                "SELECT id, session_id, patient_id, department_id, doctor_id, status, red_flag FROM triage_suggestion WHERE id=:id"
                         + (lock ? " FOR UPDATE" : ""), Map.of("id", suggestionId));
         if (sug == null) throw new BizException("分诊建议不存在");
         if (!String.valueOf(patientId).equals(String.valueOf(sug.get("patient_id")))) {
@@ -175,6 +175,14 @@ public class RegistrationService {
         }
         if (!"CONFIRMED".equals(String.valueOf(sug.get("status")))) {
             throw new BizException("分诊建议尚未确认，暂不能预约，请重新分诊或联系人工服务");
+        }
+        // 红旗建议即使被确认也只能挂急诊科，普通挂号不得绕过危机锁定
+        if (sug.get("red_flag") instanceof Number red && red.intValue() == 1) {
+            Map<String, Object> dept = db.queryOne("SELECT code FROM department WHERE id=:id",
+                    Map.of("id", sug.get("department_id")));
+            if (dept == null || !"emerg".equalsIgnoreCase(String.valueOf(dept.get("code")))) {
+                throw new BizException("命中危急征象的患者不能预约普通门诊，请按急诊指引就诊");
+            }
         }
         return sug;
     }

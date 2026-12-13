@@ -51,10 +51,10 @@ export function DoctorWorkstation() {
     treatment: ''
   })
   const [amendText, setAmendText] = useState('')
-  const [examForm, setExamForm] = useState({ itemType: 'LAB', itemName: '血常规 + CRP', clinicalNote: '', fee: '0.00' })
+  const [examForm, setExamForm] = useState({ itemType: '', itemName: '', clinicalNote: '', fee: '' })
   const [drugQuery, setDrugQuery] = useState('')
   const [selectedDrug, setSelectedDrug] = useState<Row | null>(null)
-  const [rxForm, setRxForm] = useState({ qty: '1', dosage: '每次1粒', frequency: '每日两次', days: '5' })
+  const [rxForm, setRxForm] = useState({ qty: '', dosage: '', frequency: '', days: '' })
 
   const regs = useQuery({
     queryKey: ['doctor-regs'],
@@ -219,14 +219,19 @@ export function DoctorWorkstation() {
   })
 
   const orderExam = useMutation({
-    mutationFn: () => api.post('/doctor/exam-orders', {
+    mutationFn: () => {
+      // 医嘱不得预填：项目/类型/费用必须由医生显式填写，费用须 >0，避免 0 元单不进护士队列
+      if (!examForm.itemType || !examForm.itemName.trim()) throw new Error('请选择检查类型并填写检查项目')
+      const fee = Number(examForm.fee)
+      if (!Number.isFinite(fee) || fee <= 0) throw new Error('检查费用必填且必须大于 0')
+      return api.post('/doctor/exam-orders', {
       registrationId: selectedRegId,
       patientId,
       itemName: examForm.itemName,
       itemCode: examForm.itemType,
-      // 后端要求费用是有效金额（两位小数），缺省会直接拒单
-      fee: Number(examForm.fee || 0)
-    }),
+      fee
+      })
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-exams', selectedRegId] })
       toast.success('检查/检验申请单已开立')
@@ -237,6 +242,9 @@ export function DoctorWorkstation() {
   const issueRx = useMutation({
     mutationFn: () => {
       if (!selectedDrug) throw new Error('请先选择药品')
+      // 用法用量不得预填冒充医嘱：单次用量/频次/数量/天数均由医生显式填写
+      if (!rxForm.dosage.trim() || !rxForm.frequency.trim()) throw new Error('请填写单次用量与频次')
+      if (!(Number(rxForm.qty) > 0) || !(Number(rxForm.days) > 0)) throw new Error('药品数量与用药天数必须大于 0')
       return api.post('/doctor/prescriptions', {
         registrationId: selectedRegId,
         patientId,
@@ -244,11 +252,11 @@ export function DoctorWorkstation() {
           {
             drugCode: asText(selectedDrug.code),
             drugName: asText(selectedDrug.name),
-            quantity: Number(rxForm.qty || 1),
+            quantity: Number(rxForm.qty),
             unitPrice: asNumber(selectedDrug.price),
             dosage: rxForm.dosage,
             frequency: rxForm.frequency,
-            days: Number(rxForm.days || 3)
+            days: Number(rxForm.days)
           }
         ]
       })
@@ -261,7 +269,11 @@ export function DoctorWorkstation() {
   })
 
   const resolveTask = useMutation({
-    mutationFn: (taskId: number) => api.post('/doctor/agent-tasks/resolve', { taskId }),
+    // 后端 ManualReviewService.resolve 收 suggestionId + action；红旗只能升级急诊处置
+    mutationFn: (task: Row) => api.post('/doctor/agent-tasks/resolve', {
+      suggestionId: asNumber(task.suggestion_id),
+      action: asNumber(task.red_flag) === 1 ? 'ESCALATE' : 'CONFIRM'
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-agent-tasks'] })
       toast.success('已处理 AI 协同接管任务')
@@ -427,17 +439,21 @@ export function DoctorWorkstation() {
               action={<Badge tone="ai">{asArray(agentTasks.data).length}</Badge>}
             />
             <div className="space-y-2 p-3">
-              {asArray(agentTasks.data).length === 0 ? (
+              {agentTasks.isLoading ? (
+                <LoadingState />
+              ) : agentTasks.isError ? (
+                <EmptyState title="接管任务暂不可用" description={agentTasks.error instanceof Error ? agentTasks.error.message : '请稍后重试'} />
+              ) : asArray(agentTasks.data).length === 0 ? (
                 <div className="text-center text-[11px] text-ink-tertiary py-3">暂无待处理协同任务</div>
               ) : (
                 asArray(agentTasks.data).map(t => (
-                  <div key={asNumber(t.id)} className="rounded border border-line bg-raised p-2.5 text-xs space-y-1.5">
+                  <div key={asNumber(t.task_id)} className="rounded border border-line bg-raised p-2.5 text-xs space-y-1.5">
                     <div className="font-medium text-ink">{asText(t.title ?? t.task_type, '未命名协同任务')}</div>
                     <div className="text-[11px] text-ink-tertiary">
                       {asText(t.description ?? t.detail ?? t.payload_json, '任务详情未填写')}
                     </div>
-                    <Button size="xs" variant="primary" onClick={() => resolveTask.mutate(asNumber(t.id))}>
-                      确认接管
+                    <Button size="xs" variant="primary" disabled={!asNumber(t.suggestion_id)} loading={resolveTask.isPending} onClick={() => resolveTask.mutate(t)}>
+                      {asNumber(t.red_flag) === 1 ? '升级急诊处置' : '确认接管'}
                     </Button>
                   </div>
                 ))
@@ -537,15 +553,26 @@ export function DoctorWorkstation() {
                       </div>
                       <div className="grid gap-2 sm:grid-cols-5">
                         <Select aria-label="检查类型" value={examForm.itemType} onChange={e => setExamForm(f => ({ ...f, itemType: e.target.value }))}>
+                          <option value="">请选择类型</option>
                           <option value="LAB">检验 (LAB)</option>
                           <option value="IMAGING">影像 (IMAGING)</option>
                           <option value="ECG">心电/功能</option>
                         </Select>
                         <Input className="sm:col-span-2" value={examForm.itemName} onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))} placeholder="检查项目名称" />
-                        <Input value={examForm.fee} onChange={e => setExamForm(f => ({ ...f, fee: e.target.value }))} placeholder="费用" aria-label="检查费用" />
-                        <Button variant="primary" disabled={isDone || !examForm.itemName.trim()} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
+                        <Input value={examForm.fee} onChange={e => setExamForm(f => ({ ...f, fee: e.target.value }))} placeholder="费用（必填，>0）" aria-label="检查费用" inputMode="decimal" />
+                        <Button variant="primary" disabled={isDone || !examForm.itemType || !examForm.itemName.trim() || !(Number(examForm.fee) > 0)} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
                           开立检查
                         </Button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-tertiary">
+                        <span>快捷填入（仍需医生确认费用）：</span>
+                        {[
+                          { itemType: 'LAB', itemName: '血常规 + CRP' },
+                          { itemType: 'LAB', itemName: '生化全套' },
+                          { itemType: 'ECG', itemName: '心电图' }
+                        ].map(q => (
+                          <Button key={q.itemName} size="xs" onClick={() => setExamForm(f => ({ ...f, ...q }))}>{q.itemName}</Button>
+                        ))}
                       </div>
                       {asArray(examOrders.data).map((ex, i) => (
                         <div key={i} className="flex items-center justify-between rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
@@ -582,11 +609,12 @@ export function DoctorWorkstation() {
                           )
                         })}
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-4">
-                        <Input value={rxForm.dosage} onChange={e => setRxForm(f => ({ ...f, dosage: e.target.value }))} placeholder="单次用量" />
-                        <Input value={rxForm.frequency} onChange={e => setRxForm(f => ({ ...f, frequency: e.target.value }))} placeholder="频次" />
-                        <Input value={rxForm.qty} onChange={e => setRxForm(f => ({ ...f, qty: e.target.value }))} placeholder="数量" />
-                        <Button variant="primary" disabled={isDone || !selectedDrug} onClick={() => issueRx.mutate()} loading={issueRx.isPending}>
+                      <div className="grid gap-2 sm:grid-cols-5">
+                        <Input value={rxForm.dosage} onChange={e => setRxForm(f => ({ ...f, dosage: e.target.value }))} placeholder="单次用量（必填）" aria-label="单次用量" />
+                        <Input value={rxForm.frequency} onChange={e => setRxForm(f => ({ ...f, frequency: e.target.value }))} placeholder="频次（必填）" aria-label="用药频次" />
+                        <Input value={rxForm.qty} onChange={e => setRxForm(f => ({ ...f, qty: e.target.value }))} placeholder="数量（必填）" aria-label="药品数量" inputMode="decimal" />
+                        <Input value={rxForm.days} onChange={e => setRxForm(f => ({ ...f, days: e.target.value }))} placeholder="天数（必填）" aria-label="用药天数" inputMode="numeric" />
+                        <Button variant="primary" disabled={isDone || !selectedDrug || !rxForm.dosage.trim() || !rxForm.frequency.trim() || !(Number(rxForm.qty) > 0) || !(Number(rxForm.days) > 0)} onClick={() => issueRx.mutate()} loading={issueRx.isPending}>
                           开具处方
                         </Button>
                       </div>

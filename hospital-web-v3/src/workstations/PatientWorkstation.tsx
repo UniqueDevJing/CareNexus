@@ -383,6 +383,9 @@ export function PatientWorkstation() {
   const curPhase = phaseIndex(epStatus)
   const slotRows = asArray(slots.data)
   const isLocked = Boolean(history.data?.locked)
+  // 危机态：episode 已转急诊指引，或对话里已有危机提示（120/12356）——提示条不得弱化。
+  const inCrisis = epStatus === 'EMERGENCY_GUIDANCE'
+    || messages.some(m => asRawText(m.content).includes('12356'))
 
   return (
     <div className="space-y-3">
@@ -501,6 +504,16 @@ export function PatientWorkstation() {
                 />
 
                 <div className="space-y-3 p-4">
+                  {inCrisis ? (
+                    <div className="flex items-start gap-2 rounded border border-critical-line bg-critical-wash p-3 text-xs font-medium leading-relaxed text-critical" role="alert">
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        你的情况需要立刻由专业人员接手，本次预问诊已锁定并转临床人工接管。
+                        请立即拨打 120 急救电话或前往就近急诊；如需心理援助，可拨打全国统一心理援助热线 12356。
+                        如果身边有人，请让对方陪着你，不要独自承受。
+                      </span>
+                    </div>
+                  ) : null}
                   {messages.length === 0 && !streaming ? (
                     <div className="space-y-2 rounded-md border border-line bg-raised p-3">
                       <div className="text-xs font-medium text-ink-secondary">常见不适快捷描述（点击直接问诊）：</div>
@@ -592,6 +605,12 @@ export function PatientWorkstation() {
                   />
                   <div className="space-y-3 p-4">
                     <p className="text-xs leading-relaxed text-ink-secondary">{asText(suggestion.reason)}</p>
+                    {suggestionStatus === 'NEED_MORE_INFO' && asRawText(suggestion.manual_question) ? (
+                      <div role="alert" className="rounded border border-caution-line bg-caution-wash p-3 text-xs font-medium text-caution">
+                        临床团队需要您补充：{asText(suggestion.manual_question)}
+                        <div className="mt-1 font-normal">请在上方预问诊对话中回复补充信息，回复后将重新进入人工复核。</div>
+                      </div>
+                    ) : null}
                     {asNumber(suggestion.red_flag) === 1 && asRawText(suggestion.red_flag_advice) ? (
                       <div className="rounded border border-critical-line bg-critical-wash p-3 text-xs font-medium text-critical">
                         危急处置指引：{asText(suggestion.red_flag_advice)}

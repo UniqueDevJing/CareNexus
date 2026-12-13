@@ -4,7 +4,7 @@ import { Activity, Play, Server, Shield } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { asArray, asBoolean, asNumber, asObject, asText, humanStatus, type Row } from '../lib/types'
+import { asArray, asBoolean, asNumber, asObject, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
 import { Badge, Button, EmptyState, LoadingState, MetricTile, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
@@ -96,7 +96,13 @@ export function OpsWorkstation() {
       <div className="grid gap-3 sm:grid-cols-4">
         <MetricTile label="Agent 总运行次数" value={asText(asObject(overview.data?.usage).total ?? runList.length)} tone="signal" />
         <MetricTile label="最近轨迹样本" value={runList.length} tone="ai" />
-        <MetricTile label="HIS / FHIR 网关" value={asText(gateway.data?.mode, 'UP')} tone="verified" />
+        {gateway.isLoading ? (
+          <MetricTile label="HIS / FHIR 网关" value="加载中…" tone="neutral" />
+        ) : gateway.isError || !asRawText(gateway.data?.mode) ? (
+          <MetricTile label="HIS / FHIR 网关" value="状态未知" tone="critical" />
+        ) : (
+          <MetricTile label="HIS / FHIR 网关" value={asText(gateway.data?.mode)} tone="signal" />
+        )}
         <MetricTile label="安全审计记录" value={asArray(audit.data).length} tone="neutral" />
       </div>
 

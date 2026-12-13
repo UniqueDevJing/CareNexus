@@ -65,8 +65,11 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
     private void normalizeRedFlagRules() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             // 只修复旧版本已知的错误种子；管理员后来维护过的规则不得被启动迁移覆盖。
-            statement.executeUpdate("UPDATE red_flag_rule SET keywords='胸痛,压榨感,放射痛,濒死感' "
+            statement.executeUpdate("UPDATE red_flag_rule SET keywords='胸痛,胸口剧痛,压榨感,压榨性胸痛,放射痛,濒死感' "
                     + "WHERE id=1 AND keywords IN ('胸痛,压榨感,放射痛,濒死感,持续加重,大汗','胸痛,压榨感,放射痛,濒死感')");
+            // 危机闭环补词：只扩已知旧种子，管理员维护过的规则不覆盖（与上面同一原则）。
+            statement.executeUpdate("UPDATE red_flag_rule SET keywords='想自杀,自杀计划,不想活了,想死,活不下去,割腕,跳楼,上吊,轻生,伤害自己,自残' "
+                    + "WHERE id=12 AND keywords='想自杀,自杀计划,不想活了,伤害自己,自残'");
             statement.executeUpdate("UPDATE red_flag_rule SET keywords='剧烈腹痛,板状腹' "
                     + "WHERE id=5 AND keywords IN ('剧烈腹痛,板状腹,持续加重','剧烈腹痛,板状腹')");
             // 规则 6 的关键词含「意识模糊」，成人同样会命中，但旧文案写死了「儿科急诊」，
@@ -76,7 +79,7 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
                     + "WHERE id=6 AND advice='儿科急诊，防误吸，退热并排查颅内感染'");
             String[] inserts = {
                     "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 11,'孕期出血腹痛','孕期出血,怀孕出血,孕妇出血,孕期腹痛',1,'立即联系急诊或妇产科急诊，避免自行用药' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=11)",
-                    "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 12,'自伤或自杀风险','想自杀,自杀计划,不想活了,伤害自己,自残',1,'立即联系急诊与家属，确保患者处于安全环境' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=12)",
+                    "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 12,'自伤或自杀风险','想自杀,自杀计划,不想活了,想死,活不下去,割腕,跳楼,上吊,轻生,伤害自己,自残',1,'立即联系急诊与家属，确保患者处于安全环境' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=12)",
                     "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 13,'重大外伤','车祸,交通事故,高处坠落,摔倒后昏迷,开放性伤口',1,'立即转急诊，避免搬动并评估颈椎和内出血' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=13)",
                     "INSERT INTO red_flag_rule(id,name,keywords,level,advice) SELECT 14,'严重中毒','误服农药,药物过量,一氧化碳中毒,中毒昏迷',1,'立即联系急诊或中毒救治中心，保留可疑物品' WHERE NOT EXISTS (SELECT 1 FROM red_flag_rule WHERE id=14)"
             };

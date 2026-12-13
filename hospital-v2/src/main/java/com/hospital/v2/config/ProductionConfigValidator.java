@@ -18,6 +18,9 @@ import java.util.Locale;
 @Component
 @Profile("mysql")
 public final class ProductionConfigValidator {
+    /** application.yml 中公开的本地 H2 演示 AES 默认值；非 validation 环境禁止使用。 */
+    static final String KNOWN_LOCAL_AES_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+
     public ProductionConfigValidator(
             @Value("${hospital.auth.jwt-secret}") String jwtSecret,
             @Value("${hospital.crypto.aes-key}") String aesKey,
@@ -26,10 +29,34 @@ public final class ProductionConfigValidator {
             @Value("${hospital.llm.base-url}") String llmBaseUrl,
             @Value("${hospital.llm.allow-mock:false}") boolean allowMock,
             @Value("${hospital.environment:production}") String environment,
-            @Value("${hospital.demo-mode:false}") boolean demoMode) {
-        if (demoMode && !"validation".equalsIgnoreCase(trim(environment))) {
-            throw new IllegalStateException("生产 MySQL profile 禁止开启 hospital.demo-mode（模拟充值/模拟支付）；"
-                    + "仅明确标记为 validation 的隔离演示环境可开启");
+            @Value("${hospital.demo-mode:false}") boolean demoMode,
+            @Value("${hospital.auth.cookie-secure:false}") boolean cookieSecure,
+            @Value("${hospital.seed-demo-data:false}") boolean seedDemoData,
+            @Value("${hospital.schedule.seed-demo:false}") boolean seedDemoSchedules) {
+        boolean validation = "validation".equalsIgnoreCase(trim(environment));
+        if (!validation) {
+            // 真实生产姿态：演示/种子/不安全 Cookie/已知本地密钥一律 fail-closed。
+            // validation 隔离演示（含当前公网演示入口）不受此组校验影响。
+            if (demoMode) {
+                throw new IllegalStateException("生产 MySQL profile 禁止开启 hospital.demo-mode（模拟充值/模拟支付）；"
+                        + "仅明确标记为 validation 的隔离演示环境可开启");
+            }
+            if (!cookieSecure) {
+                throw new IllegalStateException("生产 MySQL profile 要求 AUTH_COOKIE_SECURE=true（HTTPS 入口）；"
+                        + "仅 validation 隔离演示环境可在 HTTP 下使用 false");
+            }
+            if (seedDemoData) {
+                throw new IllegalStateException("生产 MySQL profile 禁止 HOSPITAL_SEED_DEMO_DATA=true（演示账号/合成数据种子）；"
+                        + "仅 validation 隔离演示环境可开启");
+            }
+            if (seedDemoSchedules) {
+                throw new IllegalStateException("生产 MySQL profile 禁止 HOSPITAL_SEED_DEMO_SCHEDULES=true（演示排班自愈）；"
+                        + "仅 validation 隔离演示环境可开启，真实排班应来自医院排班系统");
+            }
+            if (KNOWN_LOCAL_AES_KEY.equals(trim(aesKey))) {
+                throw new IllegalStateException("生产 CARENEXUS_AES_KEY 禁止使用 application.yml 中公开的本地演示默认值，"
+                        + "必须注入独立随机生成的 Base64 32 字节密钥");
+            }
         }
         requireSecret("AUTH_JWT_SECRET", jwtSecret, 32);
         requireIndependentAesKey(aesKey);
@@ -44,7 +71,7 @@ public final class ProductionConfigValidator {
             } catch (IllegalArgumentException e) {
                 throw new IllegalStateException("生产 LLM_BASE_URL 不是合法 URL", e);
             }
-        } else if (!(allowMock && "validation".equalsIgnoreCase(trim(environment)))) {
+        } else if (!(allowMock && validation)) {
             throw new IllegalStateException("生产 MySQL profile 只允许真实模型；Mock 仅能用于明确标记为 validation 的隔离环境");
         }
     }

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FlaskConical, Pill, ShieldAlert } from 'lucide-react'
+import { FlaskConical, Pill, ShieldAlert, Siren } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { asArray, asNumber, asText, humanStatus, type Row } from '../lib/types'
+import { asArray, asNumber, asRawText, asText, dateText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
 import { Badge, Button, Drawer, EmptyState, Input, LoadingState, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
@@ -15,6 +15,7 @@ export function NurseWorkstation() {
   const [selectedItem, setSelectedItem] = useState<Row | null>(null)
   const [note, setNote] = useState('')
   const [examResultMap, setExamResultMap] = useState<Record<number, string>>({})
+  const [dispositionMap, setDispositionMap] = useState<Record<number, string>>({})
 
   const inbox = useQuery({
     queryKey: ['triage-inbox'],
@@ -24,6 +25,11 @@ export function NurseWorkstation() {
   const pharmacy = useQuery({
     queryKey: ['nurse-pharmacy'],
     queryFn: () => api.get<Row[]>('/nurse/pharmacy/queue')
+  })
+
+  const clinicalTasks = useQuery({
+    queryKey: ['nurse-agent-tasks'],
+    queryFn: () => api.get<Row[]>('/nurse/agent-tasks')
   })
 
   const exams = useQuery({
@@ -71,7 +77,32 @@ export function NurseWorkstation() {
     onError: err => toast.error(err instanceof Error ? err.message : '回传失败')
   })
 
+  const claimTask = useMutation({
+    mutationFn: (taskId: number) => api.post('/nurse/agent-tasks/claim', undefined, { taskId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['nurse-agent-tasks'] })
+      toast.success('已接单，请尽快联系患者并完成处置')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '接单失败')
+  })
+
+  const completeTask = useMutation({
+    mutationFn: (taskId: number) => {
+      const dispositionNote = (dispositionMap[taskId] ?? '').trim()
+      if (!dispositionNote) throw new Error('请先填写处置结论')
+      return api.post('/nurse/agent-tasks/complete', undefined, { taskId, dispositionNote })
+    },
+    onSuccess: (_data, taskId) => {
+      setDispositionMap(m => ({ ...m, [taskId]: '' }))
+      qc.invalidateQueries({ queryKey: ['nurse-agent-tasks'] })
+      toast.success('已完成处置并记录结论')
+    },
+    onError: err => toast.error(err instanceof Error ? err.message : '完成处置失败')
+  })
+
   const inboxRows = asArray(inbox.data)
+  const clinicalRows = asArray(clinicalTasks.data)
+  const crisisCount = clinicalRows.filter(t => asText(t.task_type) === 'EMERGENCY_ESCALATION').length
 
   return (
     <div className="space-y-3">
@@ -81,6 +112,11 @@ export function NurseWorkstation() {
             <ShieldAlert className="h-3.5 w-3.5" />
             高危与人工复核队列
             {inboxRows.length > 0 ? <Badge tone="critical">{inboxRows.length}</Badge> : null}
+          </TabsTrigger>
+          <TabsTrigger value="clinical">
+            <Siren className="h-3.5 w-3.5" />
+            临床接管任务
+            {crisisCount > 0 ? <Badge tone="critical">{crisisCount} 危机</Badge> : null}
           </TabsTrigger>
           <TabsTrigger value="pharmacy">
             <Pill className="h-3.5 w-3.5" />
@@ -125,6 +161,68 @@ export function NurseWorkstation() {
                     )
                   })}
                 </div>
+              )}
+            </div>
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="clinical" className="mt-3">
+          <Panel>
+            <PanelHeader title="临床接管任务（危机任务置顶，须接单后处置）" />
+            <div className="space-y-2 p-4">
+              {clinicalTasks.isLoading ? (
+                <LoadingState />
+              ) : clinicalTasks.isError ? (
+                <EmptyState title="临床任务加载失败" description={clinicalTasks.error instanceof Error ? clinicalTasks.error.message : '请稍后重试'} />
+              ) : clinicalRows.length === 0 ? (
+                <EmptyState title="暂无待接管的临床任务" />
+              ) : (
+                clinicalRows.map(task => {
+                  const taskId = asNumber(task.task_id)
+                  const isCrisis = asText(task.task_type) === 'EMERGENCY_ESCALATION'
+                  const status = asText(task.status)
+                  const note = dispositionMap[taskId] ?? ''
+                  return (
+                    <div key={taskId} className="space-y-2 rounded border border-line bg-raised p-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isCrisis ? (
+                          <Badge tone="critical">
+                            <Siren className="h-3 w-3" />
+                            危机接管
+                          </Badge>
+                        ) : (
+                          <Badge tone="signal">{humanStatus(asText(task.priority))}</Badge>
+                        )}
+                        <span className="font-semibold text-ink">{asText(task.title)}</span>
+                        <Badge tone="neutral">{humanStatus(status)}</Badge>
+                      </div>
+                      <div className="text-ink-secondary">
+                        患者：{asText(task.patient_name, '匿名患者')} · 创建：{dateText(task.create_time)}
+                        {status === 'IN_PROGRESS'
+                          ? ` · 接单人：${asText(task.assigned_name, `临床人员 #${asText(task.assigned_id)}`)}（${dateText(task.claim_time)}）`
+                          : ''}
+                      </div>
+                      {asRawText(task.detail) ? <div className="text-ink-tertiary">{asText(task.detail)}</div> : null}
+                      {status === 'OPEN' ? (
+                        <Button size="xs" variant={isCrisis ? 'critical' : 'primary'} loading={claimTask.isPending} onClick={() => claimTask.mutate(taskId)}>
+                          接单
+                        </Button>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            className="w-80"
+                            value={note}
+                            onChange={e => setDispositionMap(m => ({ ...m, [taskId]: e.target.value }))}
+                            placeholder={isCrisis ? '处置结论必填：如已电话联系患者、家属陪同并转急诊' : '填写处置结论（必填）'}
+                          />
+                          <Button size="xs" variant="primary" disabled={!note.trim()} loading={completeTask.isPending} onClick={() => completeTask.mutate(taskId)}>
+                            完成处置
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })
               )}
             </div>
           </Panel>
