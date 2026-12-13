@@ -1,5 +1,8 @@
 # CareNexus 系统级质检与优化报告
 
+> 注：本报告记录早期修复轮次的验收快照（后端 129 条、E2E 28 条为当时数字）。
+> 当前基线以 README「工程与运行数据」为准：`main@10a2240` 后端 155 条、Playwright 清单 26 条。
+
 ## 范围与结论
 
 检查对象为 `hospital-v2` 与 `hospital-web-v3`，覆盖认证、患者预问诊/分诊、挂号、医生病历、知识库/RAG、Agent 工具与六角色工作台、前端构建和生产配置。修复后后端 `mvn test`（129 条用例运行 0 失败）、前端 `npm run build` 与 Playwright 28 条 E2E 回归全部通过，Docker Compose 配置可解析。
@@ -23,7 +26,7 @@
 ## 验证记录
 
 - `hospital-v2`：Java 21 + Maven 3.9+ `mvn test`（129 条用例运行，0 失败，0 错误）。
-- `hospital-web-v3`：`tsc -b && vite build` 零报错通过；生产入口使用 React 19 + TypeScript 5.7 + Tailwind CSS 4 + Vite 6。
+- `hospital-web-v3`：`tsc -b && vite build` 零报错通过；生产入口使用 React 19 + TypeScript 5.9 + Tailwind CSS 4 + Vite 6。
 - `Playwright E2E`：桌面与移动端共 28 条回归用例（26 passed，2 视口条件跳过，0 failed）。
 - Docker：`docker compose ... config` 与线上容器重启健康检查通过。
 
