@@ -58,8 +58,12 @@ export function NurseWorkstation() {
 
   const submitExamResult = useMutation({
     // 后端收的是 examId 与 result
-    mutationFn: (orderId: number) =>
-      api.post('/nurse/exam-orders/result', { examId: orderId, result: examResultMap[orderId] || '未见明显异常' }),
+    mutationFn: (orderId: number) => {
+      // 检查结果必须由护士按实际报告填写，未记录不得默认成“未见明显异常”
+      const result = (examResultMap[orderId] ?? '').trim()
+      if (!result) throw new Error('请先填写检验/检查结果，未记录不能默认回传')
+      return api.post('/nurse/exam-orders/result', { examId: orderId, result })
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nurse-exams'] })
       toast.success('检验/检查结果已回传至医生工作站')
@@ -169,9 +173,9 @@ export function NurseWorkstation() {
                           className="w-56"
                           value={examResultMap[oid] ?? ''}
                           onChange={e => setExamResultMap(m => ({ ...m, [oid]: e.target.value }))}
-                          placeholder="输入检验结论（如：WBC 正常）"
+                          placeholder="按实际报告填写检验/检查结论（必填）"
                         />
-                        <Button size="xs" variant="primary" onClick={() => submitExamResult.mutate(oid)}>
+                        <Button size="xs" variant="primary" disabled={!(examResultMap[oid] ?? '').trim()} loading={submitExamResult.isPending} onClick={() => submitExamResult.mutate(oid)}>
                           回传结果
                         </Button>
                       </div>

@@ -8,6 +8,7 @@ import com.hospital.v2.service.PaymentService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
 /** 患者账单中心：只允许患者查看和支付自己的账单。 */
@@ -78,7 +79,10 @@ public class PaymentController {
         String channel = String.valueOf(body.getOrDefault("channel", ""));
         String tradeNo = String.valueOf(body.getOrDefault("tradeNo", ""));
         String signature = String.valueOf(body.getOrDefault("signature", ""));
-        payments.confirmSandboxNotify(billId, patientId, channel, tradeNo, signature,
+        BigDecimal amount = body.get("amount") == null ? null : new BigDecimal(String.valueOf(body.get("amount")));
+        long expiresAt = body.get("expiresAt") == null ? 0 : Long.parseLong(String.valueOf(body.get("expiresAt")));
+        String nonce = String.valueOf(body.getOrDefault("nonce", ""));
+        payments.confirmSandboxNotify(billId, patientId, channel, tradeNo, signature, amount, expiresAt, nonce,
                 principal == null ? "patient:" + patientId : principal.username());
         return Result.ok(payments.getBillDetail(billId, patientId));
     }

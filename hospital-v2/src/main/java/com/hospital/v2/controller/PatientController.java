@@ -374,14 +374,19 @@ public class PatientController {
 
     public record SelfConfirmRequest(long suggestionId, long departmentId, Long patientId) {}
 
-    /** 非红旗待复核分诊的患者自助确认通道：避免后台无人值守时患者流程卡死。 */
+    /**
+     * 非红旗待复核分诊的患者自助确认通道：避免后台无人值守时患者流程卡死。
+     * 仅限常规紧急度、已有有效置信度证据、且选择建议科室（含备选科室）的 PENDING 建议；
+     * NEED_MORE_INFO、紧急/急诊、置信度为 0（模型降级/兜底）一律等待人工复核，不得自助放行。
+     */
     @PostMapping(value = "/triage/self-confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Transactional
     public Result<?> selfConfirmTriage(@RequestBody SelfConfirmRequest request,
                                        @AuthenticationPrincipal AuthPrincipal principal) {
         currentUser.assertPatientOwnsSuggestion(principal, request.suggestionId());
         Map<String, Object> sug = db.queryOne(
-                "SELECT id, session_id, patient_id, red_flag, status, registered FROM triage_suggestion WHERE id=:id",
+                "SELECT id, session_id, patient_id, department_id, alt_department_id, confidence, urgency_level, "
+                        + "red_flag, status, registered FROM triage_suggestion WHERE id=:id",
                 Map.of("id", request.suggestionId()));
         if (sug == null) throw new BizException("分诊建议不存在");
         int redFlag = asFlag(sug.get("red_flag"));
@@ -392,8 +397,25 @@ public class PatientController {
             throw new BizException("该分诊建议已完成挂号");
         }
         String status = String.valueOf(sug.getOrDefault("status", ""));
-        if (!"PENDING".equals(status) && !"NEED_MORE_INFO".equals(status)) {
+        if ("NEED_MORE_INFO".equals(status)) {
+            throw new BizException(403, "当前分诊需要补充信息并经人工复核，不能自助确认，请按复核问题补充后等待医护处理");
+        }
+        if (!"PENDING".equals(status)) {
             throw new BizException("当前分诊状态无需自助确认");
+        }
+        String urgency = String.valueOf(sug.getOrDefault("urgency_level", "ROUTINE"));
+        if (!"ROUTINE".equalsIgnoreCase(urgency)) {
+            throw new BizException(403, "当前分诊紧急度为 " + urgency + "，必须由医护人工复核，不能自助确认");
+        }
+        double confidence = sug.get("confidence") instanceof Number n ? n.doubleValue() : 0;
+        if (!(confidence > 0)) {
+            throw new BizException(403, "当前分诊无有效置信度证据（可能为模型降级或兜底结果），必须等待人工复核");
+        }
+        Long suggestedDept = sug.get("department_id") instanceof Number n ? n.longValue() : null;
+        Long altDept = sug.get("alt_department_id") instanceof Number n ? n.longValue() : null;
+        if (suggestedDept == null
+                || (request.departmentId() != suggestedDept && (altDept == null || request.departmentId() != altDept))) {
+            throw new BizException(403, "自助确认只能选择系统建议科室或备选科室，其他科室需经人工复核调整");
         }
         Map<String, Object> dept = db.queryOne(
                 "SELECT id, name, min_age, max_age, allowed_gender FROM department WHERE id=:id",
@@ -434,10 +456,15 @@ public class PatientController {
         }
         if (doctorId == null) throw new BizException("所选科室暂无接诊医生，请选择其他科室");
 
-        db.update("UPDATE triage_suggestion SET department_id=:dept, doctor_id=:doc, status='CONFIRMED', "
-                        + "manual_question=NULL, reviewer='患者自助确认', reviewer_role='patient', review_time=CURRENT_TIMESTAMP, "
-                        + "review_note='临床复核暂未接单，患者已自助确认就诊科室并继续挂号' WHERE id=:id",
+        // 保留 manual_question 与复核原因留痕；带原状态条件更新，护士并发复核时以先到者为准。
+        int updated = db.update("UPDATE triage_suggestion SET department_id=:dept, doctor_id=:doc, status='CONFIRMED', "
+                        + "reviewer='患者自助确认', reviewer_role='patient', review_time=CURRENT_TIMESTAMP, "
+                        + "review_note='临床复核暂未接单，患者已自助确认建议科室并继续挂号（原复核问题保留留痕）' "
+                        + "WHERE id=:id AND status='PENDING' AND registered=0 AND red_flag=0",
                 Map.of("dept", request.departmentId(), "doc", doctorId, "id", request.suggestionId()));
+        if (updated == 0) {
+            throw new BizException(409, "该分诊建议状态已变化（可能已被医护复核处理），请刷新后查看最新结果");
+        }
         episodes.onManualReviewConfirmed(request.suggestionId(), "患者自助确认", principal.userId());
         preTriage.lock(sessionId, "患者已自助确认科室：" + dept.get("name"));
         audit(principal, "PATIENT_SELF_CONFIRM", "suggestion:" + request.suggestionId(),

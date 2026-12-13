@@ -23,6 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 账单与支付结算：只把“已落账”的资金变化标记为成功，余额扣减、流水和业务状态在同一事务内完成。
@@ -40,8 +42,14 @@ public class PaymentService {
     private Environment environment;
     @Value("${hospital.payment.sandbox-hmac-key:}")
     private String configuredSandboxKey = "";
-    @Value("${hospital.payment.sandbox-enabled:true}")
-    private boolean sandboxEnabled = true;
+    /** 显式演示开关：模拟充值与模拟支付沙箱只在演示环境可用，默认关闭。 */
+    @Value("${hospital.demo-mode:false}")
+    private boolean demoMode = false;
+    @Value("${hospital.environment:local}")
+    private String environmentName = "local";
+    /** 已消费的沙箱 nonce（防重放）；跨重启由 payment_record.trade_no 查重兜底。 */
+    private final ConcurrentHashMap<String, Long> consumedNonces = new ConcurrentHashMap<>();
+    private static final long SANDBOX_TTL_SECONDS = 300;
 
     private static byte[] generateEphemeralKey() {
         byte[] bytes = new byte[32];
@@ -139,8 +147,10 @@ public class PaymentService {
         BigDecimal amount = decimal(bill.get("amount"));
         if (amount.signum() <= 0) throw new BizException("账单金额无效");
 
-        String tradeNo = "SANDBOX-" + method + "-" + billId + "-" + System.currentTimeMillis();
-        String signature = signSandbox(billId, patientId, method, tradeNo);
+        String nonce = UUID.randomUUID().toString();
+        long expiresAt = System.currentTimeMillis() / 1000 + SANDBOX_TTL_SECONDS;
+        String tradeNo = "SANDBOX-" + method + "-" + billId + "-" + nonce;
+        String signature = signSandbox(billId, patientId, method, tradeNo, amount, expiresAt, nonce);
         BigDecimal insuranceFund = "MEDICAL_INSURANCE".equals(method)
                 ? amount.multiply(new BigDecimal("0.70")).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -155,18 +165,31 @@ public class PaymentService {
         out.put("insuranceFundAmount", insuranceFund);
         out.put("selfPayAmount", selfPay);
         out.put("gatewayMode", "SANDBOX_SIMULATION");
+        out.put("simulated", true);
+        out.put("demoMode", true);
+        out.put("amount", amount.setScale(2, RoundingMode.HALF_UP));
+        out.put("expiresAt", expiresAt);
+        out.put("nonce", nonce);
         out.put("description", bill.get("description"));
         return out;
     }
 
     /** 验签确认模拟网关回调：校验 HMAC-SHA256 签名后在同一事务内落账。 */
+    /** 验签确认模拟网关回调：签名绑定金额、过期时间与 nonce，任一被篡改、过期或重放均拒绝入账。 */
     @Transactional
     public void confirmSandboxNotify(long billId, long patientId, String channel,
-                                     String tradeNo, String signature, String operator) {
+                                     String tradeNo, String signature, BigDecimal amount,
+                                     long expiresAt, String nonce, String operator) {
         assertSandboxAllowed();
         String method = text(channel).toUpperCase(Locale.ROOT);
         if (!SANDBOX_CHANNELS.contains(method)) throw new BizException("不支持的模拟支付网关渠道");
-        String expected = signSandbox(billId, patientId, method, text(tradeNo));
+        if (amount == null || text(nonce).isBlank() || expiresAt <= 0) {
+            throw new BizException("模拟支付网关回调缺少金额、过期时间或 nonce，已拒绝入账");
+        }
+        if (expiresAt < System.currentTimeMillis() / 1000) {
+            throw new BizException("模拟支付预支付单已过期，请重新发起模拟支付");
+        }
+        String expected = signSandbox(billId, patientId, method, text(tradeNo), amount, expiresAt, text(nonce));
         if (text(tradeNo).isBlank() || text(signature).isBlank()
                 || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 text(signature).getBytes(StandardCharsets.UTF_8))) {
@@ -178,10 +201,19 @@ public class PaymentService {
                 Map.of("id", billId, "patient", patientId));
         if (bill == null) throw new BizException("账单不存在或不属于当前患者");
         if (!"UNPAID".equals(String.valueOf(bill.get("status")))) throw new BizException("账单当前不可支付");
-        BigDecimal amount = decimal(bill.get("amount"));
-        if (amount.signum() <= 0) throw new BizException("账单金额无效");
+        BigDecimal billAmount = decimal(bill.get("amount"));
+        if (billAmount.signum() <= 0) throw new BizException("账单金额无效");
+        if (billAmount.compareTo(amount) != 0) {
+            throw new BizException("模拟支付回调金额与账单金额不一致，已拒绝入账");
+        }
+        Map<String, Object> duplicate = db.queryOne(
+                "SELECT id FROM payment_record WHERE trade_no=:trade AND status='SUCCESS' LIMIT 1",
+                Map.of("trade", text(tradeNo)));
+        if (duplicate != null || !consumeNonce(text(nonce), expiresAt)) {
+            throw new BizException("模拟支付回调已被处理（重放），已拒绝重复入账");
+        }
 
-        settlePaidBill(bill, billId, patientId, amount, method, tradeNo, operator, "SANDBOX_PAY_SUCCESS");
+        settlePaidBill(bill, billId, patientId, billAmount, method, tradeNo, operator, "SANDBOX_PAY_SUCCESS");
     }
 
     private void settlePaidBill(Map<String, Object> bill, long billId, long patientId, BigDecimal amount,
@@ -205,24 +237,39 @@ public class PaymentService {
                 "channel=" + method + ", patient=" + patientId + ", type=" + bill.get("bill_type") + ", amount=" + amount);
     }
 
-    private void assertSandboxAllowed() {
-        boolean isMysqlProd = environment != null && environment.matchesProfiles("mysql");
-        if (isMysqlProd && (!sandboxEnabled || configuredSandboxKey == null || configuredSandboxKey.isBlank())) {
-            throw new BizException(403, "生产环境已禁用模拟支付沙箱，请使用真实支付或院内收费窗口");
-        }
-        if (!sandboxEnabled) {
-            throw new BizException(403, "模拟支付沙箱已关闭");
+    /** 演示功能是否实际可用：演示开关开启，且不是生产 MySQL 环境（validation 隔离环境除外）。 */
+    public boolean isDemoModeEffective() {
+        boolean isMysql = environment != null && environment.matchesProfiles("mysql");
+        return demoMode && !(isMysql && !"validation".equalsIgnoreCase(text(environmentName)));
+    }
+
+    private void assertDemoAllowed(String feature) {
+        if (!isDemoModeEffective()) {
+            throw new BizException(403, feature + "仅在显式演示环境可用（hospital.demo-mode），当前环境已禁用，不产生真实资金");
         }
     }
 
-    private String signSandbox(long billId, long patientId, String channel, String tradeNo) {
+    private void assertSandboxAllowed() {
+        assertDemoAllowed("模拟支付沙箱");
+    }
+
+    private boolean consumeNonce(String nonce, long expiresAt) {
+        long now = System.currentTimeMillis() / 1000;
+        consumedNonces.entrySet().removeIf(e -> e.getValue() < now);
+        return consumedNonces.putIfAbsent(nonce, expiresAt) == null;
+    }
+
+    private String signSandbox(long billId, long patientId, String channel, String tradeNo,
+                               BigDecimal amount, long expiresAt, String nonce) {
         try {
             byte[] key = (configuredSandboxKey != null && !configuredSandboxKey.isBlank())
                     ? configuredSandboxKey.getBytes(StandardCharsets.UTF_8)
                     : EPHEMERAL_SANDBOX_KEY;
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            String payload = billId + "|" + patientId + "|" + channel + "|" + tradeNo;
+            String payload = billId + "|" + patientId + "|" + channel + "|" + tradeNo
+                    + "|" + amount.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                    + "|" + expiresAt + "|" + nonce;
             return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {
             throw new IllegalStateException("网关签名计算失败", e);
@@ -377,11 +424,12 @@ public class PaymentService {
     public Map<String, Object> getBalance(long patientId) {
         Map<String, Object> row = db.queryOne("SELECT balance FROM patient_profile WHERE id=:patient", Map.of("patient", patientId));
         if (row == null) throw new BizException("患者账户不存在");
-        return Map.of("balance", decimal(row.get("balance")));
+        return Map.of("balance", decimal(row.get("balance")), "demoMode", isDemoModeEffective());
     }
 
     @Transactional
     public Map<String, Object> recharge(long patientId, BigDecimal amount, String operator) {
+        assertDemoAllowed("模拟充值");
         requireAmount(amount);
         if (amount.compareTo(new BigDecimal("10000.00")) > 0) throw new BizException("单次充值不能超过 10000 元");
         Map<String, Object> wallet = db.queryOne("SELECT balance FROM patient_profile WHERE id=:patient FOR UPDATE",
@@ -392,10 +440,15 @@ public class PaymentService {
                 Map.of("balance", after, "patient", patientId));
         db.insert("INSERT INTO balance_ledger (patient_id,change_type,amount,balance_after,remark) VALUES "
                 + "(:patient,'RECHARGE',:amount,:after,:remark)", Map.of("patient", patientId, "amount", amount,
-                "after", after, "remark", text(operator).isBlank() ? "患者余额充值" : text(operator)));
-        audit(text(operator).isBlank() ? "patient" : text(operator), "BALANCE_RECHARGE", "patient:" + patientId,
+                "after", after, "remark", "模拟充值（演示环境，不产生真实资金）" + (text(operator).isBlank() ? "" : "：" + text(operator))));
+        audit(text(operator).isBlank() ? "patient" : text(operator), "DEMO_BALANCE_RECHARGE", "patient:" + patientId,
                 "amount=" + amount + ", balance_after=" + after);
-        return Map.of("balance", after);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("balance", after);
+        out.put("demoMode", true);
+        out.put("simulated", true);
+        out.put("message", "模拟充值成功（演示环境，不产生真实资金）");
+        return out;
     }
 
     private void audit(String operator, String action, String target, String detail) {

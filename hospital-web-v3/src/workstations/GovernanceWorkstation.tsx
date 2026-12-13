@@ -75,7 +75,11 @@ export function GovernanceWorkstation() {
     // 后端只接受 PENDING_REVIEW / SOURCE_VERIFIED / CLINICIAN_APPROVED / RETIRED，
     // 之前的 REJECTED 会被直接拒单
     mutationFn: ({ docId, reviewStatus }: { docId: number; reviewStatus: 'SOURCE_VERIFIED' | 'CLINICIAN_APPROVED' | 'PENDING_REVIEW' }) => {
-      const meta = reviewMeta[docId] ?? { org: '中华医学会', url: 'https://www.cma.org.cn', note: '临床循证审核通过' }
+      const meta = reviewMeta[docId] ?? { org: '', url: '', note: '' }
+      // 来源必须由审核人按实际核验填写，未记录不得默认填充权威机构
+      if (reviewStatus !== 'PENDING_REVIEW' && (!meta.org.trim() || !meta.url.trim() || !meta.note.trim())) {
+        throw new Error('审核通过前必须填写来源机构、来源链接与审核意见')
+      }
       return api.post('/clinical/evidence/review', {
         docId,
         reviewStatus,
@@ -191,10 +195,12 @@ export function GovernanceWorkstation() {
                 const did = asNumber(d.id)
                 const st = asText(d.review_status)
                 const meta = reviewMeta[did] ?? {
-                  org: asText(d.source_organization, '中华医学会'),
-                  url: asText(d.source_url, 'https://www.cma.org.cn'),
-                  note: asText(d.review_note, '')
+                  org: asRawText(d.source_organization),
+                  url: asRawText(d.source_url),
+                  note: asRawText(d.review_note)
                 }
+                const sourceRecorded = Boolean(asRawText(d.source_organization) || asRawText(d.source_url))
+                const reviewReady = Boolean(meta.org.trim() && meta.url.trim() && meta.note.trim())
                 return (
                   <div key={did} className="rounded border border-line bg-raised p-3 text-xs space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -204,26 +210,27 @@ export function GovernanceWorkstation() {
                           {humanStatus(st)}
                         </Badge>
                         {asRawText(d.reviewed_by) ? <Badge tone="neutral">审核人：{asRawText(d.reviewed_by)}</Badge> : null}
+                        {!sourceRecorded ? <Badge tone="caution">来源未记录</Badge> : null}
                       </div>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-4">
                       <Input
                         value={meta.org}
                         onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, org: e.target.value } }))}
-                        placeholder="权威来源机构"
+                        placeholder="来源机构（审核必填）"
                       />
                       <Input
                         value={meta.url}
                         onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, url: e.target.value } }))}
-                        placeholder="来源链接 URL"
+                        placeholder="来源链接 URL（审核必填）"
                       />
                       <Input
                         value={meta.note}
                         onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, note: e.target.value } }))}
-                        placeholder="审核意见"
+                        placeholder="审核意见（审核必填）"
                       />
                       <div className="flex gap-1.5">
-                        <Button size="xs" variant="primary" onClick={() => reviewDoc.mutate({ docId: did, reviewStatus: 'CLINICIAN_APPROVED' })}>
+                        <Button size="xs" variant="primary" disabled={!reviewReady} loading={reviewDoc.isPending} onClick={() => reviewDoc.mutate({ docId: did, reviewStatus: 'CLINICIAN_APPROVED' })}>
                           终审通过
                         </Button>
                         <Button size="xs" variant="critical" onClick={() => reviewDoc.mutate({ docId: did, reviewStatus: 'PENDING_REVIEW' })}>
