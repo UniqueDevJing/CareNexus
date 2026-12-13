@@ -21,6 +21,10 @@
 
 > **Engineering Boundary**: CareNexus is an end-to-end clinical workflow engineering platform using synthetic demo data. Models handle language understanding and structured extraction; permissions, slot locking, cross-allergy checks, and red-flag safety rules are enforced deterministically on the server.
 
+<div align="center">
+  <img src="docs/assets/carenexus-demo.gif" alt="CareNexus 6-Workstation Demo" width="100%" />
+</div>
+
 ---
 
 ## Core Architecture

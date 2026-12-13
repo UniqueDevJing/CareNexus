@@ -56,6 +56,10 @@ docker compose up --build
 
 ## 演示视频与界面总览
 
+<div align="center">
+  <img src="docs/assets/carenexus-demo.gif" alt="CareNexus 六端工作台 12 秒操作动图" width="100%" />
+</div>
+
 ### 全链路交互演示录屏
 
 > 录屏展示患者登录预问诊 → 就医进展追踪 → 医生三栏接诊台 → 分流护士复核队列 → 平台运营可观测监控的跨角色协同流程（[下载/查看 WebM 演示视频](docs/assets/carenexus-demo.webm)）：
