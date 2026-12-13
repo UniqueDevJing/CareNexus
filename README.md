@@ -9,13 +9,15 @@
 <p>
   <a href="http://182.92.240.104/CareNexus/"><strong>在线体验入口 →</strong></a>
   ·
+  <a href="README_EN.md"><strong>English</strong></a>
+  ·
+  <a href="#一键启动docker-compose">一键启动</a>
+  ·
   <a href="#演示视频与界面总览">演示视频与界面总览</a>
   ·
   <a href="#工程与运行数据">工程与运行数据</a>
   ·
   <a href="#代码导读与学习路径">代码导读</a>
-  ·
-  <a href="docs/CARENEXUS_UPGRADE_PLAN.md">架构升级方案</a>
   ·
   <a href="QUALITY_GATE_REPORT.md">质检报告</a>
 </p>
@@ -24,9 +26,10 @@
   <img src="https://img.shields.io/github/actions/workflow/status/UniqueDevJing/CareNexus/ci.yml?branch=main&label=CI" alt="CI status">
   <img src="https://img.shields.io/github/actions/workflow/status/UniqueDevJing/CareNexus/deploy-production.yml?branch=main&label=deploy" alt="Deploy status">
   <img src="https://img.shields.io/badge/React-19-61dafb" alt="React 19">
-  <img src="https://img.shields.io/badge/TypeScript-5.9-3178c6" alt="TypeScript 5.9">
+  <img src="https://img.shields.io/badge/TypeScript-5.7-3178c6" alt="TypeScript 5.7">
   <img src="https://img.shields.io/badge/Vite-6-646cff" alt="Vite 6">
-  <img src="https://img.shields.io/badge/Tailwind%20CSS-4-38bdf8" alt="Tailwind CSS 4">
+  <img src="https://img.shields.io/badge/Tailwind%20CSS-v4-06b6d4" alt="Tailwind CSS v4">
+  <img src="https://img.shields.io/badge/shadcn%2Fui-Radix-18181b" alt="shadcn/ui">
   <img src="https://img.shields.io/badge/Spring%20Boot-3.5-6db33f" alt="Spring Boot 3.5">
   <img src="https://img.shields.io/badge/LangChain4j-1.15-1f6feb" alt="LangChain4j 1.15">
   <img src="https://img.shields.io/badge/Java-21-007396" alt="Java 21">
@@ -36,6 +39,18 @@
 </div>
 
 > **工程定位声明**：CareNexus 是一个面向门诊场景、可持续演进的智能分诊与临床协作系统工程验证项目。项目采用隔离验证环境与合成测试数据，**不替代执业医生临床诊断**，不接入真实患者隐私数据。
+
+---
+
+## 一键启动（Docker Compose）
+
+```bash
+git clone https://github.com/UniqueDevJing/CareNexus.git
+cd CareNexus
+docker compose up --build
+```
+
+启动完成后访问 `http://localhost:8080/CareNexus/`（默认启用演示数据与离线兜底模式；如需接入真实模型，可在环境变量中设置 `LLM_MODE=real` 与 `LLM_API_KEY`）。生产环境严格校验部署请使用 [deploy/docker-compose.yml](deploy/docker-compose.yml)。
 
 ---
 
@@ -81,8 +96,8 @@ https://github.com/UniqueDevJing/CareNexus/raw/main/docs/assets/carenexus-demo.w
       <img src="docs/assets/06-ops-monitor.png" alt="平台运营可观测台" />
     </td>
     <td width="50%">
-      <strong>6. 登录门户</strong><br>
-      <sub>单轨暗色临床门户；演示账号见下方角色表，登录页本身不展示演示提示。</sub><br><br>
+      <strong>6. 极简居中登录门户 · 院内统一鉴权</strong><br>
+      <sub>支持患者自助建档注册、HttpOnly 会话鉴权与明暗双主题切换。</sub><br><br>
       <img src="docs/assets/01-login-portal.png" alt="分屏登录门户" />
     </td>
   </tr>

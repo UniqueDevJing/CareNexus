@@ -1,0 +1,63 @@
+# Local one-command demo stack (uses offline mock LLM by default when LLM_API_KEY is unset).
+# For production fail-closed deployment, use deploy/docker-compose.yml with explicit .env secrets.
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-carenexus_local_root}
+      MYSQL_DATABASE: hospital_v2
+      MYSQL_USER: ${MYSQL_USER:-carenexus}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-carenexus_local_pwd}
+      TZ: Asia/Shanghai
+    volumes:
+      - carenexus_local_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_USER: ${MYSQL_USER:-carenexus}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-carenexus_local_pwd}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-carenexus-local-dev-jwt-secret-change-in-production-64chars}
+      CARENEXUS_AES_KEY: ${CARENEXUS_AES_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      AUTH_COOKIE_SECURE: "false"
+      LLM_MODE: ${LLM_MODE:-mock}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-mock-key}
+      LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-qwen-flash}
+      LLM_EMBEDDING_MODEL: ${LLM_EMBEDDING_MODEL:-text-embedding-v3}
+      HOSPITAL_SEED_DEMO_DATA: "true"
+      HOSPITAL_SEED_DEMO_SCHEDULES: "true"
+    expose:
+      - "18092"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:18092/v2/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  frontend:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+volumes:
+  carenexus_local_mysql:

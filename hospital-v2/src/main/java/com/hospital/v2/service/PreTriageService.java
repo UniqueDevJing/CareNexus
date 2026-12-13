@@ -152,7 +152,7 @@ public class PreTriageService {
             List<ChatMessage> conversation = buildConversation(sessionId);
             java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
             java.util.concurrent.atomic.AtomicBoolean firstToken = new java.util.concurrent.atomic.AtomicBoolean(false);
-            java.util.concurrent.CompletableFuture.delayedExecutor(10, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
+            java.util.concurrent.CompletableFuture.delayedExecutor(4, java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
                 if (!firstToken.get() && finished.compareAndSet(false, true)) {
                     String fallback = nextQuestion(readiness);
                     appendAssistant(sessionId, fallback);
