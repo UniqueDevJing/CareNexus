@@ -41,6 +41,8 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         addColumnIfMissing("triage_suggestion", "review_time", "DATETIME");
         addColumnIfMissing("triage_suggestion", "red_flag_level", "TINYINT");
         addColumnIfMissing("triage_suggestion", "red_flag_advice", "VARCHAR(512)");
+        // confidence 落库口径统一为校准分；模型原始自评分单列保留，便于审计与后续校准。
+        addColumnIfMissing("triage_suggestion", "raw_confidence", "DECIMAL(5,4)");
         addColumnIfMissing("doctor", "registration_fee", "DECIMAL(10,2) NOT NULL DEFAULT 30.00");
         addColumnIfMissing("patient_profile", "phone", "VARCHAR(20)");
         addColumnIfMissing("patient_profile", "balance", "DECIMAL(10,2) NOT NULL DEFAULT 0.00");

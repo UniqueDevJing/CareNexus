@@ -58,6 +58,11 @@ public class RegistrationService {
                     Map.of("dept", sug.get("department_id"), "today", today, "patient", patientId));
             bookable = ScheduleAvailabilityPolicy.filter(deptSlots);
         }
+        if ("URGENT_TODAY".equals(String.valueOf(sug.get("urgency_level")))) {
+            // 当日紧急分诊不得约未来普通号：号源列表只保留当日，无当日号源走急诊/人工路径。
+            bookable = bookable.stream()
+                    .filter(row -> today.equals(String.valueOf(row.get("work_date")))).toList();
+        }
         List<Map<String, Object>> messages = db.query(
                 "SELECT content FROM pre_triage_message WHERE session_id=:session AND role='user' ORDER BY id",
                 Map.of("session", sug.get("session_id")));
@@ -96,12 +101,18 @@ public class RegistrationService {
                         + "ORDER BY work_date, period",
                 Map.of("doc", doc, "today", today, "patient", patientId)).stream()
                 .filter(row -> ScheduleAvailabilityPolicy.isBookable(row.get("work_date"), row.get("period")))
+                .filter(row -> !"URGENT_TODAY".equals(String.valueOf(sug.get("urgency_level")))
+                        || today.equals(String.valueOf(row.get("work_date"))))
                 .findFirst().orElse(null) : db.queryOne(
                 "SELECT id, doctor_id, work_date, period FROM doctor_schedule WHERE id=:id "
                         + "AND department_id=:dept AND status=1 AND remain_num>0 AND work_date>=:today",
                 Map.of("id", scheduleId, "dept", dept, "today", today));
         if (sched == null || !ScheduleAvailabilityPolicy.isBookable(sched.get("work_date"), sched.get("period"))) {
             throw new BizException("所选号源已过号或不可约，请刷新后重选");
+        }
+        if ("URGENT_TODAY".equals(String.valueOf(sug.get("urgency_level")))
+                && !today.equals(String.valueOf(sched.get("work_date")))) {
+            throw new BizException(403, "当日紧急分诊只能预约当日号源，未来普通号不符合紧急度要求，请走急诊或联系医护");
         }
         if (sched.get("doctor_id") instanceof Number schedDoc && schedDoc.longValue() != doc) {
             boolean confirmedDocHasBookable = !ScheduleAvailabilityPolicy.filter(db.query(
@@ -167,7 +178,7 @@ public class RegistrationService {
 
     private Map<String, Object> confirmedSuggestion(Long suggestionId, Long patientId, boolean lock) {
         Map<String, Object> sug = db.queryOne(
-                "SELECT id, session_id, patient_id, department_id, doctor_id, status, red_flag FROM triage_suggestion WHERE id=:id"
+                "SELECT id, session_id, patient_id, department_id, doctor_id, status, red_flag, urgency_level FROM triage_suggestion WHERE id=:id"
                         + (lock ? " FOR UPDATE" : ""), Map.of("id", suggestionId));
         if (sug == null) throw new BizException("分诊建议不存在");
         if (!String.valueOf(patientId).equals(String.valueOf(sug.get("patient_id")))) {

@@ -280,13 +280,22 @@ public class FrontdeskController {
         String episodeStatus = String.valueOf(row.get("episode_status"));
         if (CareEpisodeService.CHECKED_IN.equals(episodeStatus)
                 || CareEpisodeService.WAITING_DOCTOR.equals(episodeStatus)) {
+            db.update("UPDATE registration SET status='CHECKED_IN' WHERE id=:id AND status='PAID'",
+                    Map.of("id", registrationId));
             return Result.ok(Map.of("registrationId", registrationId, "episodeId", episodeId,
                     "status", episodeStatus, "idempotent", true));
+        }
+        if (!"PAID".equals(registrationStatus)) {
+            throw new BizException("当前预约状态不可补签：" + registrationStatus);
         }
         episodes.advance(episodeId, CareEpisodeService.CHECKED_IN, "FRONTDESK_CHECK_IN",
                 principal == null ? "frontdesk" : principal.role(),
                 principal == null ? null : principal.userId(),
                 "frontdesk-check-in:" + registrationId, "服务台核验到院并补记签到", principal);
+        // 签到同步推进 registration，与 episode 保持单一事实口径；已签到不可取消。
+        int regUpdated = db.update("UPDATE registration SET status='CHECKED_IN' WHERE id=:id AND status='PAID'",
+                Map.of("id", registrationId));
+        if (regUpdated == 0) throw new BizException("挂号状态已变化，请刷新后重试");
         db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
                 Map.of("operator", principal == null ? "frontdesk" : principal.username(),
                         "action", "FRONTDESK_CHECK_IN", "target", "registration:" + registrationId,
@@ -307,15 +316,15 @@ public class FrontdeskController {
         if (row == null) throw new BizException("预约申请不存在");
         String status = String.valueOf(row.get("status"));
         if ("DONE".equals(status)) throw new BizException("已完成就诊的预约不能取消");
+        if ("CHECKED_IN".equals(status)) throw new BizException("患者已到院签到，不能取消预约");
         if ("CANCEL".equals(status) || "CANCELLED".equals(status) || "EXPIRED".equals(status)) {
             return Result.ok(Map.of("registrationId", registrationId, "status", status));
         }
         // 已支付挂号必须走统一退款事务，不能仅取消预约而留下已扣余额的 PAID 账单。
         String billStatus = bill == null ? "NONE" : String.valueOf(bill.get("status"));
         if ("PAID".equals(billStatus)) {
-            payments.refundBill(((Number) bill.get("id")).longValue(), "服务台取消预约",
+            billStatus = payments.refundBill(((Number) bill.get("id")).longValue(), "服务台取消预约",
                     principal == null ? "frontdesk" : principal.username());
-            billStatus = "REFUNDED";
         } else {
             int affected = db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id "
                     + "AND status NOT IN ('DONE','CANCEL','CANCELLED','EXPIRED')", Map.of("id", registrationId));

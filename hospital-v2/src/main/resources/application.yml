@@ -47,6 +47,9 @@ hospital:
     embedding-dim: 1024
     # ReAct 分诊循环上限，超过后进入确定性兜底
     max-agent-steps: 7
+  triage:
+    # 校准置信度（证据强度分）自动放行/自助确认门槛，默认保守 0.60；临床校准后经环境变量调整。
+    self-confirm-min-confidence: ${HOSPITAL_TRIAGE_SELF_CONFIRM_MIN_CONFIDENCE:0.60}
   rag:
     top-k: 4
     score-threshold: 0.08

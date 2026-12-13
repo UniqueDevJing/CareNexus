@@ -835,6 +835,12 @@ export function PatientWorkstation() {
                           {st === 'UNPAID' && asNumber(b.payment_window_minutes) > 0 ? (
                             <div className="text-[10px] text-caution">请在 {asText(b.payment_window_minutes)} 分钟内完成缴费</div>
                           ) : null}
+                          {b.refund_simulated === true ? (
+                            <div className="text-[10px] text-caution">模拟退款（演示环境，不产生真实资金）</div>
+                          ) : null}
+                          {b.refund_pending_external === true ? (
+                            <div className="text-[10px] text-caution">外部渠道退款待处理，尚未到账，请勿视为已退款</div>
+                          ) : null}
                         </div>
                         {st === 'UNPAID' ? (
                           <Button size="xs" variant="primary" onClick={() => payBill.mutate(bid)} loading={payBill.isPending}>

@@ -30,7 +30,7 @@ public class WaitlistService {
         if (!ScheduleAvailabilityPolicy.isBookable(workDate, period)) {
             throw new BizException("目标时段已过预约截止时间，请选择后续时段");
         }
-        assertNotRedFlagBypass(patientId, suggestionId, departmentId);
+        assertNotRedFlagBypass(patientId, suggestionId, departmentId, workDate);
         Map<String, Object> existing = db.queryOne(
                 "SELECT id, status FROM schedule_waitlist WHERE patient_id=:patient AND department_id=:dept "
                         + "AND work_date=:date AND period=:period AND status IN ('WAITING','PROMOTED') LIMIT 1",
@@ -95,18 +95,22 @@ public class WaitlistService {
      * 红旗/危机患者不得经候补绕过危机锁定走普通门诊：候补必须绑定本人已确认、
      * 非红旗的分诊建议；红旗建议仅可候补急诊科（与人工复核 CONFIRM 口径一致）。
      */
-    private void assertNotRedFlagBypass(long patientId, Long suggestionId, long departmentId) {
+    private void assertNotRedFlagBypass(long patientId, Long suggestionId, long departmentId, String workDate) {
         if (suggestionId == null) {
             throw new BizException("候补必须绑定已确认的分诊建议，请先完成分诊");
         }
         Map<String, Object> sug = db.queryOne(
-                "SELECT patient_id, status, red_flag FROM triage_suggestion WHERE id=:id",
+                "SELECT patient_id, status, red_flag, urgency_level FROM triage_suggestion WHERE id=:id",
                 Map.of("id", suggestionId));
         if (sug == null || !String.valueOf(patientId).equals(String.valueOf(sug.get("patient_id")))) {
             throw new BizException("无权使用其他患者的分诊建议候补");
         }
         if (!"CONFIRMED".equals(String.valueOf(sug.get("status")))) {
             throw new BizException("分诊建议尚未确认，暂不能候补，请等待人工复核");
+        }
+        if ("URGENT_TODAY".equals(String.valueOf(sug.get("urgency_level")))
+                && !LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString().equals(workDate)) {
+            throw new BizException(403, "当日紧急分诊只能候补当日号源，未来普通号不符合紧急度要求，请走急诊或联系医护");
         }
         if (sug.get("red_flag") instanceof Number red && red.intValue() == 1) {
             Map<String, Object> dept = db.queryOne("SELECT code FROM department WHERE id=:id",
