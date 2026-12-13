@@ -5,6 +5,8 @@
  *
  * 加 --bulk 会额外注册 6 个演示患者并各跑一次真实分诊：
  * 只有 1 行数据的表格看起来像加载失败，不像门诊工作站。
+ *
+ * 前置：后端需以 HOSPITAL_DEMO_MODE=true 启动，否则模拟充值会被 403 拒绝（lenient 跳过）。
  */
 const BASE = process.env.CX_API ?? 'http://127.0.0.1:18093/v2/api'
 

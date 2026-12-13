@@ -11,6 +11,8 @@ spring:
       mode: never
 
 hospital:
+  # 生产默认关闭演示功能；仅 validation 隔离演示环境可显式开启。
+  demo-mode: ${HOSPITAL_DEMO_MODE:false}
   environment: ${CARENEXUS_ENV:production}
   auth:
     jwt-secret: ${AUTH_JWT_SECRET}

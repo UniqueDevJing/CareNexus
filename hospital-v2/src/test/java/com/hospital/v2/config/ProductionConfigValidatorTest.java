@@ -17,7 +17,7 @@ class ProductionConfigValidatorTest {
                 "sk-production-key",
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
                 false,
-                "production"));
+                "production", false));
     }
 
     @Test
@@ -29,7 +29,7 @@ class ProductionConfigValidatorTest {
                 "sk-production-key",
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
                 false,
-                "production"));
+                "production", false));
         assertThrows(IllegalStateException.class, () -> new ProductionConfigValidator(
                 "a-production-jwt-secret-with-more-than-32-bytes",
                 AES_KEY,
@@ -37,7 +37,7 @@ class ProductionConfigValidatorTest {
                 "sk-production-key",
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
                 false,
-                "production"));
+                "production", false));
     }
 
     @Test
@@ -49,7 +49,7 @@ class ProductionConfigValidatorTest {
                 "sk-production-key",
                 "http://llm.internal/v1",
                 false,
-                "production"));
+                "production", false));
     }
 
     @Test
@@ -61,6 +61,28 @@ class ProductionConfigValidatorTest {
                 "validation-not-a-real-key",
                 "http://llm-mock/v1",
                 true,
-                "validation"));
+                "validation", false));
+    }
+
+    @Test
+    void rejects_demo_mode_in_production_but_allows_in_validation() {
+        assertThrows(IllegalStateException.class, () -> new ProductionConfigValidator(
+                "a-production-jwt-secret-with-more-than-32-bytes",
+                AES_KEY,
+                "real",
+                "sk-production-key",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                false,
+                "production",
+                true));
+        assertDoesNotThrow(() -> new ProductionConfigValidator(
+                "a-validation-jwt-secret-with-more-than-32-bytes",
+                AES_KEY,
+                "mock",
+                "validation-not-a-real-key",
+                "http://llm-mock/v1",
+                true,
+                "validation",
+                true));
     }
 }

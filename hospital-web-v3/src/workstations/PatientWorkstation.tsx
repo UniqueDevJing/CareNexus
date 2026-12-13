@@ -27,10 +27,10 @@ import { EvidencePanel, LiveTracePill } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
 const SYMPTOM_PRESETS = [
-  { label: '咳嗽 / 喘息', text: '咳嗽伴轻微喘息三天，夜间加重，无明显胸痛。' },
+  { label: '咳嗽 / 喘息', text: '咳嗽伴轻微喘息三天，夜间加重。' },
   { label: '胸闷 / 心悸', text: '活动后胸闷心悸两天，偶有头晕，休息后稍缓解。' },
-  { label: '腹痛 / 反酸', text: '上腹隐痛伴反酸两天，进食后加重，无呕血黑便。' },
-  { label: '儿童发热', text: '孩子6岁，发热38.8℃一天伴咽痛咳嗽，精神尚可。' }
+  { label: '腹痛 / 反酸', text: '上腹隐痛伴反酸两天，进食后加重。' },
+  { label: '儿童发热', text: '孩子6岁，发热38.8℃一天伴咽痛咳嗽。' }
 ]
 
 const PHASES = [
@@ -323,7 +323,7 @@ export function PatientWorkstation() {
     onError: err => {
       const msg = err instanceof Error ? err.message : '缴费失败'
       // 余额不足是最常见的失败原因，直接指路，别让患者在页面里找充值入口
-      toast.error(msg.includes('余额不足') ? `${msg}（可在账单区右上角充值）` : msg)
+      toast.error(msg.includes('余额不足') ? `${msg}（演示环境可在账单区右上角模拟充值）` : msg)
     }
   })
 
@@ -331,9 +331,9 @@ export function PatientWorkstation() {
     mutationFn: () => api.post('/patient/payment/recharge', { amount: 200 }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['patient-balance'] })
-      toast.success('已充值 ¥200.00')
+      toast.success('已模拟充值 ¥200.00（演示资金，不产生真实资金）')
     },
-    onError: err => toast.error(err instanceof Error ? err.message : '充值失败')
+    onError: err => toast.error(err instanceof Error ? err.message : '模拟充值失败')
   })
 
   const checkInReg = useMutation({
@@ -781,14 +781,25 @@ export function PatientWorkstation() {
                 action={
                   <div className="flex items-center gap-2">
                     <Badge tone="signal">余额 ¥{text(balance.data?.balance ?? '0.00')}</Badge>
-                    <Button size="xs" onClick={() => recharge.mutate()} loading={recharge.isPending}>
-                      <CreditCard className="h-3.5 w-3.5" />
-                      模拟充值 ¥200
-                    </Button>
+                    {balance.isLoading ? (
+                      <span className="text-[11px] text-ink-tertiary">正在确认演示环境状态…</span>
+                    ) : balance.isError ? (
+                      <span className="text-[11px] text-caution">演示环境状态获取失败，模拟充值暂不可用</span>
+                    ) : balance.data?.demoMode === true ? (
+                      <Button size="xs" onClick={() => recharge.mutate()} loading={recharge.isPending}>
+                        <CreditCard className="h-3.5 w-3.5" />
+                        模拟充值 ¥200（演示）
+                      </Button>
+                    ) : (
+                      <span className="text-[11px] text-ink-tertiary">模拟充值已关闭（非演示环境）</span>
+                    )}
                   </div>
                 }
               />
               <div className="space-y-2 p-4">
+                {balance.data?.demoMode === true ? (
+                  <div className="text-[11px] text-caution">模拟（演示环境，不产生真实资金）：模拟充值与模拟支付仅用于演示流程。</div>
+                ) : null}
                 {billRows.length === 0 ? (
                   <EmptyState title="暂无待缴或已缴账单" />
                 ) : (

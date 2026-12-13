@@ -25,7 +25,12 @@ public final class ProductionConfigValidator {
             @Value("${hospital.llm.api-key}") String llmApiKey,
             @Value("${hospital.llm.base-url}") String llmBaseUrl,
             @Value("${hospital.llm.allow-mock:false}") boolean allowMock,
-            @Value("${hospital.environment:production}") String environment) {
+            @Value("${hospital.environment:production}") String environment,
+            @Value("${hospital.demo-mode:false}") boolean demoMode) {
+        if (demoMode && !"validation".equalsIgnoreCase(trim(environment))) {
+            throw new IllegalStateException("生产 MySQL profile 禁止开启 hospital.demo-mode（模拟充值/模拟支付）；"
+                    + "仅明确标记为 validation 的隔离演示环境可开启");
+        }
         requireSecret("AUTH_JWT_SECRET", jwtSecret, 32);
         requireIndependentAesKey(aesKey);
 

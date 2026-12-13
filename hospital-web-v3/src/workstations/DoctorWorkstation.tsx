@@ -22,6 +22,15 @@ import { AiBadge, Badge, Button, EmptyState, Field, Input, LoadingState, Panel, 
 import { EvidencePanel } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
+/**
+ * 病历表单字段只取原始文本：展示兜底符“—”不得进入表单并落库，
+ * 历史已落库的“—”按未记录处理，下次保存时清掉。
+ */
+const clinicalText = (value: unknown) => {
+  const text = asRawText(value)
+  return text === '—' ? '' : text
+}
+
 export function DoctorWorkstation() {
   const qc = useQueryClient()
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'PAID' | 'DONE'>('ALL')
@@ -115,10 +124,10 @@ export function DoctorWorkstation() {
     if (!rec || !rec.id) {
       if (activeReg) {
         setEmr({
-          chief_complaint: asText(activeReg.chief_complaint),
-          present_illness: asText(activeReg.present_illness_draft),
-          past_history: asText(activeReg.past_history),
-          allergy_history: asText(activeReg.allergic_history),
+          chief_complaint: clinicalText(activeReg.chief_complaint),
+          present_illness: clinicalText(activeReg.present_illness_draft),
+          past_history: clinicalText(activeReg.past_history),
+          allergy_history: clinicalText(activeReg.allergic_history),
           assistant_exam: '',
           diagnosis: '',
           treatment: ''
@@ -129,13 +138,13 @@ export function DoctorWorkstation() {
     }
     setRecordId(asNumber(rec.id))
     setEmr({
-      chief_complaint: asText(rec.chief_complaint ?? activeReg?.chief_complaint),
-      present_illness: asText(rec.present_illness ?? activeReg?.present_illness_draft),
-      past_history: asText(rec.past_history ?? activeReg?.past_history),
-      allergy_history: asText(rec.allergy_history ?? activeReg?.allergic_history),
-      assistant_exam: asText(rec.assistant_exam),
-      diagnosis: asText(rec.diagnosis),
-      treatment: asText(rec.treatment)
+      chief_complaint: clinicalText(rec.chief_complaint ?? activeReg?.chief_complaint),
+      present_illness: clinicalText(rec.present_illness ?? activeReg?.present_illness_draft),
+      past_history: clinicalText(rec.past_history ?? activeReg?.past_history),
+      allergy_history: clinicalText(rec.allergy_history ?? activeReg?.allergic_history),
+      assistant_exam: clinicalText(rec.assistant_exam),
+      diagnosis: clinicalText(rec.diagnosis),
+      treatment: clinicalText(rec.treatment)
     })
   }, [recordDetail.data, activeReg])
 
@@ -143,7 +152,14 @@ export function DoctorWorkstation() {
     registration_id: selectedRegId,
     patient_id: patientId,
     ...(recordId ? { id: recordId } : {}),
-    ...emr
+    // 空字段提交空值；占位符“—”只是展示兜底，绝不作为病历内容落库
+    chief_complaint: clinicalText(emr.chief_complaint),
+    present_illness: clinicalText(emr.present_illness),
+    past_history: clinicalText(emr.past_history),
+    allergy_history: clinicalText(emr.allergy_history),
+    assistant_exam: clinicalText(emr.assistant_exam),
+    diagnosis: clinicalText(emr.diagnosis),
+    treatment: clinicalText(emr.treatment)
   })
 
   const saveRecord = useMutation({
@@ -158,6 +174,9 @@ export function DoctorWorkstation() {
 
   const submitRecord = useMutation({
     mutationFn: async () => {
+      if (!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment)) {
+        throw new Error('签署归档前必须填写临床初步诊断与处理意见')
+      }
       // 归档需要病历号；医生可能直接点「签署归档」而没先存草稿，所以这里先兜底存一次
       let rid = recordId
       if (!rid) {
@@ -291,13 +310,15 @@ export function DoctorWorkstation() {
                   <Badge tone="caution">待患者到院签到后方可归档病历</Badge>
                 ) : null}
               </div>
-              {asRawText(activeReg.allergic_history) ? (
+              {clinicalText(activeReg.allergic_history) ? (
                 <Badge tone="critical">
                   <AlertTriangle className="h-3 w-3" />
-                  过敏：{asRawText(activeReg.allergic_history)}
+                  过敏：{clinicalText(activeReg.allergic_history)}
                 </Badge>
               ) : (
-                <Badge tone="verified">暂无已知过敏</Badge>
+                // 后端 allergic_history 为自由文本，无“已确认无过敏”字段；
+                // 空值只代表未记录，不能渲染成已核验的无过敏
+                <Badge tone="caution">过敏史未记录</Badge>
               )}
               {asNumber(activeReg.red_flag) === 1 ? (
                 <Badge tone="critical">急诊红旗患者</Badge>
@@ -318,7 +339,7 @@ export function DoctorWorkstation() {
                   size="xs"
                   variant="ai"
                   onClick={() => {
-                    setEmr(prev => ({ ...prev, present_illness: asText(activeReg.present_illness_draft) }))
+                    setEmr(prev => ({ ...prev, present_illness: clinicalText(activeReg.present_illness_draft) }))
                     toast.success('已一键填入现病史')
                   }}
                 >
@@ -480,7 +501,7 @@ export function DoctorWorkstation() {
                         <Button onClick={() => saveRecord.mutate()} loading={saveRecord.isPending}>
                           保存草稿
                         </Button>
-                        <Button variant="primary" onClick={() => submitRecord.mutate()} loading={submitRecord.isPending}>
+                        <Button variant="primary" disabled={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment)} onClick={() => submitRecord.mutate()} loading={submitRecord.isPending}>
                           签署归档
                         </Button>
                         <Button variant="verified" onClick={() => finishVisit.mutate()} loading={finishVisit.isPending}>
