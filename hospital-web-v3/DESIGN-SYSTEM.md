@@ -1,12 +1,15 @@
 # CareNexus 前端设计体系：Clinical Chart
 
-> 本文档描述 `hospital-web-v3` 的重制版前端。它不是对上一版的增量改造，而是把旧的
-> `pages/` / `features/` / `ui/` / `components/` 五套并行结构整体删除后，从零建立的
-> 单一前端体系。旧的原子类层（Tailwind）已从构建链与依赖清单中移除。
+> 本文档描述 `hospital-web-v3` 当前实现（以 `main@10a2240` 为准）：React 19 +
+> TypeScript strict + Vite 6 + **Tailwind CSS 4** + Radix/shadcn 风格原语 +
+> Zustand + TanStack Query。样式分工是：Tailwind 工具类负责布局与尺度，
+> 自研三层设计令牌（`src/console/tokens.css`）负责颜色语义，经
+> `src/styles/app.css` 的 `@theme inline` 映射为工具类颜色。全站**单轨暗色**，
+> 无明暗切换（见 §2.3）。
 >
-> 视觉参照不是消费级 SaaS（Linear / Stripe 那一套暗色控制台），而是**真实院内系统**：
-> Epic Hyperspace 的 Storyboard 布局，与国内三甲门诊医生工作站的四区结构。
-> 判断标准只有一条：**把截图和真实医生工作站的截图放在一起，医生认不认得这是他自己那台机器。**
+> 视觉参照是**真实院内系统**：Epic Hyperspace 的 Storyboard 布局，与国内三甲
+> 门诊医生工作站的四区结构。判断标准只有一条：**把截图和真实医生工作站的截图
+> 放在一起，医生认不认得这是他自己那台机器。**
 
 ---
 
@@ -36,8 +39,10 @@ Chart 是病历（chart），也是「图表」。院内系统的一切都长在
 ### 2.1 令牌三层结构
 
 唯一允许写颜色字面值的文件是 `src/console/tokens.css`，且由 `scripts/token-guard.mjs`
-在构建前强制校验（任何 `.ts` / `.tsx` / `.css` 中出现十六进制、`rgba()`、`hsl()` 或
-Tailwind 任意值写法即构建失败）。
+在构建前强制校验：`src` 下 `.ts` / `.tsx` / `.css` 中出现十六进制、`rgb()`/`hsl()`
+函数色或 `bg-[#...]` 类字面色工具类即构建失败。注意 guard 的实际范围仅此而已——
+它不拦截 Tailwind 命名色板（如 `bg-red-500`）、任意尺寸值或 inline style，
+这些靠评审纪律与本文约束，不要把 guard 的保证范围写得比实现更大。
 
 | 层 | 前缀 | 作用 | 业务代码可否直接引用 |
 | --- | --- | --- | --- |
@@ -45,18 +50,20 @@ Tailwind 任意值写法即构建失败）。
 | semantic | `--canvas` `--surface` `--ink` `--signal` `--agent` … | 表达「这个颜色是干什么的」 | **唯一允许** |
 | scale | `--fs-*` `--h-*` `--w-*` `--s*` | 字号、控件高、栏宽、间距 | 允许 |
 
-当前 `npm run guard` 输出：`TOKEN_GUARD:0  34 个文件零硬编码色值`。
+当前 `npm run guard` 输出：`TOKEN_GUARD:0  36 个文件零硬编码色值`（文件数随源码增减）。
 
 ### 2.2 色彩纪律：一个蓝，一个紫，四个临床色
 
-| 令牌 | 值 | 唯一用途 |
+| 令牌 | 当前值（暗色） | 唯一用途 |
 | --- | --- | --- |
-| `--signal` | `#0b5cad` 冷蓝 | **可交互**：链接、选中态、主按钮、当前标签 |
-| `--agent` | `#5a44b8` 冷紫 | **AI 来源**：只出现在「来自 Agent」的标记与区块左边线 |
-| `--critical` | `#a92a22` | 危急 / 红旗 / 过敏 / 阳性 |
-| `--caution` | `#8a5300` | 异常待处理（超时、待复核、未映射） |
-| `--verified` | `#1a6b46` | 已核验 / 正常 / 已缴费 |
-| `--info` | 冷蓝灰 | 中性提示，不与 `--signal` 混用 |
+| `--signal` | `#74b0f2` 冷蓝 | **可交互**：链接、选中态、主按钮、当前标签 |
+| `--agent` | `#b3a0f7` 冷紫 | **AI 来源**：只出现在「来自 Agent」的标记与区块左边线 |
+| `--critical` | `#f58f86` | 危急 / 红旗 / 过敏 / 阳性 |
+| `--caution` | `#e8b866` | 异常待处理（超时、待复核、未映射） |
+| `--verified` | `#6fd3a0` | 已核验 / 正常 / 已缴费 |
+| `--info` | `#74b0f2` 冷蓝灰 | 中性提示，不与 `--signal` 混用 |
+
+色值以 `tokens.css` 为唯一事实源，上表仅为速查；改色先改令牌，再同步本表。
 
 两条硬约束：
 
@@ -69,18 +76,17 @@ Tailwind 任意值写法即构建失败）。
 其余一切层次靠灰度、字号、字重、1px 描边建立。**不用阴影**（`--shadow-card: none`），
 **不用大圆角**（2/3/4/6/8px 五档，卡片最大 6px），**不用大面积留白**。
 
-### 2.3 默认浅色，不是暗色
+### 2.3 单轨暗色，无明暗切换
 
-| 主题 | 定位 | 理由 |
-| --- | --- | --- |
-| `light`（默认） | **所有角色的默认主题** | 院内全天盯屏，靠低对比灰底 `#f2f4f5` + 纯白工作区 `#ffffff` 保持可读；检验报告、影像、处方本来就按白底排版 |
-| `dark` | 可选项（值班室弱光） | 由用户主动切换并记住偏好，不承担默认职责 |
+当前实现只有一套暗色令牌：`index.html` 写死 `data-theme="dark"`，
+`src/console/theme.ts` 的 `Theme` 类型只有 `'dark'`，`useTheme()` 恒定写入暗色，
+历史遗留的浅色偏好会被忽略。理由写在 `theme.ts` 与 `tokens.css` 头注释中：
+值班室与夜间是临床工作站的主场景，单套令牌避免双份调色维护成本；
+层级靠三档表面 + 三档描边 + 四档文字拉开，对比度按 WCAG AA 复算。
 
-上一版是「临床角色默认暗色、患者默认亮色」。那是一个没有进过医院的设计判断：
-白天门诊的显示器全在窗边，暗色界面在环境光下就是一块反光的黑板。
-
-主题状态写在 `html[data-theme]`，由 `useTheme(role)` 在登录落地时设定；
-`theme.ts` 里默认值只有 `'light'` 一个分支。
+因此：不要在新代码里写主题切换按钮、浅色分支或 `dark:` 变体；
+a11y 扫描也只跑暗色一套（见 §7）。若将来恢复浅色主题，必须先补齐
+浅色令牌、双主题 axe 扫描与本文档，再开放切换入口。
 
 ### 2.4 密度契约
 
@@ -97,54 +103,44 @@ Tailwind 任意值写法即构建失败）。
 | `--h-tabs` | 28 px | 活动标签条 |
 | `--h-banner` | 52 px | 患者上下文条 |
 | `--h-status` | 22 px | 底部状态栏 |
-| `--w-spine` | 236 px | 患者队列（左） |
-| `--w-outline` | 176 px | 段落目录（右） |
+| `--w-spine` | 268 px | 患者队列（左） |
+| `--w-outline` | 200 px | 右侧辅助面板 |
+
+注意：scale 层令牌目前是**保留层**——业务代码的尺度主要由 Tailwind 工具类
+（`text-xs`、`h-8`、`rounded-md` 等）表达，`--fs-*` / `--h-*` 并未被普遍引用。
+色彩令牌是强制层，尺度令牌是参考层；引用本文密度数字时以实际组件类名为准。
 
 行高 `--h-row: 26px` 是这套体系的基准单位：一屏 900px 高、减去四条横条还剩约 740px，
 能落下 20 行以上——这才是门诊候诊队列该有的样子。
 
 ### 2.5 关怀大字
 
-`useCareSize()` 给 `html` 挂 `data-care="on"`，整体字号与行高按比例放大，
-用于患者端与低视力场景。它不是浏览器缩放的替代品，而是「只放大文字、不放大间距」的
-可控放大。
+`useCareSize()` 给 `html` 挂 `data-care="large"`，`app.css` 将根字号放大到 17px，
+用于患者端与低视力场景。注意任意像素字号（如 `text-[11px]`）不随根字号放大，
+新增患者端文案优先用相对字号档位。
 
 ---
 
-## 3. 五段式外壳：照搬真实系统的骨架
+## 3. 工作站外壳
 
 Epic 在 2019 年把患者上下文从顶部横幅移到**左侧竖栏**、把活动图标改成**顶部横排标签**；
 国内三甲 HIS 的门诊医生工作站则是「顶部状态条 + 左队列 + 中病历 + 右历史」。
-两者的共性就是这一版的外壳：
-
-```
-① 应用条   cx-bar    院名 · 工作站名 ─ 工作区标签 ─ 用户名 · 主题切换
-② 患者条   cx-pt     患者名 ─ 过敏/红旗标记 ─ 就诊日期 · 时段 · 挂号状态 · 紧迫度
-③ 标签条   cx-tabs   病历 · 智能依据 · 接诊记录      （选中项白底接入正文，顶部 2px 蓝线）
-④ 工作区   cx-body   左：患者队列 ┐  中：正文  ┌ 右：段落目录
-⑤ 状态栏   cx-status 左：登录人+角色 · 中：当前病案 · 右：版本 + 时钟
-```
-
-这五段不是「视觉分区」，是四件必须一直可见的事：**我在哪个科、这个患者是谁、
-我能切到哪、系统是不是活的。** 上一版把患者上下文做成滚动区里的第一块内容，
-医生滚到第三节就忘了自己在看谁——真实系统不会让人回忆这个。
-
-`shell.tsx` 把它们做成原语：`AppShell` / `PatientBanner` / `ChartTabs` / `ChartPanel` /
-`Workspace` / `StatusBar` / `Spine` / `Outline` / `Dock`。
+当前外壳由 `src/workstations/WorkstationShell.tsx` 实现：顶部应用条（工作站名、
+角色导航标签、用户与关怀大字开关）+ 主内容区（`max-w-[1600px]`）；
+角色与导航标签的唯一定义在 `src/app/workspaces.ts`，每角色 2–4 个标签，
+标签状态绑定 URL（`src/app/useRouteTab.ts`），深链、刷新、前进后退一致。
 
 ### 3.1 医生端 `/doctor` — 病案工作站
 
 - **左列候诊队列**：只放 PAID（待接诊）与 DONE（已结诊）。待缴费、已取消、已过期是
   服务台与患者端的动作，摆进候诊队列只会让医生去纠结算不算病人。
   行式布局而非卡片：`border-left: 3px solid` 表示选中，`background: --signal-wash` 表示当前。
-- **中列三活动标签**：`病历`（主诉 / 现病史 / 患者事实 / 既往与过敏）、
-  `智能依据`（Agent 核验 + 逐项核验）、`接诊记录`。标签是这套界面的骨架——
-  它让「病历」和「机器说的话」物理分开，而不是像上一版那样把证据塞在文档中间。
+- **中列三标签**：`结构化病历` / `检查与处方` / `我的出诊排班`；
+  Agent 证据在右栏 `EvidencePanel` 面板呈现，与病历正文分开。
 - **患者事实是表格**（项目 / 患者自述 / 状态），不是标签流。临床事实要能逐条确认，
   pill 流看起来像标签云，读不出「哪一条还没确认」。
-- **右列目录随标签分化**：切到「智能依据」就只列证据相关锚点。跨标签的锚点点了滚不到，
-  那是不该留的死链。
-- **底部动作坞**常驻：患者名 + 证据时间 + 打印/追踪/刷新/完成接诊。
+- **右栏证据面板**：呈现 Agent 结论、置信与工具调用明细，患者 scope 下隐藏
+  citations 与步骤详情。
 
 ### 3.2 服务台 `/frontdesk` 与分流台 `/triage` — 密集表格 + 抽屉
 
@@ -196,9 +192,8 @@ id→名称的假表，也不把 `科室 #5` 这种内部编号摆给临床负�
 
 这是重制版最核心的产品判断：**结论不是一个侧栏，而是可以被追问的一段话，自带出处。**
 
-旧版把 Agent 证据做成右侧独立面板，医生的视线要在病历和面板之间来回跳，
-结论与出处被物理隔开。这一版把证据独占一个活动标签：切过去，整屏都是「机器说了什么、
-凭什么」。
+当前实现把证据放在医生站右栏 `EvidencePanel`，与中列病历并排：
+结论与出处同屏可对照，展开后可追问「机器说了什么、凭什么」。
 
 ### 4.1 两层渐进披露
 
@@ -281,25 +276,21 @@ L1 保证医生不用展开任何东西就能做出判断；L2 保证一旦需�
 
 ## 6. 布局断点
 
-| 断点 | 布局 | 变化 |
-| --- | --- | --- |
-| `≥1281px` | 三栏 | 患者队列 236 + 主面 + 目录 176 |
-| `≤1280px` | 双栏 | 收掉目录 |
-| `≤960px` | 单栏 | 患者队列变抽屉，主面独占 |
-| `≤640px` | 单栏 | 动作坞压缩，度量格改两列网格 |
-
-冒烟脚本在每个工作面都断言 `overflowX === 0`，因此横向溢出属于构建期可发现的问题。
+断点使用 Tailwind 默认档位（`sm` 640 / `md` 768 / `lg` 1024），各工作站按
+栅格列数逐级收起：医生站 `lg` 以上三栏（队列 / 病历 / 证据），窄屏单列堆叠；
+外壳导航在窄屏收进抽屉。冒烟脚本断言 `overflowX === 0`，Playwright 移动端
+用例断言患者页无横向滚动。
 
 ---
 
 ## 7. 无障碍（WCAG 2.1 AA）
 
-8 个工作面 × 明暗双主题 × 2 视口 = **32 次 axe 扫描零违规**。关键手段：
+8 个工作面 × 2 视口（desktop/mobile）+ 登录页 × 2 视口 = **18 次 axe 扫描**
+（`tests/a11y.spec.ts` + `tests/console.spec.ts` 登录页用例），全站单轨暗色，
+不按主题跑两遍。关键手段：
 
-- **小字号文本对比度按实际底色复算。** `--ink-faint` 落在 `--canvas-gutter`
-  （`#ebeff1`）上，而不是 `--surface`；`--ink-tertiary` = `#566169`（5.48:1），
-  微字号用 `#4d585f`（≥5.6:1）。**教训**：亮色主题必须单独扫，只在暗色下跑 axe
-  会漏掉整类问题；差 0.01 也算不达标。
+- **小字号文本对比度按实际底色复算。** 同一语义令牌在 canvas / gutter /
+  surface / inset 四种底色上的对比度不同，每个工作面都要扫；差 0.01 也算不达标。
 - 正文链接必须有下划线；结构性链接（大纲项、标签页、队列行）显式 `text-decoration: none`。
 - `<main>` 可聚焦（`tabIndex={0}`）并带 `:focus-visible` 内嵌描边。
 - 窄屏度量格改成两列网格而不是横向滚动：横向滚动区在键盘上不可达
@@ -314,33 +305,33 @@ L1 保证医生不用展开任何东西就能做出判断；L2 保证一旦需�
 
 ```
 src/
-├── console/                     # 唯一界面层（与旧 components/ 无继承关系）
-│   ├── tokens.css               #   唯一允许字面色值的文件（三层令牌 + 双主题 + 打印）
-│   ├── console.css              #   Reset / 排版 / 五段骨架 / 原语 / 队列 / 表格 /
-│   │                            #   抽屉 / 患者 / 登录 / Agent 状态 / 响应式 / a11y / 打印
-│   ├── primitives.tsx           #   Pill Key Button IconButton Micro Meta Field TextInput
-│   │                            #   TextArea Select Empty(compact) Loading ErrorState
-│   │                            #   Section Metric ConfidenceDots AgentLine AgentBadge Disclosure
-│   ├── evidence.tsx             #   ClaimBlock LineageChain ConfidenceMatrix StepRows
-│   │                            #   CitationCard RunClaims ConclusionClaim FailureNotice
-│   ├── shell.tsx                #   AppShell PatientBanner ChartTabs ChartPanel StatusBar
-│   │                            #   Spine Outline Dock Sheet Workspace
-│   ├── theme.ts                 #   useTheme useCareSize useHotkeys useOutlineSpy useNow useClock
-│   ├── format.ts                #   text num bool isOn toDate clockTime shortDate calendarDate relTime
-│   ├── labels.ts                #   FACT_LABEL URGENCY_LABEL EVENT_LABEL RUN_STATUS_LABEL REVIEW_STATUS_LABEL
-│   ├── doctor.tsx               #   病案工作站（候诊队列 + 三活动标签 + 患者事实表）
-│   ├── queue.tsx                #   服务台 / 分流台（密集表格 + 抽屉）
-│   ├── patient.tsx              #   我的就医（单列叙事 + 阶段条 + 时间线）
-│   ├── ops.tsx                  #   Agent 运行流（概要 → 证据 → Trace → 工具日志）
-│   ├── governance.tsx           #   治理台（规则表 / 知识来源 / 质量回看）
-│   └── auth.tsx                 #   登录注册
-├── app/evidence/                # 证据契约：types / normalize / failure / selfcheck /
-│                                #   roleScope / store / mockEvidence / authenticity
+├── workstations/                # 六角色工作站 + 登录 + 证据面板 + 外壳
+│   ├── AuthWorkstation.tsx      #   登录注册（不展示演示提示）
+│   ├── PatientWorkstation.tsx   #   我的就医（单列叙事 + 五阶段条 + 时间线）
+│   ├── FrontdeskWorkstation.tsx #   服务台（预约受理 / 号源排班）
+│   ├── NurseWorkstation.tsx     #   分流台（复核队列 / 药房核对 / 结果回传）
+│   ├── DoctorWorkstation.tsx    #   临床判断台（队列 + 病历/检查处方/排班 + 证据）
+│   ├── GovernanceWorkstation.tsx#   治理台（循证来源 / 规则与映射 / 质量 KPI）
+│   ├── OpsWorkstation.tsx       #   运营台（Agent 运行 / 基准评测 / 网关与审计）
+│   ├── EvidencePanel.tsx        #   证据面板（结论 / 置信 / 工具明细）
+│   └── WorkstationShell.tsx     #   应用条 + 角色导航 + 关怀大字
+├── components/
+│   ├── ui/primitives.tsx        # shadcn 风格原语（Button/Panel/Drawer/Tabs/Field…）
+│   └── ErrorBoundary.tsx
+├── console/
+│   ├── tokens.css               # 唯一允许字面色值的文件（三层令牌，单轨暗色）
+│   ├── theme.ts                 # useTheme（恒暗色）/ useCareSize
+│   ├── format.ts                # 格式化与真值判断
+│   └── labels.ts                # 枚举中文映射
+├── styles/app.css               # Tailwind v4 入口 + @theme inline 令牌映射
+├── app/
+│   ├── workspaces.ts            # 角色与导航标签唯一定义
+│   ├── useRouteTab.ts           # 标签状态绑定 URL
+│   └── evidence/                # 证据契约：types / normalize / failure / selfcheck / roleScope
 ├── domain/evidence/             # adapter / contract / useAgentEvidence
 ├── lib/                         # api / types / cn
 ├── App.tsx                      # 会话引导、角色路由、旧路径重定向
-├── app/workspaces.ts            # 每角色唯一工作面
-└── main.tsx                     # 只引入 tokens.css + console.css
+└── main.tsx                     # 引入 tokens.css + styles/app.css
 ```
 
 界面层之外：
@@ -348,15 +339,14 @@ src/
 ```
 scripts/
 ├── token-guard.mjs        # 色彩单一来源门禁（构建前强制）
-├── smoke-console.mjs      # 6 角色 × 明暗双主题巡检 + 横向溢出 + 关键文案在场断言 + 截图
+├── smoke-console.mjs      # 6 角色单轨暗色巡检 + 横向溢出 + 关键文案断言 + 截图
+├── audit-interactions.mjs # 交互审计
 └── seed-demo-data.mjs     # 全程走真实 API 造演示数据（不直插数据库，可重复执行）
 
 tests/
 ├── console.spec.ts        # 登录落点、伪造数据静态断言、窄屏无横向滚动
-└── a11y.spec.ts           # 8 工作面 × 明暗双主题 axe 扫描
+└── a11y.spec.ts           # 8 工作面 × 2 视口 axe 扫描（单轨暗色）
 ```
-
----
 
 ## 9. 本地运行与造数
 
@@ -394,25 +384,20 @@ node scripts/seed-demo-data.mjs --bulk   # 再加 10 个演示患者，各跑一
 
 | 门禁 | 命令 | 结果 |
 | --- | --- | --- |
-| 令牌唯一来源 | `npm run guard` | `TOKEN_GUARD:0`，34 文件零硬编码色值 |
+| 令牌唯一来源 | `npm run guard` | `TOKEN_GUARD:0`，36 文件零硬编码色值 |
 | 证据自检 + 契约 | `npm run test:domain` | 自检 13/13、契约 7/7 |
-| 类型与生产构建 | `npm run build` | `tsc -b` 0 错误，`✓ built in 2.60s` |
-| 多角色双主题冒烟 | `npm run smoke` | `SMOKE_OK`，6 角色 + 390px，`overflowX=0` 全通过，零 `pageerror` |
-| E2E + 无障碍 | `npx playwright test` | 39 passed / 1 skipped（含 32 次 axe 扫描，全部 0 违规） |
+| 类型与生产构建 | `npm run build` | 通过；主包 467.76 kB / gzip 146.47 kB，图表 chunk 422.06 kB / gzip 122.26 kB（2026-12-12 本地实测，耗时随环境变化） |
+| 多角色冒烟 | `npm run smoke` | 6 角色单轨暗色 + 390px；不在 CI 内，需本地起前后端手动运行 |
+| E2E + 无障碍 | `npm run test:e2e` | 清单 26 条（1 个移动端条件跳过），含 18 次 axe 扫描；`main@10a2240` CI 通过 |
 
-主题实测值：默认 `rgb(242, 244, 245)`，切换后 `rgb(20, 24, 27)`。
+主题实测值：全站恒定 `data-theme="dark"`，画布 `--canvas` 为 `#0e1116`。
 
 ---
 
 ## 11. 已知边界
 
-- **未推送远端**：重制提交在本地 `main`，尚未 `push`。
-- **打印样式**：`tokens.css` 末尾有 `@media print` 白底黑字色板；打印分页规则只覆盖
-  医生病案，其他工作面未细化。
+- **打印样式**：`app.css` 有基础 `@media print` 规则，打印分页未按工作面细化。
 - **未做虚拟滚动**：队列与候诊列表按当前数据量（数十条）直接渲染。单科室待办超过约
   500 行时需要引入虚拟列表。
-- **处方与检验尚未进 UI**：后端已有 `prescription` / `exam_order` 表与接口，
-  医生站的「开处方 / 开检查」仍是动作占位，没有真实编辑界面——
-  **宁可没有入口，也不做一个点了不落库的假表单**。
 - **国际化**：文案全部中文，`labels.ts` 是唯一的枚举翻译层。
-- **Agent 流式状态**：应用条的 Agent 状态灯为轮询驱动，未接入 SSE 增量事件。
+- **尺度令牌未强制**：scale 层令牌与 Tailwind 尺度并存，见 §2.4 注。
