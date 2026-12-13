@@ -74,19 +74,24 @@ export function GovernanceWorkstation() {
   const reviewDoc = useMutation({
     // 后端只接受 PENDING_REVIEW / SOURCE_VERIFIED / CLINICIAN_APPROVED / RETIRED，
     // 之前的 REJECTED 会被直接拒单
-    mutationFn: ({ docId, reviewStatus }: { docId: number; reviewStatus: 'SOURCE_VERIFIED' | 'CLINICIAN_APPROVED' | 'PENDING_REVIEW' }) => {
+    mutationFn: async ({ docId, reviewStatus }: { docId: number; reviewStatus: 'SOURCE_VERIFIED' | 'CLINICIAN_APPROVED' | 'PENDING_REVIEW' }) => {
       const meta = reviewMeta[docId] ?? { org: '', url: '', note: '' }
       // 来源必须由审核人按实际核验填写，未记录不得默认填充权威机构
       if (reviewStatus !== 'PENDING_REVIEW' && (!meta.org.trim() || !meta.url.trim() || !meta.note.trim())) {
         throw new Error('审核通过前必须填写来源机构、来源链接与审核意见')
       }
-      return api.post('/clinical/evidence/review', {
+      if (reviewStatus === 'PENDING_REVIEW') {
+        return api.post('/clinical/evidence/review', { docId, reviewStatus, note: meta.note })
+      }
+      // 来源登记与审核通过分离：先登记来源，再单独提交审核，后端拒绝同请求自填自审。
+      await api.post('/clinical/evidence/review', {
         docId,
-        reviewStatus,
+        reviewStatus: 'PENDING_REVIEW',
         sourceOrganization: meta.org,
         sourceUrl: meta.url,
         note: meta.note
       })
+      return api.post('/clinical/evidence/review', { docId, reviewStatus, note: meta.note })
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['clinical-evidence'] })

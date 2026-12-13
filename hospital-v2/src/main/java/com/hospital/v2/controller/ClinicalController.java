@@ -63,20 +63,23 @@ public class ClinicalController {
 
     /** 临床负责人录入新循证指南摘要（默认待审核状态，审核通过后方可进入 RAG）。 */
     @PostMapping("/evidence/add")
-    public Result<?> addDoc(@RequestBody Map<String, Object> body) {
+    public Result<?> addDoc(@RequestBody Map<String, Object> body,
+                            @AuthenticationPrincipal AuthPrincipal principal) {
         long baseId = Long.parseLong(String.valueOf(body.getOrDefault("baseId", 1)));
         String title = String.valueOf(body.getOrDefault("title", "")).trim();
         String content = String.valueOf(body.getOrDefault("content", "")).trim();
         if (title.isBlank() || content.isBlank()) {
             throw new com.hospital.v2.common.BizException("请填写指南标题与正文内容");
         }
-        return Result.ok(Map.of("docId", knowledge.addDoc(baseId, title, content)));
+        return Result.ok(Map.of("docId", knowledge.addDoc(baseId, title, content,
+                principal == null ? null : principal.username())));
     }
 
     /** 临床负责人上传 TXT/MD 指南文档。 */
     @PostMapping(value = "/evidence/upload", consumes = "multipart/form-data")
     public Result<?> uploadDoc(@RequestParam long baseId,
-                               @RequestParam("file") org.springframework.web.multipart.MultipartFile file) throws Exception {
+                               @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+                               @AuthenticationPrincipal AuthPrincipal principal) throws Exception {
         String name = file.getOriginalFilename() == null ? "doc.txt" : file.getOriginalFilename();
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         if (!(lower.endsWith(".txt") || lower.endsWith(".md"))) {
@@ -88,6 +91,7 @@ public class ClinicalController {
         String text = new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8)
                 .replaceAll("(?m)^#{1,6}\\s*", "").replaceAll("\\*+", "").replaceAll("`+", "");
         if (text.isBlank()) throw new com.hospital.v2.common.BizException("文件内容为空");
-        return Result.ok(Map.of("docId", knowledge.addDoc(baseId, name, text), "chars", text.length()));
+        return Result.ok(Map.of("docId", knowledge.addDoc(baseId, name, text,
+                principal == null ? null : principal.username()), "chars", text.length()));
     }
 }

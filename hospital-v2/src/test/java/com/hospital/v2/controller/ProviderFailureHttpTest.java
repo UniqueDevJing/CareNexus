@@ -56,11 +56,10 @@ class ProviderFailureHttpTest {
     }
 
     private String login() throws Exception {
-        String response = mvc.perform(post("/api/auth/login")
+        var result = mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"patient\",\"password\":\"123456\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        JsonNode root = json.readTree(response);
-        return root.path("data").path("token").asText();
+                .andExpect(status().isOk()).andReturn();
+        return result.getResponse().getCookie("hospital_session").getValue();
     }
 }

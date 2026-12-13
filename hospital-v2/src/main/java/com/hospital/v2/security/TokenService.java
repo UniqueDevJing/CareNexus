@@ -74,7 +74,24 @@ public class TokenService {
     }
 
     public String issueRefresh(AuthPrincipal p, int tokenVersion) {
-        return issue(p, "refresh", refreshSeconds, tokenVersion);
+        return issueRefresh(p, tokenVersion, java.util.UUID.randomUUID().toString());
+    }
+
+    /** 带 jti 签发 refresh，服务端只存 jti 哈希以支持单次轮换与重放检测。 */
+    public String issueRefresh(AuthPrincipal p, int tokenVersion, String jti) {
+        return issue(p, "refresh", refreshSeconds, tokenVersion, jti);
+    }
+
+    /** 校验签名/类型/过期后返回 refresh 的 jti；旧版无 jti 令牌返回空串。 */
+    public String refreshId(String token) {
+        verifyRefresh(token);
+        try {
+            String[] parts = token.split("\\.");
+            Map<String, Object> c = json.readValue(B64D.decode(parts[1]), new TypeReference<>() {});
+            return c.get("jti") == null ? "" : String.valueOf(c.get("jti"));
+        } catch (Exception e) {
+            throw new IllegalArgumentException("令牌无效", e);
+        }
     }
 
     public AuthPrincipal verifyRefresh(String token) {
@@ -127,6 +144,10 @@ public class TokenService {
     }
 
     private String issue(AuthPrincipal p, String type, long lifetimeSeconds, int tokenVersion) {
+        return issue(p, type, lifetimeSeconds, tokenVersion, null);
+    }
+
+    private String issue(AuthPrincipal p, String type, long lifetimeSeconds, int tokenVersion, String jti) {
         try {
             String header = enc(json.writeValueAsBytes(Map.of("alg", "HS256", "typ", "JWT")));
             long now = Instant.now().getEpochSecond();
@@ -136,6 +157,7 @@ public class TokenService {
             claims.put("role", p.role());
             claims.put("ver", tokenVersion);
             claims.put("typ", type);
+            if (jti != null) claims.put("jti", jti);
             claims.put("iat", now);
             claims.put("exp", now + lifetimeSeconds);
             String payload = enc(json.writeValueAsBytes(claims));

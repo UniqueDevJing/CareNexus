@@ -222,7 +222,8 @@ class PatientNurseBoundaryTest {
                         .content(body))
                 .andExpect(status().isOk())
                 .andReturn();
-        String accessToken = json.readTree(login.getResponse().getContentAsString()).path("data").path("token").asText();
+        String accessToken = login.getResponse().getCookie("hospital_session").getValue();
+        assertTrue(json.readTree(login.getResponse().getContentAsString()).path("data").path("token").isMissingNode());
         assertTrue(login.getResponse().getContentAsString().contains("hospital_refresh") == false);
 
         mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + accessToken))
@@ -233,13 +234,12 @@ class PatientNurseBoundaryTest {
 
     private String login(String username, String password) throws Exception {
         String body = json.createObjectNode().put("username", username).put("password", password).toString();
-        String response = mvc.perform(post("/api/auth/login")
+        var result = mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        JsonNode root = json.readTree(response);
-        return root.path("data").path("token").asText();
+                .andReturn();
+        return result.getResponse().getCookie("hospital_session").getValue();
     }
 
     private long startSession(String token) throws Exception {

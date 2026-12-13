@@ -11,6 +11,7 @@ type AuthWire = {
   role?: string
   workspaceRole?: string
   capabilities?: string[]
+  mustChangePassword?: boolean
 }
 
 /**
@@ -63,7 +64,8 @@ export function AuthWorkstation({
         name: payload.name || payload.real_name || payload.username,
         role: canonicalRole(payload.workspaceRole || payload.role),
         capabilities: Array.isArray(payload.capabilities) ? payload.capabilities : [],
-        isAdmin: String(payload.role || '').toLowerCase() === 'admin'
+        isAdmin: String(payload.role || '').toLowerCase() === 'admin',
+        mustChangePassword: payload.mustChangePassword === true
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : '账号或密码错误')

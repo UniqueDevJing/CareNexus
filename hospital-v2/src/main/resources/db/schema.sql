@@ -12,6 +12,7 @@ CREATE TABLE user_account (
     real_name    VARCHAR(32),
     role         VARCHAR(24)  NOT NULL COMMENT 'admin|ops_admin|nurse|triage_nurse|receptionist|clinical_lead|doctor|patient',
     token_version INT          NOT NULL DEFAULT 0 COMMENT '令牌撤销版本，登出或安全事件递增',
+    must_change_password TINYINT NOT NULL DEFAULT 0 COMMENT '临时密码首次登录强制改密',
     phone        VARCHAR(96) COMMENT 'AES-256-GCM 密文',
     id_card      VARCHAR(96) COMMENT 'AES-256-GCM 密文',
     create_time  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -141,6 +142,7 @@ CREATE TABLE knowledge_doc (
     review_note         VARCHAR(512),
     license_note        VARCHAR(512),
     reviewed_by         VARCHAR(64),
+    uploaded_by         VARCHAR(64) COMMENT '上传者用户名，审核分离校验',
     reviewed_at         DATETIME,
     create_time         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
@@ -587,4 +589,17 @@ CREATE TABLE agent_task (
     PRIMARY KEY (id),
     KEY idx_agent_task_episode (episode_id, status),
     KEY idx_agent_task_role (assigned_role, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Refresh token 单次轮换存储（只存 jti 哈希，重放撤销整户）
+CREATE TABLE refresh_token (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    user_id       BIGINT       NOT NULL,
+    jti_hash      VARCHAR(64)  NOT NULL,
+    status        VARCHAR(16)  NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE|CONSUMED|REVOKED',
+    create_time   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    consumed_time DATETIME,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_refresh_jti (jti_hash),
+    KEY idx_refresh_user_status (user_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

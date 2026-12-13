@@ -62,11 +62,32 @@ public class KnowledgeService {
         Set<String> allowed = Set.of("PENDING_REVIEW", "SOURCE_VERIFIED", "CLINICIAN_APPROVED", "RETIRED");
         if (!allowed.contains(reviewStatus)) throw new BizException("不支持的知识审核状态");
         source = source == null ? Map.of() : source;
+        Map<String, Object> doc = db.queryOne(
+                "SELECT id, review_status, source_url, source_organization, uploaded_by FROM knowledge_doc WHERE id=:id",
+                Map.of("id", docId));
+        if (doc == null) throw new BizException("知识文档不存在");
+        String current = String.valueOf(doc.get("review_status"));
+        String uploader = doc.get("uploaded_by") == null ? "" : String.valueOf(doc.get("uploaded_by"));
+        boolean approving = "SOURCE_VERIFIED".equals(reviewStatus) || "CLINICIAN_APPROVED".equals(reviewStatus);
+        // 上传/审核分离：上传者不能审核自己上传的文档（种子文档 uploaded_by 为空，不受影响）。
+        if (approving && !uploader.isBlank() && uploader.equals(reviewer)) {
+            throw new BizException(403, "上传者不能审核自己上传的知识文档");
+        }
         Map<String, Object> sourceFields = new LinkedHashMap<>();
         putIfPresent(sourceFields, "source_organization", source.get("sourceOrganization"));
         putIfPresent(sourceFields, "source_url", source.get("sourceUrl"));
         putIfPresent(sourceFields, "source_version", source.get("sourceVersion"));
         putIfPresent(sourceFields, "source_doi", source.get("sourceDoi"));
+        // 来源登记与审核通过分离：同请求自填来源不得直接通过，须先登记（PENDING_REVIEW）再审核。
+        if (approving && !sourceFields.isEmpty()) {
+            throw new BizException("来源须先登记再审核，不能在审核通过的同一请求中自填来源");
+        }
+        // 状态迁移限制：终态 RETIRED 不可再改；PENDING 同态仅允许登记来源。
+        boolean sourceRegistration = "PENDING_REVIEW".equals(current) && "PENDING_REVIEW".equals(reviewStatus)
+                && !sourceFields.isEmpty();
+        if (!sourceRegistration && !transitionAllowed(current, reviewStatus)) {
+            throw new BizException("知识文档状态不允许从 " + current + " 变更为 " + reviewStatus);
+        }
         if (!sourceFields.isEmpty()) {
             sourceFields.putIfAbsent("source_organization", null);
             sourceFields.putIfAbsent("source_url", null);
@@ -76,11 +97,10 @@ public class KnowledgeService {
             db.update("UPDATE knowledge_doc SET source_organization=COALESCE(:source_organization, source_organization), "
                     + "source_url=COALESCE(:source_url, source_url), source_version=COALESCE(:source_version, source_version), "
                     + "source_doi=COALESCE(:source_doi, source_doi) WHERE id=:id", sourceFields);
+            doc = db.queryOne("SELECT id, review_status, source_url, source_organization, uploaded_by FROM knowledge_doc WHERE id=:id",
+                    Map.of("id", docId));
         }
-        Map<String, Object> doc = db.queryOne("SELECT id, source_url, source_organization FROM knowledge_doc WHERE id=:id",
-                Map.of("id", docId));
-        if (doc == null) throw new BizException("知识文档不存在");
-        if (("SOURCE_VERIFIED".equals(reviewStatus) || "CLINICIAN_APPROVED".equals(reviewStatus))
+        if (approving
                 && (doc.get("source_url") == null || String.valueOf(doc.get("source_url")).isBlank()
                 || doc.get("source_organization") == null || String.valueOf(doc.get("source_organization")).isBlank())) {
             throw new BizException("来源核验前必须登记权威来源机构和链接");
@@ -90,10 +110,27 @@ public class KnowledgeService {
         p.put("status", reviewStatus);
         p.put("note", note == null ? "" : note.trim());
         p.put("reviewer", reviewer == null ? "admin" : reviewer);
+        // 临床审核通过后权威等级脱离 UNVERIFIED，方可进入检索；其余状态不改等级。
+        String authoritySql = "CLINICIAN_APPROVED".equals(reviewStatus)
+                ? ", authority_level=CASE WHEN authority_level='UNVERIFIED' THEN 'REVIEWED_SOURCE' ELSE authority_level END"
+                : "";
         db.update("UPDATE knowledge_doc SET review_status=:status, review_note=:note, reviewed_by=:reviewer, "
-                + "reviewed_at=CURRENT_TIMESTAMP WHERE id=:id", p);
+                + "reviewed_at=CURRENT_TIMESTAMP" + authoritySql + " WHERE id=:id", p);
+        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", p.get("reviewer"), "action", "KNOWLEDGE_REVIEW",
+                        "target", "knowledge_doc:" + docId,
+                        "detail", current + " -> " + reviewStatus));
         invalidateCache();
         return db.queryOne("SELECT * FROM knowledge_doc WHERE id=:id", Map.of("id", docId));
+    }
+
+    private boolean transitionAllowed(String current, String next) {
+        return switch (current) {
+            case "PENDING_REVIEW" -> Set.of("SOURCE_VERIFIED", "CLINICIAN_APPROVED", "RETIRED").contains(next);
+            case "SOURCE_VERIFIED" -> Set.of("CLINICIAN_APPROVED", "RETIRED", "PENDING_REVIEW").contains(next);
+            case "CLINICIAN_APPROVED" -> "RETIRED".equals(next);
+            default -> false;
+        };
     }
 
     private void putIfPresent(Map<String, Object> target, String key, Object value) {
@@ -104,11 +141,16 @@ public class KnowledgeService {
 
     /** 新增文档并按语义段落自动切片（400 字/块，重叠 50 字）后向量化入库。 */
     public long addDoc(long baseId, String title, String content) {
+        return addDoc(baseId, title, content, null);
+    }
+
+    public long addDoc(long baseId, String title, String content, String uploadedBy) {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("base_id", baseId);
         d.put("title", title);
-        long docId = db.insert("INSERT INTO knowledge_doc (base_id, title, source_type, status, authority_level, review_status) "
-                + "VALUES (:base_id,:title,'UPLOAD','READY','UNVERIFIED','PENDING_REVIEW')", d);
+        d.put("uploaded_by", uploadedBy);
+        long docId = db.insert("INSERT INTO knowledge_doc (base_id, title, source_type, status, authority_level, review_status, uploaded_by) "
+                + "VALUES (:base_id,:title,'UPLOAD','READY','UNVERIFIED','PENDING_REVIEW',:uploaded_by)", d);
         List<String> chunks = splitChunks(content);
         for (int i = 0; i < chunks.size(); i++) {
             Map<String, Object> s = new LinkedHashMap<>();
@@ -169,7 +211,8 @@ public class KnowledgeService {
                     + "d.jurisdiction, d.population, d.evidence_grade, d.review_status, d.review_note, d.license_note "
                     + "FROM knowledge_segment s JOIN knowledge_doc d ON d.id=s.doc_id "
                     + "WHERE s.vector_status='READY' AND d.status='READY' "
-                    + "AND d.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED')";
+                    + "AND d.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED') "
+                    + "AND d.authority_level <> 'UNVERIFIED'";
             List<Map<String, Object>> rows = db.query(sql, Map.of());
             List<CachedSegment> built = new ArrayList<>(rows.size());
             for (Map<String, Object> r : rows) {

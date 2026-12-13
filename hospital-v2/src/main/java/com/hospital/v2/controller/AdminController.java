@@ -53,6 +53,21 @@ public class AdminController {
         this.crypto = crypto;
     }
 
+    /** 管理端写操作统一审计：操作者取当前认证主体，不记录密码、密钥等敏感值。 */
+    private void audit(String action, String target, String detail) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String operator = auth != null && auth.getPrincipal() instanceof AuthPrincipal p ? p.username() : "admin";
+        db.insert("INSERT INTO operation_audit (operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", operator, "action", action, "target", target,
+                        "detail", detail == null ? "" : detail));
+    }
+
+    private void audit(AuthPrincipal principal, String action, String target, String detail) {
+        db.insert("INSERT INTO operation_audit (operator, action, target, detail) VALUES (:operator,:action,:target,:detail)",
+                Map.of("operator", principal == null ? "admin" : principal.username(),
+                        "action", action, "target", target, "detail", detail == null ? "" : detail));
+    }
+
     // ---- 工具中心 ----
     @GetMapping("/tools")
     public Result<List<Map<String, Object>>> tools() {
@@ -62,6 +77,7 @@ public class AdminController {
     @PostMapping("/tools/toggle")
     public Result<?> toggle(@RequestParam long id) {
         db.update("UPDATE mcp_tool SET enabled = 1 - enabled WHERE id=:id", Map.of("id", id));
+        audit("TOOL_TOGGLE", "mcp_tool:" + id, "");
         return Result.ok();
     }
 
@@ -73,6 +89,7 @@ public class AdminController {
         } catch (Exception e) {
             argJson = "{}";
         }
+        audit("TOOL_TEST", "mcp_tool:" + code, "");
         String result = tools.execute(code, argJson, null, null, "manual");
         return Result.ok(Map.of("result", result));
     }
@@ -85,8 +102,11 @@ public class AdminController {
     public Result<?> docs(@RequestParam long baseId) { return Result.ok(knowledge.listDocs(baseId)); }
 
     @PostMapping("/knowledge/add")
-    public Result<?> addDoc(@RequestParam long baseId, @RequestParam String title, @RequestParam String content) {
-        return Result.ok(Map.of("docId", knowledge.addDoc(baseId, title, content)));
+    public Result<?> addDoc(@RequestParam long baseId, @RequestParam String title, @RequestParam String content,
+                            @AuthenticationPrincipal AuthPrincipal principal) {
+        long docId = knowledge.addDoc(baseId, title, content, principal == null ? null : principal.username());
+        audit(principal, "KNOWLEDGE_ADD", "knowledge_doc:" + docId, title);
+        return Result.ok(Map.of("docId", docId));
     }
 
     @PostMapping("/knowledge/review")
@@ -130,7 +150,9 @@ public class AdminController {
     @PostMapping("/triage/manual-review")
     public Result<?> resolveManualReview(@RequestBody Map<String, Object> body,
                                          @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(manualReviews.resolve(body, principal));
+        Object resolved = manualReviews.resolve(body, principal);
+        audit(principal, "MANUAL_REVIEW_RESOLVE", "triage", String.valueOf(body.get("suggestionId")));
+        return Result.ok(resolved);
     }
 
     @GetMapping("/usage")
@@ -181,10 +203,13 @@ public class AdminController {
     public Result<?> deptSave(@RequestBody Map<String, Object> body) {
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
-            return Result.ok(Map.of("id", db.insert("INSERT INTO department (name, code, description, icon) "
-                    + "VALUES (:name,:code,:description,:icon)", body)));
+            long newId = db.insert("INSERT INTO department (name, code, description, icon) "
+                    + "VALUES (:name,:code,:description,:icon)", body);
+            audit("DEPARTMENT_CREATE", "department:" + newId, String.valueOf(body.get("name")));
+            return Result.ok(Map.of("id", newId));
         }
         db.update("UPDATE department SET name=:name, code=:code, description=:description, icon=:icon WHERE id=:id", body);
+        audit("DEPARTMENT_UPDATE", "department:" + id, String.valueOf(body.get("name")));
         return Result.ok();
     }
 
@@ -198,21 +223,24 @@ public class AdminController {
             u.put("username", String.valueOf(body.getOrDefault("name", "doctor" + System.currentTimeMillis())));
             u.put("real_name", body.get("name"));
             u.put("role", "doctor");
-            u.put("phone", body.getOrDefault("phone", ""));
+            u.put("phone", crypto.encrypt(String.valueOf(body.getOrDefault("phone", ""))));
             String temporaryPassword = String.valueOf(body.getOrDefault("initial_password", "")).trim();
             if (temporaryPassword.isBlank()) temporaryPassword = temporaryPassword();
             if (temporaryPassword.length() < 12 || temporaryPassword.length() > 72) throw new BizException("医生初始密码需为 12-72 位");
             u.put("password", passwords.encode(temporaryPassword));
-            long uid = db.insert("INSERT INTO user_account (username, password, real_name, role, phone) VALUES (:username,:password,:real_name,:role,:phone)", u);
+            long uid = db.insert("INSERT INTO user_account (username, password, real_name, role, phone, must_change_password) "
+                    + "VALUES (:username,:password,:real_name,:role,:phone,1)", u);
             body.put("user_id", uid);
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("id", db.insert("INSERT INTO doctor (name, department_id, title, specialty, good_at, user_id) "
                     + "VALUES (:name,:dept,:title,:specialty,:good_at,:user_id)", body));
             result.put("userId", uid);
             result.put("temporaryPassword", temporaryPassword);
+            audit("DOCTOR_CREATE", "doctor:" + result.get("id"), "account:" + uid + " must_change_password=1");
             return Result.ok(result);
         }
         db.update("UPDATE doctor SET name=:name, department_id=:dept, title=:title, specialty=:specialty, good_at=:good_at WHERE id=:id", body);
+        audit("DOCTOR_UPDATE", "doctor:" + id, String.valueOf(body.get("name")));
         return Result.ok();
     }
 
@@ -279,8 +307,10 @@ public class AdminController {
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
             params.put("remain_num", total);
-            return Result.ok(Map.of("id", db.insert("INSERT INTO doctor_schedule (doctor_id, department_id, work_date, period, total_num, remain_num, status) "
-                    + "VALUES (:doc,:dept,:work_date,:period,:total_num,:remain_num,1)", params)));
+            long newId = db.insert("INSERT INTO doctor_schedule (doctor_id, department_id, work_date, period, total_num, remain_num, status) "
+                    + "VALUES (:doc,:dept,:work_date,:period,:total_num,:remain_num,1)", params);
+            audit("SCHEDULE_CREATE", "doctor_schedule:" + newId, "doctor:" + params.get("doc"));
+            return Result.ok(Map.of("id", newId));
         }
         params.put("id", id);
         Map<String, Object> existing = db.queryOne("SELECT total_num,remain_num FROM doctor_schedule WHERE id=:id FOR UPDATE", Map.of("id", id));
@@ -290,6 +320,7 @@ public class AdminController {
         params.put("remain_num", total - used);
         db.update("UPDATE doctor_schedule SET doctor_id=:doc, department_id=:dept, work_date=:work_date, period=:period, "
                 + "total_num=:total_num, remain_num=:remain_num WHERE id=:id", params);
+        audit("SCHEDULE_UPDATE", "doctor_schedule:" + id, "total_num=" + total);
         return Result.ok();
     }
 
@@ -316,12 +347,14 @@ public class AdminController {
                     + "VALUES (:doc,:dept,:d,:p,:t,:t,1)", m);
             created++;
         }
+        audit("SCHEDULE_POSTPONE", "doctor:" + doctorId, "from=" + fromDate + " days=" + days + " created=" + created);
         return Result.ok(Map.of("created", created));
     }
 
     @PostMapping("/schedules/delete")
     public Result<?> scheduleDelete(@RequestParam long id) {
         db.update("DELETE FROM doctor_schedule WHERE id=:id", Map.of("id", id));
+        audit("SCHEDULE_DELETE", "doctor_schedule:" + id, "");
         return Result.ok();
     }
 
@@ -334,14 +367,17 @@ public class AdminController {
         safe.putIfAbsent("id_card", null);
         safe.putIfAbsent("id_card_hash", null);
         if (id == null) {
-            return Result.ok(Map.of("id", db.insert("INSERT INTO patient_profile (name, gender, age, allergic_history, past_history, phone, id_card, id_card_hash) "
-                    + "VALUES (:name,:gender,:age,:allergic_history,:past_history,:phone,:id_card,:id_card_hash)", safe)));
+            long newId = db.insert("INSERT INTO patient_profile (name, gender, age, allergic_history, past_history, phone, id_card, id_card_hash) "
+                    + "VALUES (:name,:gender,:age,:allergic_history,:past_history,:phone,:id_card,:id_card_hash)", safe);
+            audit("PATIENT_CREATE", "patient_profile:" + newId, "");
+            return Result.ok(Map.of("id", newId));
         }
         String sql = "UPDATE patient_profile SET name=:name, gender=:gender, age=:age, allergic_history=:allergic_history, "
                 + "past_history=:past_history";
         if (safe.containsKey("phone")) sql += ", phone=:phone";
         if (safe.containsKey("id_card")) sql += ", id_card=:id_card, id_card_hash=:id_card_hash";
         db.update(sql + " WHERE id=:id", safe);
+        audit("PATIENT_UPDATE", "patient_profile:" + id, "");
         return Result.ok();
     }
 
@@ -350,10 +386,13 @@ public class AdminController {
         body.put("dept", body.get("department_id") == null ? null : Long.valueOf(String.valueOf(body.get("department_id"))));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
-            return Result.ok(Map.of("id", db.insert("INSERT INTO symptom_tag (name, department_id, description) "
-                    + "VALUES (:name,:dept,:description)", body)));
+            long newId = db.insert("INSERT INTO symptom_tag (name, department_id, description) "
+                    + "VALUES (:name,:dept,:description)", body);
+            audit("SYMPTOM_TAG_CREATE", "symptom_tag:" + newId, String.valueOf(body.get("name")));
+            return Result.ok(Map.of("id", newId));
         }
         db.update("UPDATE symptom_tag SET name=:name, department_id=:dept, description=:description WHERE id=:id", body);
+        audit("SYMPTOM_TAG_UPDATE", "symptom_tag:" + id, String.valueOf(body.get("name")));
         return Result.ok();
     }
 
@@ -361,10 +400,13 @@ public class AdminController {
     public Result<?> flagSave(@RequestBody Map<String, Object> body) {
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
-            return Result.ok(Map.of("id", db.insert("INSERT INTO red_flag_rule (name, keywords, level, advice) "
-                    + "VALUES (:name,:keywords,:level,:advice)", body)));
+            long newId = db.insert("INSERT INTO red_flag_rule (name, keywords, level, advice) "
+                    + "VALUES (:name,:keywords,:level,:advice)", body);
+            audit("RED_FLAG_CREATE", "red_flag_rule:" + newId, String.valueOf(body.get("name")));
+            return Result.ok(Map.of("id", newId));
         }
         db.update("UPDATE red_flag_rule SET name=:name, keywords=:keywords, level=:level, advice=:advice WHERE id=:id", body);
+        audit("RED_FLAG_UPDATE", "red_flag_rule:" + id, String.valueOf(body.get("name")));
         return Result.ok();
     }
 
@@ -386,36 +428,58 @@ public class AdminController {
                     + "WHERE symptom_keyword=:k AND department_id=:dept",
                     Map.of("k", String.valueOf(body.get("symptom_keyword")), "dept", body.get("dept")));
             if (dup != null) throw new BizException("该关键词已映射到此科室");
-            return Result.ok(Map.of("id", db.insert("INSERT INTO symptom_department_map (symptom_keyword, department_id, weight) "
-                    + "VALUES (:k,:dept,:weight)", body)));
+            long newId = db.insert("INSERT INTO symptom_department_map (symptom_keyword, department_id, weight) "
+                    + "VALUES (:k,:dept,:weight)", body);
+            audit("SYMPTOM_MAP_CREATE", "symptom_department_map:" + newId, String.valueOf(body.get("k")));
+            return Result.ok(Map.of("id", newId));
         }
         db.update("UPDATE symptom_department_map SET symptom_keyword=:k, department_id=:dept, weight=:weight WHERE id=:id", body);
+        audit("SYMPTOM_MAP_UPDATE", "symptom_department_map:" + id, String.valueOf(body.get("k")));
         return Result.ok();
     }
 
     @PostMapping("/symptom-maps/delete")
     public Result<?> mapDelete(@RequestParam long id) {
         db.update("DELETE FROM symptom_department_map WHERE id=:id", Map.of("id", id));
+        audit("SYMPTOM_MAP_DELETE", "symptom_department_map:" + id, "");
         return Result.ok();
     }
 
     @PostMapping("/symptom-tags/delete")
     public Result<?> tagDelete(@RequestParam long id) {
         db.update("DELETE FROM symptom_tag WHERE id=:id", Map.of("id", id));
+        audit("SYMPTOM_TAG_DELETE", "symptom_tag:" + id, "");
         return Result.ok();
     }
 
     @PostMapping("/red-flags/delete")
     public Result<?> flagDelete(@RequestParam long id) {
         db.update("DELETE FROM red_flag_rule WHERE id=:id", Map.of("id", id));
+        audit("RED_FLAG_DELETE", "red_flag_rule:" + id, "");
         return Result.ok();
     }
 
     @GetMapping("/patients")
-    public Result<?> patients() {
-        List<Map<String, Object>> rows = db.query("SELECT * FROM patient_profile ORDER BY id", Map.of());
+    public Result<?> patients(@RequestParam(defaultValue = "1") int page,
+                              @RequestParam(defaultValue = "50") int size) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(200, Math.max(1, size));
+        Map<String, Object> totalRow = db.queryOne("SELECT COUNT(*) c FROM patient_profile", Map.of());
+        long total = totalRow == null ? 0 : ((Number) totalRow.get("c")).longValue();
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("limit", safeSize);
+        p.put("offset", (safePage - 1) * safeSize);
+        List<Map<String, Object>> rows = db.query(
+                "SELECT id, user_id, name, gender, age, phone, id_card, allergic_history, past_history, "
+                        + "relation, is_default, balance, create_time FROM patient_profile "
+                        + "ORDER BY id LIMIT :limit OFFSET :offset", p);
         rows.forEach(this::maskSensitiveFields);
-        return Result.ok(rows);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", rows);
+        out.put("total", total);
+        out.put("page", safePage);
+        out.put("size", safeSize);
+        return Result.ok(out);
     }
 
     private void protectSensitiveFields(Map<String, Object> source, Map<String, Object> target) {
@@ -451,11 +515,14 @@ public class AdminController {
         if (body.get("base_url") != null) validateProviderUrl(String.valueOf(body.get("base_url")));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
-            return Result.ok(Map.of("id", db.insert("INSERT INTO ai_model_config (name, provider, base_url, model, purpose, prompt_template, enabled, sort) "
-                    + "VALUES (:name,:provider,:base_url,:model,:purpose,:prompt_template,:enabled,:sort)", body)));
+            long newId = db.insert("INSERT INTO ai_model_config (name, provider, base_url, model, purpose, prompt_template, enabled, sort) "
+                    + "VALUES (:name,:provider,:base_url,:model,:purpose,:prompt_template,:enabled,:sort)", body);
+            audit("AI_MODEL_CREATE", "ai_model_config:" + newId, String.valueOf(body.get("name")));
+            return Result.ok(Map.of("id", newId));
         }
         db.update("UPDATE ai_model_config SET name=:name, provider=:provider, base_url=:base_url, model=:model, "
                 + "purpose=:purpose, prompt_template=:prompt_template, enabled=:enabled, sort=:sort WHERE id=:id", body);
+        audit("AI_MODEL_UPDATE", "ai_model_config:" + id, String.valueOf(body.get("name")));
         return Result.ok();
     }
 
@@ -531,23 +598,28 @@ public class AdminController {
     public Result<?> toolSave(@RequestBody Map<String, Object> body) {
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
-            return Result.ok(Map.of("id", db.insert("INSERT INTO mcp_tool (tool_code, name, description, param_schema, enabled, sort) "
-                    + "VALUES (:tool_code,:name,:description,:param_schema,:enabled,:sort)", body)));
+            long newId = db.insert("INSERT INTO mcp_tool (tool_code, name, description, param_schema, enabled, sort) "
+                    + "VALUES (:tool_code,:name,:description,:param_schema,:enabled,:sort)", body);
+            audit("TOOL_CREATE", "mcp_tool:" + newId, String.valueOf(body.get("tool_code")));
+            return Result.ok(Map.of("id", newId));
         }
         db.update("UPDATE mcp_tool SET tool_code=:tool_code, name=:name, description=:description, "
                 + "param_schema=:param_schema, enabled=:enabled, sort=:sort WHERE id=:id", body);
+        audit("TOOL_UPDATE", "mcp_tool:" + id, String.valueOf(body.get("tool_code")));
         return Result.ok();
     }
 
     @PostMapping("/tools/delete")
     public Result<?> toolDelete(@RequestParam long id) {
         db.update("DELETE FROM mcp_tool WHERE id=:id", Map.of("id", id));
+        audit("TOOL_DELETE", "mcp_tool:" + id, "");
         return Result.ok();
     }
 
     // ---- 知识库：文件上传解析（txt/md） ----
     @PostMapping(value = "/knowledge/upload", consumes = "multipart/form-data")
-    public Result<?> uploadDoc(@RequestParam long baseId, @RequestParam("file") org.springframework.web.multipart.MultipartFile file) throws Exception {
+    public Result<?> uploadDoc(@RequestParam long baseId, @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+                               @AuthenticationPrincipal AuthPrincipal principal) throws Exception {
         String name = file.getOriginalFilename() == null ? "doc.txt" : file.getOriginalFilename();
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         if (!(lower.endsWith(".txt") || lower.endsWith(".md"))) {
@@ -560,7 +632,9 @@ public class AdminController {
         // 去掉 md 标记符号，保留正文
         text = text.replaceAll("(?m)^#{1,6}\\s*", "").replaceAll("\\*+", "").replaceAll("`+", "");
         if (text.isBlank()) return Result.fail(400, "文件内容为空");
-        return Result.ok(Map.of("docId", knowledge.addDoc(baseId, name, text), "chars", text.length()));
+        long docId = knowledge.addDoc(baseId, name, text, principal == null ? null : principal.username());
+        audit(principal, "KNOWLEDGE_UPLOAD", "knowledge_doc:" + docId, name);
+        return Result.ok(Map.of("docId", docId, "chars", text.length()));
     }
 
     // ---- 看板增强：挂号量 / 号源使用率 / 按医生汇总 ----
@@ -599,6 +673,7 @@ public class AdminController {
         long billId = Long.parseLong(String.valueOf(body.get("billId")));
         payments.refundBill(billId, String.valueOf(body.getOrDefault("reason", "管理员退费")),
                 principal == null ? "admin" : principal.username());
+        audit(principal, "ADMIN_REFUND", "bill:" + billId, "");
         return Result.ok();
     }
 }
