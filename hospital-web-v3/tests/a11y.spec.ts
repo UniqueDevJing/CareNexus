@@ -14,15 +14,26 @@ import AxeBuilder from '@axe-core/playwright'
 
 const base = process.env.FRONTEND_BASE_URL || 'http://127.0.0.1:5194/CareNexus'
 
+// 全部 18 个工作面标签页（与 src/app/workspaces.ts 导航一一对应）
 const SURFACES = [
-  { user: 'doctor', name: '医生 · 病案控制台', path: '/doctor/emr' },
+  { user: 'patient', name: '患者 · 智能分诊', path: '/care/triage' },
+  { user: 'patient', name: '患者 · 就诊记录', path: '/care/visits' },
+  { user: 'patient', name: '患者 · 健康档案', path: '/care/records' },
+  { user: 'patient', name: '患者 · 家庭成员', path: '/care/profiles' },
   { user: 'frontdesk', name: '服务台 · 预约受理', path: '/frontdesk/requests' },
-  { user: 'nurse', name: '护士 · 分流复核', path: '/triage/inbox' },
-  { user: 'patient', name: '患者 · 我的就医', path: '/care/triage' },
-  { user: 'admin', name: '运营 · Agent 运行流', path: '/ops/traces' },
-  { user: 'clinical', name: '治理 · 风险规则', path: '/clinical/rules' },
-  { user: 'clinical', name: '治理 · 知识来源', path: '/clinical/evidence' },
-  { user: 'clinical', name: '治理 · 质量回看', path: '/clinical/quality' }
+  { user: 'frontdesk', name: '服务台 · 号源排班', path: '/frontdesk/schedule' },
+  { user: 'nurse', name: '护士 · 复核队列', path: '/triage/inbox' },
+  { user: 'nurse', name: '护士 · 药房核对', path: '/triage/pharmacy' },
+  { user: 'nurse', name: '护士 · 结果回传', path: '/triage/exams' },
+  { user: 'doctor', name: '医生 · 接诊病案', path: '/doctor/emr' },
+  { user: 'doctor', name: '医生 · 检查处方', path: '/doctor/orders' },
+  { user: 'doctor', name: '医生 · 出诊排班', path: '/doctor/schedule' },
+  { user: 'clinical', name: '治理 · 循证来源', path: '/clinical/evidence' },
+  { user: 'clinical', name: '治理 · 规则与映射', path: '/clinical/rules' },
+  { user: 'clinical', name: '治理 · 质量 KPI', path: '/clinical/quality' },
+  { user: 'admin', name: '运营 · Agent 运行', path: '/ops/traces' },
+  { user: 'admin', name: '运营 · 基准评测', path: '/ops/eval' },
+  { user: 'admin', name: '运营 · 网关与审计', path: '/ops/gateway' }
 ]
 
 async function login(page: import('@playwright/test').Page, user: string) {

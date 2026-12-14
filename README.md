@@ -119,8 +119,8 @@ https://github.com/UniqueDevJing/CareNexus/raw/main/docs/assets/carenexus-demo.w
 | 指标维度 | 实测数据 | 说明 |
 | --- | --- | --- |
 | **后端单元测试与集成测试** | **155 用例 / 0 失败**（28 个测试类） | `mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截与安全边界；该提交 CI（含隔离 MySQL）通过 |
-| **前端生产构建产物** | **构建通过**（耗时随环境变化） | `npm run build`（token-guard + 领域自检 13/13 + 契约 7/7 + `tsc -b` + Vite）；本地实测主包 467.76 kB / gzip 146.47 kB，Recharts 图表 chunk 422.06 kB / gzip 122.26 kB，角色工作站 chunk 6.11–26.81 kB |
-| **Playwright E2E + 无障碍回归** | **26 用例（1 个移动端条件跳过）** | `playwright test --list` 实测清单：console 5 + a11y 8，× desktop/mobile 两项目；全站单轨暗色，axe 扫描 8 个工作面 × 2 视口 + 登录页 × 2 视口，共 18 次 |
+| **前端生产构建产物** | **构建通过**（耗时随环境变化） | `npm run build`（token-guard + 领域自检 13/13 + 契约 7/7 + `tsc -b` + Vite）；本地实测主包 473.23 kB / gzip 147.91 kB，Recharts 图表 chunk 422.06 kB / gzip 122.26 kB，角色工作站 chunk 11.26–31.80 kB |
+| **Playwright E2E + 无障碍回归** | **46 用例（1 个移动端条件跳过）** | `playwright test --list` 实测清单：console 5 + a11y 18，× desktop/mobile 两项目；全站单轨暗色，axe 扫描 18 个工作面 × 2 视口 + 登录页 × 2 视口，共 38 次 |
 | **前端冒烟巡检** | **6 角色单轨暗色 + 390px 窄屏** | `scripts/smoke-console.mjs` 断言关键文案在场、`overflowX=0`、零 `pageerror`，并落盘截图；该脚本不在 CI 内，需本地起前后端后手动运行 |
 | **Agent 调用与 Token 观测** | 运营台实时统计 | 平台运营台按运行实例追踪调用量、成功率、延迟与 Token 消耗；具体数值以部署环境数据库为准，仓库内不固化历史快照数字 |
 | **循证医学知识基线** | **7 指南来源 / 30 证据摘要** | 仅 `SOURCE_VERIFIED` 与 `CLINICIAN_APPROVED` 状态条目可进入检索 |
@@ -230,7 +230,7 @@ CareNexus/
 │   ├── scripts/smoke-console.mjs         # 6 角色单轨暗色冒烟 + 横向溢出检测 + 截图
 │   ├── scripts/seed-demo-data.mjs        # 全程走真实 API 的演示数据造数
 │   ├── tests/console.spec.ts             # 登录落点、伪造数据静态断言、窄屏无横向滚动
-│   └── tests/a11y.spec.ts                # 8 工作面 × 2 视口 axe WCAG 2.1 AA（单轨暗色）
+│   └── tests/a11y.spec.ts                # 18 工作面 × 2 视口 axe WCAG 2.1 AA（单轨暗色）
 ├── deploy/                               # Docker Compose、Nginx 与部署脚本
 ├── docs/                                 # 架构演进文档与演示媒体资源（docs/assets/）
 └── .github/workflows/                    # CI 自动化测试与持续部署流水线（当前目标：validation 演示服务器）

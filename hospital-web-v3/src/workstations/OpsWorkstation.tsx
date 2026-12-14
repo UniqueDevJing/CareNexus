@@ -7,7 +7,7 @@ import { api } from '../lib/api'
 import { asArray, asBoolean, asNumber, asObject, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { Badge, Button, EmptyState, LoadingState, MetricTile, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, LoadingState, MetricTile, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
@@ -16,6 +16,7 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
   const { tab, setTab } = useRouteTab('/ops', 'traces')
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
   const [evalJobId, setEvalJobId] = useState<string | null>(null)
+  const [evalConfirmOpen, setEvalConfirmOpen] = useState(false)
 
   const overview = useQuery({
     queryKey: ['ops-overview'],
@@ -68,6 +69,7 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
         return
       }
       setEvalJobId(jobId)
+      setEvalConfirmOpen(false)
       toast.success('基准评测已在后台启动，可继续查看其它面板')
     },
     onError: err => toast.error(err instanceof Error ? err.message : '评测启动失败')
@@ -95,8 +97,20 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-4">
-        <MetricTile label="Agent 总运行次数" value={asText(asObject(overview.data?.usage).total ?? runList.length)} tone="signal" />
-        <MetricTile label="最近轨迹样本" value={runList.length} tone="ai" />
+        {overview.isLoading ? (
+          <MetricTile label="Agent 总运行次数" value="加载中…" tone="neutral" />
+        ) : overview.isError ? (
+          <MetricTile label="Agent 总运行次数" value="状态未知" tone="critical" />
+        ) : (
+          <MetricTile label="Agent 总运行次数" value={asText(asObject(overview.data?.usage).total ?? runList.length)} tone="signal" />
+        )}
+        {runs.isLoading ? (
+          <MetricTile label="最近轨迹样本" value="加载中…" tone="neutral" />
+        ) : runs.isError ? (
+          <MetricTile label="最近轨迹样本" value="状态未知" tone="critical" />
+        ) : (
+          <MetricTile label="最近轨迹样本" value={runList.length} tone="ai" />
+        )}
         {gateway.isLoading ? (
           <MetricTile label="HIS / FHIR 网关" value="加载中…" tone="neutral" />
         ) : gateway.isError || !asRawText(gateway.data?.mode) ? (
@@ -104,7 +118,13 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
         ) : (
           <MetricTile label="HIS / FHIR 网关" value={asText(gateway.data?.mode)} tone="signal" />
         )}
-        <MetricTile label="安全审计记录" value={asArray(audit.data).length} tone="neutral" />
+        {audit.isLoading ? (
+          <MetricTile label="安全审计记录" value="加载中…" tone="neutral" />
+        ) : audit.isError ? (
+          <MetricTile label="安全审计记录" value="状态未知" tone="critical" />
+        ) : (
+          <MetricTile label="安全审计记录" value={asArray(audit.data).length} tone="neutral" />
+        )}
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -122,14 +142,21 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
             HIS / FHIR R4 网关与审计
           </TabsTrigger>
         </TabsList>
+        {!['traces', 'eval', 'gateway'].includes(tab) ? (
+          <div className="mt-3">
+            <EmptyState title="页面不存在" description="该运营工作台页面不存在，请从上方标签页选择要查看的面板。" />
+          </div>
+        ) : null}
 
         <TabsContent value="traces" className="mt-3">
           <div className="grid gap-3 lg:grid-cols-12">
             <Panel className="lg:col-span-4">
               <PanelHeader title="最近 20 次 Agent Run" />
-              <div className="max-h-[520px] space-y-1.5 overflow-y-auto p-3">
+              <div className="max-h-[520px] space-y-1.5 overflow-y-auto p-3" tabIndex={0} role="region" aria-label="最近 Agent 运行列表">
                 {runs.isLoading ? (
                   <LoadingState />
+                ) : runs.isError ? (
+                  <ErrorState title="运行轨迹加载失败" onRetry={() => void runs.refetch()} />
                 ) : runList.length === 0 ? (
                   <EmptyState title="暂无运行轨迹" />
                 ) : (
@@ -160,7 +187,11 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
             </Panel>
 
             <div className="space-y-3 lg:col-span-8">
-              <EvidencePanel view={evidence.data} scope="OPS" citations={evidence.data?.citations} title="全量工具耗时与循证详情" />
+              {evidence.isError ? (
+                <ErrorState title="运行证据加载失败" onRetry={() => void evidence.refetch()} />
+              ) : (
+                <EvidencePanel view={evidence.data} scope="OPS" citations={evidence.data?.citations} title="全量工具耗时与循证详情" />
+              )}
               {toolLogs.length > 0 ? (
                 <Panel>
                   <PanelHeader title={`工具调用明细（${toolLogs.length} 条）`} />
@@ -201,7 +232,11 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
               {chartData.length > 0 ? (
                 <Panel>
                   <PanelHeader title="步骤毫秒级瀑布图" />
-                  <div className="h-48 p-3">
+                  <div
+                    className="h-48 p-3"
+                    role="img"
+                    aria-label={`步骤耗时瀑布图：共 ${chartData.length} 个步骤，单步最高耗时 ${Math.max(...chartData.map(d => d.ms))} 毫秒`}
+                  >
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={chartData}>
                         <XAxis dataKey="name" tick={{ fontSize: 11 }} />
@@ -225,7 +260,7 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
               action={
                 <Button
                   variant="primary"
-                  onClick={() => runEval.mutate()}
+                  onClick={() => setEvalConfirmOpen(true)}
                   loading={runEval.isPending}
                   disabled={!canRunEval || evalStatus === 'RUNNING' || evalStatus === 'PENDING'}
                 >
@@ -237,6 +272,8 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
             <div className="space-y-3 p-4 text-xs">
               {!evalJobId ? (
                 <EmptyState title="尚未触发本次评测" description="点击右上角“运行基准评测”，系统会在后台真实执行 16 个标准用例并回传指标" />
+              ) : evalJob.isError ? (
+                <ErrorState title="评测进度加载失败" description="评测任务状态未能同步，当前进度未知（不是 0）。请重试查询。" onRetry={() => void evalJob.refetch()} />
               ) : (
                 <>
                   {/* 进度条：让长耗时任务有可见反馈，而不是按钮转圈后没下文 */}
@@ -244,7 +281,15 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
                     <Badge tone={evalStatus === 'SUCCEEDED' ? 'verified' : evalStatus === 'FAILED' ? 'critical' : 'signal'}>
                       {evalStatus === 'SUCCEEDED' ? '已完成' : evalStatus === 'FAILED' ? '失败' : '运行中'}
                     </Badge>
-                    <div className="min-w-[160px] flex-1">
+                    <div
+                      className="min-w-[160px] flex-1"
+                      role="progressbar"
+                      aria-label="基准评测进度"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={progressPercent}
+                      aria-valuetext={`${evalCompleted} / ${evalTotal} 用例`}
+                    >
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-inset">
                         <div
                           className={cn(
@@ -333,9 +378,15 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
             <Panel>
               <PanelHeader title="HIS / HL7 FHIR R4 网关状态" />
               <div className="p-4 text-xs">
-                <pre className="overflow-auto rounded border border-line bg-inset p-3 font-mono text-[11px] text-ink-secondary">
-                  {JSON.stringify(gateway.data ?? {}, null, 2)}
-                </pre>
+                {gateway.isLoading ? (
+                  <LoadingState />
+                ) : gateway.isError ? (
+                  <ErrorState title="网关状态加载失败" description="HIS / FHIR 网关状态未知，请重试；不要据此判断网关可用。" onRetry={() => void gateway.refetch()} />
+                ) : (
+                  <pre className="overflow-auto rounded border border-line bg-inset p-3 font-mono text-[11px] text-ink-secondary">
+                    {JSON.stringify(gateway.data ?? {}, null, 2)}
+                  </pre>
+                )}
               </div>
             </Panel>
             <Panel>
@@ -347,8 +398,14 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
                   </span>
                 }
               />
-              <div className="max-h-72 space-y-1.5 overflow-y-auto p-4 text-xs">
-                {asArray(audit.data).map((a, i) => (
+              <div className="max-h-72 space-y-1.5 overflow-y-auto p-4 text-xs" tabIndex={0} role="region" aria-label="安全审计日志列表">
+                {audit.isLoading ? (
+                  <LoadingState />
+                ) : audit.isError ? (
+                  <ErrorState title="安全审计日志加载失败" onRetry={() => void audit.refetch()} />
+                ) : asArray(audit.data).length === 0 ? (
+                  <EmptyState title="暂无安全审计记录" />
+                ) : asArray(audit.data).map((a, i) => (
                   <div key={i} className="rounded border border-line bg-raised px-3 py-2">
                     <div className="font-semibold text-ink">{asText(a.action ?? a.event_type)}</div>
                     <div className="text-[11px] text-ink-tertiary">{asText(a.actor ?? a.username)} · {asText(a.create_time)}</div>
@@ -359,6 +416,16 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
           </div>
         </TabsContent>
       </Tabs>
+
+      <ConfirmDialog
+        open={evalConfirmOpen}
+        onOpenChange={setEvalConfirmOpen}
+        title="确认运行基准评测？"
+        description="将真实驱动大模型跑完 16 个标准用例，耗时较长并产生模型调用成本；评测在后台执行，可继续查看其它面板。"
+        confirmLabel="运行评测"
+        loading={runEval.isPending}
+        onConfirm={() => runEval.mutate()}
+      />
     </div>
   )
 }
