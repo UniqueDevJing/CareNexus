@@ -293,6 +293,14 @@ HOSPITAL_TRUST_FORWARDED_FOR=true
 
 确保登录与接口限流按真实客户端 IP（`X-Forwarded-For`）统计，避免所有流量被识别为同一反代网关 IP 而误触发限流。
 
+### 5. CI 质量门禁与安全扫描
+
+每次 PR 与 `main` 分支提交均自动执行以下门禁检查：
+
+- **覆盖率门禁**：后端 JaCoCo + 前端 Vitest 单测覆盖率校验与报告归档；
+- **代码规范**：前端 Biome lint/format + 后端 Spotless 格式门禁；
+- **静态安全与密钥扫描**：CodeQL、Gitleaks 密钥防泄漏检查与 SonarCloud Quality Gate。
+
 ---
 
 ## 相关文档与安全边界
