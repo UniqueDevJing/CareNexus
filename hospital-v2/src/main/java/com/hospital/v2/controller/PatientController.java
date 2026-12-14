@@ -3,6 +3,7 @@ package com.hospital.v2.controller;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.common.InputValidation;
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.domain.TriageResult;
 import com.hospital.v2.service.AgentEvidenceService;
 import com.hospital.v2.service.MedicalRecordService;
@@ -673,34 +674,50 @@ public class PatientController {
 
     @GetMapping("/registrations")
     public Result<?> registrations(@RequestParam(required = false) Long patientId,
+                                   @RequestParam(required = false) Integer page,
+                                   @RequestParam(required = false) Integer size,
                                    @AuthenticationPrincipal AuthPrincipal principal) {
         long ownPatientId = currentUser.patientId(principal, patientId);
         audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=registrations");
-        return Result.ok(registration.myRegistrations(ownPatientId));
+        return Result.ok(Pagination.requested(page, size)
+                ? registration.myRegistrations(ownPatientId, Pagination.of(page, size))
+                : registration.myRegistrations(ownPatientId));
     }
 
     @GetMapping("/records")
     public Result<?> records(@RequestParam(required = false) Long patientId,
+                             @RequestParam(required = false) Integer page,
+                             @RequestParam(required = false) Integer size,
                              @AuthenticationPrincipal AuthPrincipal principal) {
         long ownPatientId = currentUser.patientId(principal, patientId);
         audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=medical_records");
-        return Result.ok(records.myRecords(ownPatientId));
+        return Result.ok(Pagination.requested(page, size)
+                ? records.myRecords(ownPatientId, Pagination.of(page, size))
+                : records.myRecords(ownPatientId));
     }
 
     @GetMapping("/exam-orders")
     public Result<?> examOrders(@RequestParam(required = false) Long patientId,
+                                @RequestParam(required = false) Integer page,
+                                @RequestParam(required = false) Integer size,
                                 @AuthenticationPrincipal AuthPrincipal principal) {
         long ownPatientId = currentUser.patientId(principal, patientId);
         audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=exam_orders");
-        return Result.ok(orders.patientExams(ownPatientId));
+        return Result.ok(Pagination.requested(page, size)
+                ? orders.patientExams(ownPatientId, Pagination.of(page, size))
+                : orders.patientExams(ownPatientId));
     }
 
     @GetMapping("/prescriptions")
     public Result<?> prescriptions(@RequestParam(required = false) Long patientId,
+                                   @RequestParam(required = false) Integer page,
+                                   @RequestParam(required = false) Integer size,
                                    @AuthenticationPrincipal AuthPrincipal principal) {
         long ownPatientId = currentUser.patientId(principal, patientId);
         audit(principal, "PHI_READ", "patient:" + ownPatientId, "resource=prescriptions");
-        return Result.ok(orders.patientPrescriptions(ownPatientId));
+        return Result.ok(Pagination.requested(page, size)
+                ? orders.patientPrescriptions(ownPatientId, Pagination.of(page, size))
+                : orders.patientPrescriptions(ownPatientId));
     }
 
     @GetMapping("/record/detail")

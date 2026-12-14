@@ -2,6 +2,7 @@ package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.common.InputValidation;
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -169,10 +170,20 @@ public class ClinicalOrderService {
                 + "WHERE e.status IN ('ORDERED','SAMPLE_COLLECTED') ORDER BY e.id", Map.of());
     }
 
-    public List<Map<String, Object>> patientExams(long patientId) {        return db.query("SELECT e.*, d.name doctor_name, b.id bill_id, b.status bill_status "
+    public List<Map<String, Object>> patientExams(long patientId) {
+        return (List<Map<String, Object>>) patientExams(patientId, Pagination.of(null, Pagination.MAX_SIZE)).get("rows");
+    }
+
+    public Map<String, Object> patientExams(long patientId, Pagination.Page page) {
+        Map<String, Object> params = new LinkedHashMap<>(page.params());
+        params.put("patient", patientId);
+        List<Map<String, Object>> rows = db.query("SELECT e.*, d.name doctor_name, b.id bill_id, b.status bill_status "
                 + "FROM exam_order e LEFT JOIN doctor d ON d.id=e.doctor_id "
                 + "LEFT JOIN bill b ON b.bill_type='EXAMINATION' AND b.source_id=e.id "
-                + "WHERE e.patient_id=:patient ORDER BY e.id DESC", Map.of("patient", patientId));
+                + "WHERE e.patient_id=:patient ORDER BY e.id DESC LIMIT :limit OFFSET :offset", params);
+        long total = Pagination.total(db.queryOne(
+                "SELECT COUNT(*) c FROM exam_order WHERE patient_id=:patient", Map.of("patient", patientId)));
+        return Pagination.envelope(rows, total, page);
     }
 
     public List<Map<String, Object>> doctorExams(long registrationId, long doctorId) {
@@ -183,15 +194,40 @@ public class ClinicalOrderService {
     }
 
     public List<Map<String, Object>> patientPrescriptions(long patientId) {
+        return (List<Map<String, Object>>) patientPrescriptions(patientId, Pagination.of(null, Pagination.MAX_SIZE)).get("rows");
+    }
+
+    public Map<String, Object> patientPrescriptions(long patientId, Pagination.Page page) {
+        Map<String, Object> params = new LinkedHashMap<>(page.params());
+        params.put("patient", patientId);
         List<Map<String, Object>> prescriptions = db.query("SELECT p.*, d.name doctor_name, b.id bill_id, b.status bill_status "
                 + "FROM prescription p LEFT JOIN doctor d ON d.id=p.doctor_id "
                 + "LEFT JOIN bill b ON b.bill_type='PRESCRIPTION' AND b.source_id=p.id "
-                + "WHERE p.patient_id=:patient ORDER BY p.id DESC", Map.of("patient", patientId));
-        for (Map<String, Object> prescription : prescriptions) {
-            prescription.put("items", db.query("SELECT * FROM prescription_item WHERE prescription_id=:id ORDER BY id",
-                    Map.of("id", prescription.get("id"))));
+                + "WHERE p.patient_id=:patient ORDER BY p.id DESC LIMIT :limit OFFSET :offset", params);
+        attachItems(prescriptions);
+        long total = Pagination.total(db.queryOne(
+                "SELECT COUNT(*) c FROM prescription WHERE patient_id=:patient", Map.of("patient", patientId)));
+        return Pagination.envelope(prescriptions, total, page);
+    }
+
+    /** 批量取本页处方明细，避免逐张处方查询（N+1）。 */
+    private void attachItems(List<Map<String, Object>> prescriptions) {
+        List<Long> ids = prescriptions.stream()
+                .map(p -> p.get("id")).filter(Number.class::isInstance)
+                .map(v -> ((Number) v).longValue()).toList();
+        Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        if (!ids.isEmpty()) {
+            for (Map<String, Object> item : db.query(
+                    "SELECT * FROM prescription_item WHERE prescription_id IN (:ids) ORDER BY id",
+                    Map.of("ids", ids))) {
+                long prescriptionId = ((Number) item.get("prescription_id")).longValue();
+                grouped.computeIfAbsent(prescriptionId, k -> new ArrayList<>()).add(item);
+            }
         }
-        return prescriptions;
+        for (Map<String, Object> prescription : prescriptions) {
+            long id = prescription.get("id") instanceof Number n ? n.longValue() : -1;
+            prescription.put("items", grouped.getOrDefault(id, List.of()));
+        }
     }
 
     public List<Map<String, Object>> doctorPrescriptions(long registrationId, long doctorId) {
@@ -199,10 +235,7 @@ public class ClinicalOrderService {
                 + "LEFT JOIN bill b ON b.bill_type='PRESCRIPTION' AND b.source_id=p.id "
                 + "WHERE p.registration_id=:registration AND p.doctor_id=:doctor ORDER BY p.id DESC",
                 Map.of("registration", registrationId, "doctor", doctorId));
-        for (Map<String, Object> prescription : prescriptions) {
-            prescription.put("items", db.query("SELECT * FROM prescription_item WHERE prescription_id=:id ORDER BY id",
-                    Map.of("id", prescription.get("id"))));
-        }
+        attachItems(prescriptions);
         return prescriptions;
     }
 

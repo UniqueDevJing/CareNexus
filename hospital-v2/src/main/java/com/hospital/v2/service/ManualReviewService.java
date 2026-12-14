@@ -50,15 +50,30 @@ public class ManualReviewService {
                         + "CASE WHEN s.red_flag=1 THEN 0 ELSE 1 END, "
                         + "CASE WHEN s.red_flag=1 THEN COALESCE(s.red_flag_level, 99) ELSE 99 END, "
                         + "s.id DESC LIMIT 200", Map.of()));
+        Map<Long, String> lastMessageBySession = lastUserMessages(rows);
         for (Map<String, Object> row : rows) {
-            Map<String, Object> message = db.queryOne(
-                    "SELECT content FROM pre_triage_message WHERE session_id=:s AND role='user' "
-                            + "ORDER BY id DESC LIMIT 1", Map.of("s", row.get("session_id")));
-            row.put("last_user_message", message == null ? "" : message.getOrDefault("content", ""));
+            long sessionId = row.get("session_id") instanceof Number n ? n.longValue() : -1;
+            row.put("last_user_message", lastMessageBySession.getOrDefault(sessionId, ""));
             row.put("queue_code", queueCode(row.get("suggestion_id")));
             row.put("actionable", "PENDING".equals(String.valueOf(row.get("status"))));
         }
         return rows;
+    }
+
+    /** 批量取队列各 session 最新一条患者消息，避免逐行查询（N+1）。 */
+    private Map<Long, String> lastUserMessages(List<Map<String, Object>> rows) {
+        List<Long> sessionIds = rows.stream().map(r -> r.get("session_id"))
+                .filter(Number.class::isInstance).map(v -> ((Number) v).longValue()).distinct().toList();
+        if (sessionIds.isEmpty()) return Map.of();
+        Map<Long, String> latest = new LinkedHashMap<>();
+        for (Map<String, Object> message : db.query(
+                "SELECT session_id, content FROM pre_triage_message "
+                        + "WHERE session_id IN (:sessions) AND role='user' ORDER BY id ASC",
+                Map.of("sessions", sessionIds))) {
+            latest.put(((Number) message.get("session_id")).longValue(),
+                    message.get("content") == null ? "" : String.valueOf(message.get("content")));
+        }
+        return latest;
     }
 
     /** 患者回复临床追问后，原建议回到临床待处理队列。 */

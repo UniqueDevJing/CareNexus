@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.dao.Db;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -417,6 +418,10 @@ public class PaymentService {
     }
 
     public List<Map<String, Object>> listBillsByPatient(long patientId, String status) {
+        return (List<Map<String, Object>>) listBillsByPatient(patientId, status, Pagination.of(null, Pagination.MAX_SIZE)).get("rows");
+    }
+
+    public Map<String, Object> listBillsByPatient(long patientId, String status, Pagination.Page page) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("patient", patientId);
         String sql = "SELECT b.*, r.work_date, r.period, r.create_time registration_create_time, "
@@ -428,10 +433,37 @@ public class PaymentService {
             if (!List.of("UNPAID", "PAID", "REFUNDED", "REFUND_PENDING", "CANCELLED").contains(status)) throw new BizException("账单状态无效");
             sql += " AND b.status=:status"; p.put("status", status);
         }
-        List<Map<String, Object>> rows = db.query(sql + " ORDER BY b.id DESC", p);
+        String countSql = "SELECT COUNT(*) c FROM bill b WHERE b.patient_id=:patient"
+                + (p.containsKey("status") ? " AND b.status=:status" : "");
+        long total = Pagination.total(db.queryOne(countSql, p));
+        Map<String, Object> params = new LinkedHashMap<>(p);
+        params.putAll(page.params());
+        List<Map<String, Object>> rows = db.query(sql + " ORDER BY b.id DESC LIMIT :limit OFFSET :offset", params);
         rows.forEach(this::attachPaymentDeadline);
-        rows.forEach(this::attachRefundState);
-        return rows;
+        attachRefundStates(rows);
+        return Pagination.envelope(rows, total, page);
+    }
+
+    /** 批量取本页账单最新退款记录，避免逐单查询（N+1）；每单保留 id 最大一条。 */
+    private void attachRefundStates(List<Map<String, Object>> bills) {
+        List<Long> ids = bills.stream().map(b -> b.get("id")).filter(Number.class::isInstance)
+                .map(v -> ((Number) v).longValue()).toList();
+        if (ids.isEmpty()) return;
+        Map<Long, Map<String, Object>> latest = new LinkedHashMap<>();
+        for (Map<String, Object> refund : db.query(
+                "SELECT bill_id, status, channel, refund_reason FROM payment_record "
+                        + "WHERE bill_id IN (:ids) AND transaction_type='REFUND' ORDER BY id ASC",
+                Map.of("ids", ids))) {
+            latest.put(((Number) refund.get("bill_id")).longValue(), refund);
+        }
+        for (Map<String, Object> bill : bills) {
+            Map<String, Object> refund = bill.get("id") instanceof Number n ? latest.get(n.longValue()) : null;
+            if (refund == null) continue;
+            bill.put("refund_status", refund.get("status"));
+            bill.put("refund_channel", refund.get("channel"));
+            bill.put("refund_simulated", "SIMULATED".equals(String.valueOf(refund.get("status"))));
+            bill.put("refund_pending_external", "PENDING_EXTERNAL".equals(String.valueOf(refund.get("status"))));
+        }
     }
 
     public Map<String, Object> getBillDetail(long billId, long patientId) {

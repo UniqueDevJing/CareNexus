@@ -1,5 +1,6 @@
 package com.hospital.v2.controller;
 
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.service.AgentEvidenceService;
 import com.hospital.v2.service.MedicalRecordService;
@@ -67,8 +68,13 @@ public class DoctorController {
     /** 我的接诊列表：挂号 + 患者档案 + 病历状态。 */
     @GetMapping("/registrations")
     public Result<?> registrations(@RequestParam(required = false) Long doctorId,
+                                   @RequestParam(required = false) Integer page,
+                                   @RequestParam(required = false) Integer size,
                                    @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(records.doctorRegistrations(currentUser.doctorId(principal, doctorId)));
+        long ownDoctorId = currentUser.doctorId(principal, doctorId);
+        return Result.ok(Pagination.requested(page, size)
+                ? records.doctorRegistrations(ownDoctorId, Pagination.of(page, size))
+                : records.doctorRegistrations(ownDoctorId));
     }
 
     /** 保存病历草稿（七段结构化，可反复编辑）。 */
