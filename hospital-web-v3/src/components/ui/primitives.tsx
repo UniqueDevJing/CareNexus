@@ -2,7 +2,7 @@ import * as React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as TabsPrimitive from '@radix-ui/react-tabs'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Loader2, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Loader2, Sparkles, X } from 'lucide-react'
 import { cn } from '../../lib/cn'
 
 const buttonVariants = cva(
@@ -305,6 +305,79 @@ export function EmptyState({
       {description ? <p className="mt-1 max-w-sm text-[11px] leading-relaxed text-ink-tertiary">{description}</p> : null}
       {action ? <div className="mt-3">{action}</div> : null}
     </div>
+  )
+}
+
+/** 查询失败态：与空态严格区分，失败不得被空列表/0/¥0.00 冒充；带重试入口。 */
+export function ErrorState({
+  title = '数据加载失败',
+  description,
+  onRetry
+}: {
+  title?: string
+  description?: string
+  onRetry?: () => void
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center rounded-md border border-dashed border-critical-line bg-critical-wash/40 px-6 py-10 text-center"
+    >
+      <div className="mb-2.5 text-critical"><AlertTriangle className="h-5 w-5" aria-hidden="true" /></div>
+      <div className="text-xs font-semibold text-critical">{title}</div>
+      <p className="mt-1 max-w-sm text-[11px] leading-relaxed text-ink-tertiary">
+        {description || '服务暂时不可用，当前显示的不是空数据。请重试；持续失败请联系管理员。'}
+      </p>
+      {onRetry ? (
+        <div className="mt-3">
+          <Button size="sm" onClick={onRetry}>重试</Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * 高风险动作二次确认（退号、发药、终审、签署、停诊、充值、评测等）。
+ * pending 期间禁用确认与关闭，防重复提交。
+ */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel = '确认',
+  cancelLabel = '取消',
+  danger = false,
+  loading = false,
+  onConfirm
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  description?: string
+  confirmLabel?: string
+  cancelLabel?: string
+  danger?: boolean
+  loading?: boolean
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={next => { if (!loading) onOpenChange(next) }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim backdrop-blur-[1px]" />
+        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-md border border-line-strong bg-surface p-5 shadow-xl focus:outline-none">
+          <Dialog.Title className="text-sm font-semibold text-ink">{title}</Dialog.Title>
+          {description ? (
+            <Dialog.Description className="mt-1.5 text-xs leading-relaxed text-ink-tertiary">{description}</Dialog.Description>
+          ) : null}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button disabled={loading} onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
+            <Button variant={danger ? 'critical' : 'primary'} loading={loading} onClick={onConfirm}>{confirmLabel}</Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }
 

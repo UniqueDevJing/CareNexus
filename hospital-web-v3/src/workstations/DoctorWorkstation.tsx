@@ -15,10 +15,11 @@ import {
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
+import { isAgentTask, isMedicalRecord, isRegistration, isSlot, parseList, parseOne } from '../lib/dto'
 import { asArray, asNumber, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { AiBadge, Badge, Button, EmptyState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
+import { AiBadge, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
@@ -55,20 +56,24 @@ export function DoctorWorkstation() {
   const [drugQuery, setDrugQuery] = useState('')
   const [selectedDrug, setSelectedDrug] = useState<Row | null>(null)
   const [rxForm, setRxForm] = useState({ qty: '', dosage: '', frequency: '', days: '' })
+  // 高风险动作二次确认：签署归档 / 结诊 / 停诊，确认后才 mutate
+  const [submitOpen, setSubmitOpen] = useState(false)
+  const [finishOpen, setFinishOpen] = useState(false)
+  const [pendingSuspend, setPendingSuspend] = useState<Row | null>(null)
 
   const regs = useQuery({
     queryKey: ['doctor-regs'],
-    queryFn: () => api.get<Row[]>('/doctor/registrations')
+    queryFn: async () => parseList(await api.get<unknown>('/doctor/registrations'), isRegistration, '接诊队列')
   })
 
   const agentTasks = useQuery({
     queryKey: ['doctor-agent-tasks'],
-    queryFn: () => api.get<Row[]>('/doctor/agent-tasks')
+    queryFn: async () => parseList(await api.get<unknown>('/doctor/agent-tasks'), isAgentTask, 'AI 接管任务')
   })
 
   const schedules = useQuery({
     queryKey: ['doctor-schedules'],
-    queryFn: () => api.get<Row[]>('/doctor/schedules')
+    queryFn: async () => parseList(await api.get<unknown>('/doctor/schedules'), isSlot, '出诊排班')
   })
 
   const regList = asArray(regs.data).filter(r => {
@@ -96,7 +101,7 @@ export function DoctorWorkstation() {
   const recordDetail = useQuery({
     queryKey: ['doctor-record', selectedRegId],
     enabled: Boolean(selectedRegId),
-    queryFn: () => api.get<Row>('/doctor/record', { registrationId: selectedRegId })
+    queryFn: async () => parseOne(await api.get<unknown>('/doctor/record', { registrationId: selectedRegId }), isMedicalRecord, '病历详情')
   })
 
   const examOrders = useQuery({
@@ -188,6 +193,7 @@ export function DoctorWorkstation() {
       return api.post('/doctor/record/submit', undefined, { recordId: rid, registrationId: selectedRegId })
     },
     onSuccess: () => {
+      setSubmitOpen(false)
       qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
       qc.invalidateQueries({ queryKey: ['doctor-regs'] })
       toast.success('病历已正式签署归档')
@@ -196,8 +202,13 @@ export function DoctorWorkstation() {
   })
 
   const finishVisit = useMutation({
-    mutationFn: () => api.post('/doctor/registration/done', undefined, { registrationId: selectedRegId }),
+    mutationFn: () => {
+      // required 真校验：诊断为空不得结诊（按钮禁用之外再拦一层）
+      if (!clinicalText(emr.diagnosis)) throw new Error('结诊前必须填写临床初步诊断')
+      return api.post('/doctor/registration/done', undefined, { registrationId: selectedRegId })
+    },
     onSuccess: () => {
+      setFinishOpen(false)
       qc.invalidateQueries({ queryKey: ['doctor-regs'] })
       toast.success('已完成本次接诊')
     },
@@ -293,6 +304,7 @@ export function DoctorWorkstation() {
   const suspendSchedule = useMutation({
     mutationFn: (scheduleId: number) => api.post('/doctor/schedules/suspend', undefined, { scheduleId, reason: '医生手动调整出诊状态' }),
     onSuccess: () => {
+      setPendingSuspend(null)
       qc.invalidateQueries({ queryKey: ['doctor-schedules'] })
       toast.success('已更新排班状态')
     },
@@ -373,7 +385,7 @@ export function DoctorWorkstation() {
               title={
                 <span className="flex items-center gap-1.5">
                   <Stethoscope className="h-3.5 w-3.5 text-signal" />
-                  今日接诊队列（{regList.length}）
+                  {regs.isError ? '今日接诊队列（加载失败）' : `今日接诊队列（${regList.length}）`}
                 </span>
               }
             />
@@ -382,6 +394,7 @@ export function DoctorWorkstation() {
                 <div className="relative flex-1">
                   <Search className="absolute top-2 left-2 h-3.5 w-3.5 text-ink-faint" />
                   <Input
+                    aria-label="搜索患者姓名或主诉"
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     placeholder="姓名或主诉…"
@@ -397,6 +410,8 @@ export function DoctorWorkstation() {
 
               {regs.isLoading ? (
                 <LoadingState />
+              ) : regs.isError ? (
+                <ErrorState title="接诊队列加载失败" onRetry={() => void regs.refetch()} />
               ) : regList.length === 0 ? (
                 <EmptyState title="暂无匹配患者" />
               ) : (
@@ -436,13 +451,17 @@ export function DoctorWorkstation() {
           <Panel>
             <PanelHeader
               title="AI 接管待办任务"
-              action={<Badge tone="ai">{asArray(agentTasks.data).length}</Badge>}
+              action={<Badge tone="ai">{agentTasks.isError ? '加载失败' : asArray(agentTasks.data).length}</Badge>}
             />
             <div className="space-y-2 p-3">
               {agentTasks.isLoading ? (
                 <LoadingState />
               ) : agentTasks.isError ? (
-                <EmptyState title="接管任务暂不可用" description={agentTasks.error instanceof Error ? agentTasks.error.message : '请稍后重试'} />
+                <ErrorState
+                  title="接管任务加载失败"
+                  description={agentTasks.error instanceof Error ? agentTasks.error.message : undefined}
+                  onRetry={() => void agentTasks.refetch()}
+                />
               ) : asArray(agentTasks.data).length === 0 ? (
                 <div className="text-center text-[11px] text-ink-tertiary py-3">暂无待处理协同任务</div>
               ) : (
@@ -484,31 +503,33 @@ export function DoctorWorkstation() {
               <TabsContent value="emr" className="p-4 space-y-3">
                 {!activeReg ? (
                   <EmptyState title="请从左侧选择待诊患者" />
+                ) : recordDetail.isError ? (
+                  <ErrorState title="病历加载失败" description="病历未能加载，为避免覆盖已有记录，暂不开放编辑。" onRetry={() => void recordDetail.refetch()} />
                 ) : (
                   <>
                     <div className="grid gap-3">
                       <Field label="主诉">
-                        <Input disabled={isDone} value={emr.chief_complaint} onChange={e => setEmr(p => ({ ...p, chief_complaint: e.target.value }))} />
+                        <Input aria-label="主诉" disabled={isDone} value={emr.chief_complaint} onChange={e => setEmr(p => ({ ...p, chief_complaint: e.target.value }))} />
                       </Field>
                       <Field label="现病史">
-                        <Textarea rows={3} disabled={isDone} value={emr.present_illness} onChange={e => setEmr(p => ({ ...p, present_illness: e.target.value }))} />
+                        <Textarea aria-label="现病史" rows={3} disabled={isDone} value={emr.present_illness} onChange={e => setEmr(p => ({ ...p, present_illness: e.target.value }))} />
                       </Field>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="既往史">
-                          <Input disabled={isDone} value={emr.past_history} onChange={e => setEmr(p => ({ ...p, past_history: e.target.value }))} />
+                          <Input aria-label="既往史" disabled={isDone} value={emr.past_history} onChange={e => setEmr(p => ({ ...p, past_history: e.target.value }))} />
                         </Field>
                         <Field label="过敏史">
-                          <Input disabled={isDone} value={emr.allergy_history} onChange={e => setEmr(p => ({ ...p, allergy_history: e.target.value }))} />
+                          <Input aria-label="过敏史" disabled={isDone} value={emr.allergy_history} onChange={e => setEmr(p => ({ ...p, allergy_history: e.target.value }))} />
                         </Field>
                       </div>
                       <Field label="辅助检查">
-                        <Textarea rows={2} disabled={isDone} value={emr.assistant_exam} onChange={e => setEmr(p => ({ ...p, assistant_exam: e.target.value }))} />
+                        <Textarea aria-label="辅助检查" rows={2} disabled={isDone} value={emr.assistant_exam} onChange={e => setEmr(p => ({ ...p, assistant_exam: e.target.value }))} />
                       </Field>
                       <Field label="临床初步诊断" required>
-                        <Input disabled={isDone} value={emr.diagnosis} onChange={e => setEmr(p => ({ ...p, diagnosis: e.target.value }))} placeholder="如：急性上呼吸道感染" />
+                        <Input aria-label="临床初步诊断" required disabled={isDone} value={emr.diagnosis} onChange={e => setEmr(p => ({ ...p, diagnosis: e.target.value }))} placeholder="如：急性上呼吸道感染" />
                       </Field>
                       <Field label="处理意见与医嘱">
-                        <Textarea rows={2} disabled={isDone} value={emr.treatment} onChange={e => setEmr(p => ({ ...p, treatment: e.target.value }))} />
+                        <Textarea aria-label="处理意见与医嘱" rows={2} disabled={isDone} value={emr.treatment} onChange={e => setEmr(p => ({ ...p, treatment: e.target.value }))} />
                       </Field>
                     </div>
 
@@ -517,19 +538,22 @@ export function DoctorWorkstation() {
                         <Button onClick={() => saveRecord.mutate()} loading={saveRecord.isPending}>
                           保存草稿
                         </Button>
-                        <Button variant="primary" disabled={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment)} onClick={() => submitRecord.mutate()} loading={submitRecord.isPending}>
+                        <Button variant="primary" disabled={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment)} title={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment) ? '签署归档前必须填写临床初步诊断与处理意见' : undefined} onClick={() => setSubmitOpen(true)} loading={submitRecord.isPending}>
                           签署归档
                         </Button>
-                        <Button variant="verified" onClick={() => finishVisit.mutate()} loading={finishVisit.isPending}>
+                        <Button variant="verified" disabled={!clinicalText(emr.diagnosis)} title={!clinicalText(emr.diagnosis) ? '填写临床初步诊断后方可结诊' : undefined} onClick={() => setFinishOpen(true)} loading={finishVisit.isPending}>
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           完成接诊
                         </Button>
+                        {!clinicalText(emr.diagnosis) ? (
+                          <span className="self-center text-[11px] text-caution">临床初步诊断为必填，填写后方可签署归档与结诊</span>
+                        ) : null}
                       </div>
                     ) : (
                       <div className="space-y-2 rounded border border-line bg-raised p-3">
                         <div className="text-xs font-semibold text-ink">病历已归档 · 追加修订附注</div>
                         <div className="flex gap-2">
-                          <Input value={amendText} onChange={e => setAmendText(e.target.value)} placeholder="填写补充说明或随访修正…" />
+                          <Input aria-label="病历修订附注" value={amendText} onChange={e => setAmendText(e.target.value)} placeholder="填写补充说明或随访修正…" />
                           <Button variant="primary" disabled={!amendText.trim()} onClick={() => amendRecord.mutate()} loading={amendRecord.isPending}>
                             追加附注
                           </Button>
@@ -558,7 +582,7 @@ export function DoctorWorkstation() {
                           <option value="IMAGING">影像 (IMAGING)</option>
                           <option value="ECG">心电/功能</option>
                         </Select>
-                        <Input className="sm:col-span-2" value={examForm.itemName} onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))} placeholder="检查项目名称" />
+                        <Input aria-label="检查项目名称" className="sm:col-span-2" value={examForm.itemName} onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))} placeholder="检查项目名称" />
                         <Input value={examForm.fee} onChange={e => setExamForm(f => ({ ...f, fee: e.target.value }))} placeholder="费用（必填，>0）" aria-label="检查费用" inputMode="decimal" />
                         <Button variant="primary" disabled={isDone || !examForm.itemType || !examForm.itemName.trim() || !(Number(examForm.fee) > 0)} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
                           开立检查
@@ -574,6 +598,9 @@ export function DoctorWorkstation() {
                           <Button key={q.itemName} size="xs" onClick={() => setExamForm(f => ({ ...f, ...q }))}>{q.itemName}</Button>
                         ))}
                       </div>
+                      {examOrders.isError ? (
+                        <ErrorState title="检查单加载失败" onRetry={() => void examOrders.refetch()} />
+                      ) : null}
                       {asArray(examOrders.data).map((ex, i) => (
                         <div key={i} className="flex items-center justify-between rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
                           <span>{asText(ex.item_name)} ({asText(ex.item_code)})</span>
@@ -588,7 +615,10 @@ export function DoctorWorkstation() {
                         <Pill className="h-3.5 w-3.5 text-signal" />
                         药品目录检索与处方开具（含交叉过敏拦截）
                       </div>
-                      <Input value={drugQuery} onChange={e => setDrugQuery(e.target.value)} placeholder="搜索药品名称 / 成分 / 编码…" />
+                      <Input aria-label="搜索药品名称、成分或编码" value={drugQuery} onChange={e => setDrugQuery(e.target.value)} placeholder="搜索药品名称 / 成分 / 编码…" />
+                      {drugs.isError ? (
+                        <ErrorState title="药品目录加载失败" onRetry={() => void drugs.refetch()} />
+                      ) : null}
                       <div className="max-h-36 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
                         {asArray(drugs.data).map(d => {
                           const did = asNumber(d.id)
@@ -618,6 +648,9 @@ export function DoctorWorkstation() {
                           开具处方
                         </Button>
                       </div>
+                      {rxList.isError ? (
+                        <ErrorState title="处方加载失败" onRetry={() => void rxList.refetch()} />
+                      ) : null}
                       {asArray(rxList.data).map((rx, i) => (
                         <div key={i} className="rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
                           处方 #{asText(rx.id)} · {humanStatus(asText(rx.status))}
@@ -629,7 +662,9 @@ export function DoctorWorkstation() {
               </TabsContent>
 
               <TabsContent value="schedule" className="p-4 space-y-2">
-                {asArray(schedules.data).length === 0 ? (
+                {schedules.isError ? (
+                  <ErrorState title="出诊排班加载失败" onRetry={() => void schedules.refetch()} />
+                ) : asArray(schedules.data).length === 0 ? (
                   <EmptyState title="未来 7 日暂无个人排班" />
                 ) : (
                   asArray(schedules.data).map(s => {
@@ -645,26 +680,40 @@ export function DoctorWorkstation() {
                           </div>
                         </div>
                         <div className="flex gap-1.5">
-                          <Button size="xs" onClick={() => addQuota.mutate(sid)}>加号 +2</Button>
-                          <Button size="xs" variant="caution" onClick={() => suspendSchedule.mutate(sid)}>停诊/恢复</Button>
+                          <Button size="xs" loading={addQuota.isPending} onClick={() => addQuota.mutate(sid)}>加号 +2</Button>
+                          <Button size="xs" variant="caution" loading={suspendSchedule.isPending} onClick={() => setPendingSuspend(s)}>停诊/恢复</Button>
                         </div>
                       </div>
                     )
                   })
                 )}
               </TabsContent>
+
+              {!['emr', 'orders', 'schedule'].includes(centerTab) ? (
+                <div className="p-4">
+                  <EmptyState title="页面不存在" description="该页面不存在或已被移动，请从上方标签重新选择。" />
+                </div>
+              ) : null}
             </Tabs>
           </Panel>
         </div>
 
         {/* 右栏：AI Copilot 循证溯源 + 耗时分布 */}
         <div className="space-y-3 lg:col-span-4">
-          <EvidencePanel view={evidence.data} scope="CLINICAL" citations={evidence.data?.citations} title="AI Copilot 循证依据" />
+          {evidence.isError ? (
+            <ErrorState title="循证依据加载失败" onRetry={() => void evidence.refetch()} />
+          ) : (
+            <EvidencePanel view={evidence.data} scope="CLINICAL" citations={evidence.data?.citations} title="AI Copilot 循证依据" />
+          )}
 
           {chartData.length > 0 ? (
             <Panel>
               <PanelHeader title="工具调用耗时分布（ms）" />
-              <div className="h-44 p-3">
+              <div
+                className="h-44 p-3"
+                role="img"
+                aria-label={`工具调用耗时分布柱状图，共 ${chartData.length} 个步骤：${chartData.map(d => `${d.name} ${d.ms} 毫秒`).join('，')}`}
+              >
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
                     <XAxis dataKey="name" tick={{ fontSize: 10 }} />
@@ -678,6 +727,35 @@ export function DoctorWorkstation() {
           ) : null}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={submitOpen}
+        onOpenChange={setSubmitOpen}
+        title="确认签署归档？"
+        description="签署后病历将正式归档，后续只能以追加附注方式修订。请确认临床初步诊断与处理意见无误。"
+        confirmLabel="确认签署归档"
+        loading={submitRecord.isPending}
+        onConfirm={() => submitRecord.mutate()}
+      />
+      <ConfirmDialog
+        open={finishOpen}
+        onOpenChange={setFinishOpen}
+        title="确认完成接诊（结诊）？"
+        description={activeReg ? `将结束 ${asText(activeReg.patient_name, '该患者')} 的本次接诊，结诊后病历表单将锁定。` : undefined}
+        confirmLabel="确认结诊"
+        loading={finishVisit.isPending}
+        onConfirm={() => finishVisit.mutate()}
+      />
+      <ConfirmDialog
+        open={pendingSuspend !== null}
+        onOpenChange={open => { if (!open) setPendingSuspend(null) }}
+        title="确认停诊/恢复该排班？"
+        description={pendingSuspend ? `将切换 ${asText(pendingSuspend.work_date)} ${asText(pendingSuspend.period)} · ${asText(pendingSuspend.department_name)} 排班的出诊状态（当前状态：${humanStatus(asText(pendingSuspend.status))}，余号 ${asText(pendingSuspend.remain_num)}）。停诊后患者将无法预约该时段。` : undefined}
+        confirmLabel="确认切换"
+        danger
+        loading={suspendSchedule.isPending}
+        onConfirm={() => { if (pendingSuspend) suspendSchedule.mutate(asNumber(pendingSuspend.id)) }}
+      />
     </div>
   )
 }

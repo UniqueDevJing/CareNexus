@@ -79,7 +79,7 @@ function StepRow({ step, scope }: { step: EvidenceStep; scope: ViewScope }) {
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-raised text-[10px] font-semibold text-ink-secondary tabular-nums">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-raised text-[11px] font-semibold text-ink-secondary tabular-nums">
             {step.index}
           </span>
           <Cpu className="h-3.5 w-3.5 shrink-0 text-agent" />

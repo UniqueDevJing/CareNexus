@@ -96,7 +96,7 @@ export function WorkstationShell({
             </div>
             <div className="hidden sm:block leading-tight">
               <div className="text-xs font-semibold text-ink">CareNexus</div>
-              <div className="text-[10px] text-ink-tertiary">{ROLE_WORKSTATION[user.role]}</div>
+              <div className="text-[11px] text-ink-tertiary">{ROLE_WORKSTATION[user.role]}</div>
             </div>
           </div>
 
@@ -105,6 +105,7 @@ export function WorkstationShell({
               <button
                 key={item.key}
                 type="button"
+                aria-current={item.active ? 'page' : undefined}
                 onClick={item.onClick}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
@@ -116,7 +117,7 @@ export function WorkstationShell({
                 {item.icon}
                 <span>{item.label}</span>
                 {item.badge !== undefined && item.badge !== 0 ? (
-                  <span className="rounded bg-signal-wash px-1.5 py-0.2 text-[10px] font-semibold text-signal tabular-nums">
+                  <span className="rounded bg-signal-wash px-1.5 py-0.2 text-[11px] font-semibold text-signal tabular-nums">
                     {item.badge}
                   </span>
                 ) : null}
@@ -184,17 +185,20 @@ export function WorkstationShell({
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim" />
           <Dialog.Content className="fixed top-[18%] left-1/2 z-50 w-full max-w-md -translate-x-1/2 rounded-lg border border-line-strong bg-surface shadow-2xl focus:outline-none">
+            <Dialog.Title className="sr-only">命令面板</Dialog.Title>
+            <Dialog.Description className="sr-only">输入关键词筛选工作台功能，回车或点击跳转</Dialog.Description>
             <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-              <Search className="h-4 w-4 text-ink-tertiary" />
+              <Search className="h-4 w-4 text-ink-tertiary" aria-hidden="true" />
               <input
                 ref={cmdInputRef}
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="输入工作台功能或快捷指令…"
+                aria-label="命令面板搜索"
                 className="flex-1 bg-transparent text-xs text-ink placeholder:text-ink-faint focus:outline-none"
               />
               <Dialog.Close asChild>
-                <button type="button" className="text-ink-tertiary hover:text-ink cursor-pointer">
+                <button type="button" aria-label="关闭命令面板" className="text-ink-tertiary hover:text-ink cursor-pointer">
                   <X className="h-4 w-4" />
                 </button>
               </Dialog.Close>
@@ -215,7 +219,7 @@ export function WorkstationShell({
                   >
                     <div>
                       <span className="text-ink">{cmd.label}</span>
-                      <span className="ml-2 text-[10px] text-ink-faint">{cmd.group}</span>
+                      <span className="ml-2 text-[11px] text-ink-faint">{cmd.group}</span>
                     </div>
                     {cmd.shortcut ? <Badge tone="neutral">{cmd.shortcut}</Badge> : null}
                   </button>

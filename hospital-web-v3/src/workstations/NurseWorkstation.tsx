@@ -6,7 +6,8 @@ import { api } from '../lib/api'
 import { asArray, asNumber, asRawText, asText, dateText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { Badge, Button, Drawer, EmptyState, Input, LoadingState, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+import { Badge, Button, ConfirmDialog, Drawer, EmptyState, ErrorState, Input, LoadingState, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+import { isAgentTask, isTriageSuggestion, parseList } from '../lib/dto'
 import { EvidencePanel } from './EvidencePanel'
 
 export function NurseWorkstation() {
@@ -16,10 +17,11 @@ export function NurseWorkstation() {
   const [note, setNote] = useState('')
   const [examResultMap, setExamResultMap] = useState<Record<number, string>>({})
   const [dispositionMap, setDispositionMap] = useState<Record<number, string>>({})
+  const [dispenseTarget, setDispenseTarget] = useState<Row | null>(null)
 
   const inbox = useQuery({
     queryKey: ['triage-inbox'],
-    queryFn: () => api.get<Row[]>('/triage/inbox')
+    queryFn: async () => parseList(await api.get<unknown>('/triage/inbox'), isTriageSuggestion, '分诊复核队列')
   })
 
   const pharmacy = useQuery({
@@ -29,7 +31,7 @@ export function NurseWorkstation() {
 
   const clinicalTasks = useQuery({
     queryKey: ['nurse-agent-tasks'],
-    queryFn: () => api.get<Row[]>('/nurse/agent-tasks')
+    queryFn: async () => parseList(await api.get<unknown>('/nurse/agent-tasks'), isAgentTask, '临床接管任务')
   })
 
   const exams = useQuery({
@@ -56,6 +58,7 @@ export function NurseWorkstation() {
     // 后端用 @RequestParam 收 prescriptionId，必须走 query
     mutationFn: (prescriptionId: number) => api.post('/nurse/pharmacy/dispense', undefined, { prescriptionId }),
     onSuccess: () => {
+      setDispenseTarget(null)
       qc.invalidateQueries({ queryKey: ['nurse-pharmacy'] })
       toast.success('已完成发药核对')
     },
@@ -127,6 +130,11 @@ export function NurseWorkstation() {
             检验检查结果回传
           </TabsTrigger>
         </TabsList>
+        {!['inbox', 'clinical', 'pharmacy', 'exams'].includes(tab) ? (
+          <div className="mt-3">
+            <EmptyState title="页面不存在" description="该护士工作台页面不存在，请从上方标签页选择要处理的工作。" />
+          </div>
+        ) : null}
 
         <TabsContent value="inbox" className="mt-3">
           <Panel>
@@ -134,6 +142,8 @@ export function NurseWorkstation() {
             <div className="p-4">
               {inbox.isLoading ? (
                 <LoadingState />
+              ) : inbox.isError ? (
+                <ErrorState title="分诊复核队列加载失败" onRetry={() => void inbox.refetch()} />
               ) : inboxRows.length === 0 ? (
                 <EmptyState title="当前无待复核的分诊单" />
               ) : (
@@ -173,7 +183,7 @@ export function NurseWorkstation() {
               {clinicalTasks.isLoading ? (
                 <LoadingState />
               ) : clinicalTasks.isError ? (
-                <EmptyState title="临床任务加载失败" description={clinicalTasks.error instanceof Error ? clinicalTasks.error.message : '请稍后重试'} />
+                <ErrorState title="临床任务加载失败" onRetry={() => void clinicalTasks.refetch()} />
               ) : clinicalRows.length === 0 ? (
                 <EmptyState title="暂无待接管的临床任务" />
               ) : (
@@ -210,6 +220,7 @@ export function NurseWorkstation() {
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
                           <Input
+                            aria-label={isCrisis ? '危机任务处置结论' : '临床任务处置结论'}
                             className="w-80"
                             value={note}
                             onChange={e => setDispositionMap(m => ({ ...m, [taskId]: e.target.value }))}
@@ -232,7 +243,11 @@ export function NurseWorkstation() {
           <Panel>
             <PanelHeader title="待发药处方队列" />
             <div className="space-y-2 p-4">
-              {asArray(pharmacy.data).length === 0 ? (
+              {pharmacy.isLoading ? (
+                <LoadingState />
+              ) : pharmacy.isError ? (
+                <ErrorState title="待发药处方加载失败" onRetry={() => void pharmacy.refetch()} />
+              ) : asArray(pharmacy.data).length === 0 ? (
                 <EmptyState title="暂无待发药处方" />
               ) : (
                 asArray(pharmacy.data).map(rx => (
@@ -241,7 +256,7 @@ export function NurseWorkstation() {
                       <div className="font-semibold text-ink">处方 #{asText(rx.prescription_id)} · {asText(rx.patient_name)}</div>
                       <div className="text-ink-tertiary">{asText(rx.doctor_name)} · {humanStatus(asText(rx.status))}</div>
                     </div>
-                    <Button size="xs" variant="primary" onClick={() => dispense.mutate(asNumber(rx.prescription_id))} loading={dispense.isPending}>
+                    <Button size="xs" variant="primary" onClick={() => setDispenseTarget(rx)} loading={dispense.isPending} disabled={dispense.isPending}>
                       核对发药
                     </Button>
                   </div>
@@ -255,7 +270,11 @@ export function NurseWorkstation() {
           <Panel>
             <PanelHeader title="待回传检验检查项目" />
             <div className="space-y-2 p-4">
-              {asArray(exams.data).length === 0 ? (
+              {exams.isLoading ? (
+                <LoadingState />
+              ) : exams.isError ? (
+                <ErrorState title="待回传检查单加载失败" onRetry={() => void exams.refetch()} />
+              ) : asArray(exams.data).length === 0 ? (
                 <EmptyState title="暂无待处理检查单" />
               ) : (
                 asArray(exams.data).map(ex => {
@@ -268,6 +287,7 @@ export function NurseWorkstation() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Input
+                          aria-label={`检验检查结果（${asText(ex.item_name)} · ${asText(ex.patient_name)}）`}
                           className="w-56"
                           value={examResultMap[oid] ?? ''}
                           onChange={e => setExamResultMap(m => ({ ...m, [oid]: e.target.value }))}
@@ -295,31 +315,43 @@ export function NurseWorkstation() {
       >
         {selectedItem ? (
           <div className="space-y-4">
-            <EvidencePanel view={evidence.data} scope="CLINICAL" citations={evidence.data?.citations} />
+            {evidence.isError ? (
+              <ErrorState title="分诊证据加载失败" description="证据轨迹未能加载，请重试后再做复核处置。" onRetry={() => void evidence.refetch()} />
+            ) : (
+              <EvidencePanel view={evidence.data} scope="CLINICAL" citations={evidence.data?.citations} />
+            )}
             <div className="space-y-2 rounded border border-line bg-raised p-3">
               <div className="text-xs font-semibold text-ink">护士复核意见与处置</div>
-              <Input value={note} onChange={e => setNote(e.target.value)} placeholder="填写交接或补充问诊说明…" />
+              <Input aria-label="护士复核意见" value={note} onChange={e => setNote(e.target.value)} placeholder="填写交接或补充问诊说明…" />
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button
                   variant="verified"
+                  loading={resolveTriage.isPending}
+                  disabled={resolveTriage.isPending}
                   onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'CONFIRM' })}
                 >
                   确认分流放行
                 </Button>
                 <Button
                   variant="caution"
+                  loading={resolveTriage.isPending}
+                  disabled={resolveTriage.isPending}
                   onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'REQUEST_INFO' })}
                 >
                   退回补充信息
                 </Button>
                 <Button
                   variant="critical"
+                  loading={resolveTriage.isPending}
+                  disabled={resolveTriage.isPending}
                   onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'ESCALATE' })}
                 >
                   升级急诊处理 (ESCALATE)
                 </Button>
                 {asNumber(selectedItem.red_flag) !== 1 ? (
                   <Button
+                    loading={resolveTriage.isPending}
+                    disabled={resolveTriage.isPending}
                     onClick={() => resolveTriage.mutate({ suggestionId: asNumber(selectedItem.suggestion_id), action: 'REJECT' })}
                   >
                     驳回建议
@@ -330,6 +362,17 @@ export function NurseWorkstation() {
           </div>
         ) : null}
       </Drawer>
+
+      <ConfirmDialog
+        open={Boolean(dispenseTarget)}
+        onOpenChange={open => { if (!open) setDispenseTarget(null) }}
+        title="确认发药？"
+        description={dispenseTarget ? `处方 #${asText(dispenseTarget.prescription_id)} · ${asText(dispenseTarget.patient_name)}（开方：${asText(dispenseTarget.doctor_name)}）。发药后不可撤销，请确认已核对患者身份、药品与剂量。` : undefined}
+        confirmLabel="确认发药"
+        danger
+        loading={dispense.isPending}
+        onConfirm={() => { if (dispenseTarget) dispense.mutate(asNumber(dispenseTarget.prescription_id)) }}
+      />
     </div>
   )
 }

@@ -17,12 +17,13 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
+import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne } from '../lib/dto'
 import { asArray, asNumber, asObject, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { relationLabel } from '../console/labels'
 import { clockTime, text } from '../console/format'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { AiBadge, Badge, Button, EmptyState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+import { AiBadge, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
 import { EvidencePanel, LiveTracePill } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
@@ -78,11 +79,14 @@ export function PatientWorkstation() {
   const [streaming, setStreaming] = useState(false)
   const [liveSteps, setLiveSteps] = useState<Array<{ phase: string; label: string }>>([])
   const [newProfileOpen, setNewProfileOpen] = useState(false)
+  // 高风险动作二次确认：退号目标与模拟充值，确认后才 mutate
+  const [pendingCancel, setPendingCancel] = useState<Row | null>(null)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [profileForm, setProfileForm] = useState({ name: '', gender: '男', age: '30', relation: 'FAMILY', phone: '', allergicHistory: '' })
 
   const profiles = useQuery({
     queryKey: ['patient-profiles'],
-    queryFn: () => api.get<Row[]>('/patient/profiles')
+    queryFn: async () => parseList(await api.get<unknown>('/patient/profiles'), isPatientProfile, '就诊人档案')
   })
 
   useEffect(() => {
@@ -126,22 +130,22 @@ export function PatientWorkstation() {
 
   const registrations = useQuery({
     queryKey: ['patient-registrations', selectedProfileId],
-    queryFn: () => api.get<Row[]>('/patient/registrations', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+    queryFn: async () => parseList(await api.get<unknown>('/patient/registrations', selectedProfileId ? { patientId: selectedProfileId } : undefined), isRegistration, '挂号单')
   })
 
   const bills = useQuery({
     queryKey: ['patient-bills'],
-    queryFn: () => api.get<Row[]>('/patient/payment/bills')
+    queryFn: async () => parseList(await api.get<unknown>('/patient/payment/bills'), isBill, '账单')
   })
 
   const balance = useQuery({
     queryKey: ['patient-balance'],
-    queryFn: () => api.get<Row>('/patient/payment/balance')
+    queryFn: async () => parseOne(await api.get<unknown>('/patient/payment/balance'), isBalance, '账户余额')
   })
 
   const records = useQuery({
     queryKey: ['patient-records', selectedProfileId],
-    queryFn: () => api.get<Row[]>('/patient/records', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+    queryFn: async () => parseList(await api.get<unknown>('/patient/records', selectedProfileId ? { patientId: selectedProfileId } : undefined), isMedicalRecord, '病历')
   })
 
   const exams = useQuery({
@@ -169,7 +173,7 @@ export function PatientWorkstation() {
     queryKey: ['patient-slots', suggestionId],
     enabled: slotsQueryable,
     // 后端按分诊建议检索号源（内部再按科室兜底），只传 departmentId 会 400
-    queryFn: () => api.get<Row[]>('/patient/available-slots', { suggestionId })
+    queryFn: async () => parseList(await api.get<unknown>('/patient/available-slots', { suggestionId }), isSlot, '可预约号源')
   })
 
   const evidence = useAgentEvidence(runId > 0 ? String(runId) : null, 'patient')
@@ -330,6 +334,7 @@ export function PatientWorkstation() {
   const recharge = useMutation({
     mutationFn: () => api.post('/patient/payment/recharge', { amount: 200 }),
     onSuccess: () => {
+      setRechargeOpen(false)
       qc.invalidateQueries({ queryKey: ['patient-balance'] })
       toast.success('已模拟充值 ¥200.00（演示资金，不产生真实资金）')
     },
@@ -349,6 +354,7 @@ export function PatientWorkstation() {
   const cancelReg = useMutation({
     mutationFn: (registrationId: number) => api.post('/patient/registration/cancel', undefined, { registrationId }),
     onSuccess: () => {
+      setPendingCancel(null)
       qc.invalidateQueries({ queryKey: ['patient-registrations'] })
       toast.success('已退号')
     },
@@ -412,7 +418,7 @@ export function PatientWorkstation() {
             </Button>
           </div>
           <div className="flex items-center gap-2">
-            <Badge tone="signal">就诊状态：{humanStatus(epStatus)}</Badge>
+            <Badge tone="signal">{episode.isError ? '就诊状态获取失败' : episode.isLoading ? '就诊状态加载中…' : `就诊状态：${humanStatus(epStatus)}`}</Badge>
             <Button size="xs" variant="primary" onClick={() => startNewSession.mutate()} loading={startNewSession.isPending}>
               <Plus className="h-3.5 w-3.5" />
               开始新咨询
@@ -420,7 +426,25 @@ export function PatientWorkstation() {
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-5 gap-1.5">
+        {profiles.isError ? (
+          <div className="mt-3">
+            <ErrorState title="就诊人档案加载失败" onRetry={() => void profiles.refetch()} />
+          </div>
+        ) : null}
+
+        {episode.isError ? (
+          <div className="mt-3">
+            <ErrorState title="就医进展加载失败" onRetry={() => void episode.refetch()} />
+          </div>
+        ) : (
+        <div
+          className="mt-3 grid grid-cols-5 gap-1.5"
+          role="progressbar"
+          aria-label={`就医进展：第 ${curPhase + 1} 阶段，共 ${PHASES.length} 阶段（${PHASES[curPhase].label}）`}
+          aria-valuemin={1}
+          aria-valuemax={PHASES.length}
+          aria-valuenow={curPhase + 1}
+        >
           {PHASES.map((p, idx) => (
             <div
               key={p.key}
@@ -437,17 +461,18 @@ export function PatientWorkstation() {
             </div>
           ))}
         </div>
+        )}
 
         {newProfileOpen ? (
           <div className="mt-3 grid gap-2 rounded border border-line bg-raised p-3 sm:grid-cols-6">
-            <Input placeholder="姓名" value={profileForm.name} onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))} />
+            <Input aria-label="就诊人姓名" placeholder="姓名" value={profileForm.name} onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))} />
             <Select aria-label="就诊人性别" value={profileForm.gender} onChange={e => setProfileForm(f => ({ ...f, gender: e.target.value }))}>
               <option value="男">男</option>
               <option value="女">女</option>
             </Select>
-            <Input placeholder="年龄" value={profileForm.age} onChange={e => setProfileForm(f => ({ ...f, age: e.target.value }))} />
-            <Input placeholder="手机号" value={profileForm.phone} onChange={e => setProfileForm(f => ({ ...f, phone: e.target.value }))} />
-            <Input placeholder="过敏史（无则留空）" value={profileForm.allergicHistory} onChange={e => setProfileForm(f => ({ ...f, allergicHistory: e.target.value }))} />
+            <Input aria-label="就诊人年龄" placeholder="年龄" value={profileForm.age} onChange={e => setProfileForm(f => ({ ...f, age: e.target.value }))} />
+            <Input aria-label="就诊人手机号" placeholder="手机号" value={profileForm.phone} onChange={e => setProfileForm(f => ({ ...f, phone: e.target.value }))} />
+            <Input aria-label="就诊人过敏史" placeholder="过敏史（无则留空）" value={profileForm.allergicHistory} onChange={e => setProfileForm(f => ({ ...f, allergicHistory: e.target.value }))} />
             <Button variant="primary" disabled={!profileForm.name.trim()} onClick={() => createProfile.mutate()} loading={createProfile.isPending}>
               保存建档
             </Button>
@@ -514,7 +539,13 @@ export function PatientWorkstation() {
                       </span>
                     </div>
                   ) : null}
-                  {messages.length === 0 && !streaming ? (
+                  {session.isError ? (
+                    <ErrorState title="预问诊会话加载失败" onRetry={() => void session.refetch()} />
+                  ) : null}
+                  {history.isError ? (
+                    <ErrorState title="预问诊记录加载失败" onRetry={() => void history.refetch()} />
+                  ) : null}
+                  {messages.length === 0 && !streaming && !session.isError && !history.isError ? (
                     <div className="space-y-2 rounded-md border border-line bg-raised p-3">
                       <div className="text-xs font-medium text-ink-secondary">常见不适快捷描述（点击直接问诊）：</div>
                       <div className="grid gap-2 sm:grid-cols-2">
@@ -572,6 +603,7 @@ export function PatientWorkstation() {
                     className="flex gap-2"
                   >
                     <Input
+                      aria-label="症状描述"
                       value={chatInput}
                       onChange={e => setChatInput(e.target.value)}
                       disabled={isLocked || streaming}
@@ -638,9 +670,10 @@ export function PatientWorkstation() {
                         ) : slots.isLoading ? (
                           <LoadingState label="正在检索实时号源…" />
                         ) : slots.isError ? (
-                          <EmptyState
-                            title="号源暂不可用"
-                            description={slots.error instanceof Error ? slots.error.message : '请稍后重试或联系门诊服务台'}
+                          <ErrorState
+                            title="号源加载失败"
+                            description={slots.error instanceof Error ? slots.error.message : undefined}
+                            onRetry={() => void slots.refetch()}
                           />
                         ) : slotRows.length === 0 ? (
                           <EmptyState title="当前暂无可预约号源" description="可联系门诊服务台弹性加号或切换时段" />
@@ -686,10 +719,12 @@ export function PatientWorkstation() {
                 <PanelHeader
                   title="症状确认单（记忆账本）"
                   subtitle="AI 自动提取的症状与阴性排除项，您可随时确认或纠偏"
-                  action={<Badge tone="neutral">{factRows.length} 项</Badge>}
+                  action={<Badge tone="neutral">{facts.isError ? '加载失败' : `${factRows.length} 项`}</Badge>}
                 />
                 <div className="space-y-2 p-4">
-                  {factRows.length === 0 ? (
+                  {facts.isError ? (
+                    <ErrorState title="症状确认单加载失败" onRetry={() => void facts.refetch()} />
+                  ) : factRows.length === 0 ? (
                     <EmptyState title="暂无提取事实" description="发送症状描述后，系统会自动汇总起始时间、部位与伴随症状" />
                   ) : (
                     factRows.map(f => {
@@ -710,10 +745,10 @@ export function PatientWorkstation() {
                               <Badge tone="critical">已否定</Badge>
                             ) : (
                               <>
-                                <Button size="xs" variant="verified" aria-label="确认症状" onClick={() => confirmFact.mutate({ factId: fid, action: 'CONFIRM' })}>
+                                <Button size="xs" variant="verified" aria-label="确认症状" loading={confirmFact.isPending} onClick={() => confirmFact.mutate({ factId: fid, action: 'CONFIRM' })}>
                                   <Check className="h-3 w-3" />
                                 </Button>
-                                <Button size="xs" variant="critical" aria-label="否定症状" onClick={() => confirmFact.mutate({ factId: fid, action: 'REJECT' })}>
+                                <Button size="xs" variant="critical" aria-label="否定症状" loading={confirmFact.isPending} onClick={() => confirmFact.mutate({ factId: fid, action: 'REJECT' })}>
                                   <X className="h-3 w-3" />
                                 </Button>
                               </>
@@ -726,7 +761,11 @@ export function PatientWorkstation() {
                 </div>
               </Panel>
 
-              <EvidencePanel view={evidence.data} scope="PATIENT" title="分诊核验摘要" />
+              {evidence.isError ? (
+                <ErrorState title="分诊核验摘要加载失败" onRetry={() => void evidence.refetch()} />
+              ) : (
+                <EvidencePanel view={evidence.data} scope="PATIENT" title="分诊核验摘要" />
+              )}
             </div>
           </div>
         </TabsContent>
@@ -736,7 +775,9 @@ export function PatientWorkstation() {
             <Panel>
               <PanelHeader title="我的预约挂号单" />
               <div className="space-y-2 p-4">
-                {regRows.length === 0 ? (
+                {registrations.isError ? (
+                  <ErrorState title="挂号单加载失败" onRetry={() => void registrations.refetch()} />
+                ) : regRows.length === 0 ? (
                   <EmptyState title="暂无挂号记录" />
                 ) : (
                   regRows.map(r => {
@@ -777,12 +818,12 @@ export function PatientWorkstation() {
                             </Button>
                           ) : null}
                           {(st === 'PAID' || st === 'BOOKED') ? (
-                            <Button size="xs" variant="primary" onClick={() => checkInReg.mutate(rid)}>
+                            <Button size="xs" variant="primary" loading={checkInReg.isPending} onClick={() => checkInReg.mutate(rid)}>
                               到院签到
                             </Button>
                           ) : null}
                           {(st === 'PAID' || st === 'BOOKED' || st === 'AWAITING_PAYMENT') ? (
-                            <Button size="xs" onClick={() => cancelReg.mutate(rid)}>
+                            <Button size="xs" loading={cancelReg.isPending} onClick={() => setPendingCancel(r)}>
                               退号
                             </Button>
                           ) : null}
@@ -799,13 +840,13 @@ export function PatientWorkstation() {
                 title="院内账单与账户余额"
                 action={
                   <div className="flex items-center gap-2">
-                    <Badge tone="signal">余额 ¥{text(balance.data?.balance ?? '0.00')}</Badge>
+                    <Badge tone="signal">{balance.isError ? '余额获取失败' : balance.isLoading ? '余额加载中…' : `余额 ¥${text(balance.data?.balance ?? '0.00')}`}</Badge>
                     {balance.isLoading ? (
                       <span className="text-[11px] text-ink-tertiary">正在确认演示环境状态…</span>
                     ) : balance.isError ? (
                       <span className="text-[11px] text-caution">演示环境状态获取失败，模拟充值暂不可用</span>
                     ) : balance.data?.demoMode === true ? (
-                      <Button size="xs" onClick={() => recharge.mutate()} loading={recharge.isPending}>
+                      <Button size="xs" onClick={() => setRechargeOpen(true)} loading={recharge.isPending}>
                         <CreditCard className="h-3.5 w-3.5" />
                         模拟充值 ¥200（演示）
                       </Button>
@@ -816,10 +857,15 @@ export function PatientWorkstation() {
                 }
               />
               <div className="space-y-2 p-4">
+                {balance.isError ? (
+                  <ErrorState title="账户余额加载失败" onRetry={() => void balance.refetch()} />
+                ) : null}
                 {balance.data?.demoMode === true ? (
                   <div className="text-[11px] text-caution">模拟（演示环境，不产生真实资金）：模拟充值与模拟支付仅用于演示流程。</div>
                 ) : null}
-                {billRows.length === 0 ? (
+                {bills.isError ? (
+                  <ErrorState title="账单加载失败" onRetry={() => void bills.refetch()} />
+                ) : billRows.length === 0 ? (
                   <EmptyState title="暂无待缴或已缴账单" />
                 ) : (
                   billRows.map(b => {
@@ -863,7 +909,9 @@ export function PatientWorkstation() {
             <Panel>
               <PanelHeader title="门诊病历记录" />
               <div className="space-y-2 p-4">
-                {asArray(records.data).length === 0 ? (
+                {records.isError ? (
+                  <ErrorState title="病历加载失败" onRetry={() => void records.refetch()} />
+                ) : asArray(records.data).length === 0 ? (
                   <EmptyState title="暂无病历" />
                 ) : (
                   asArray(records.data).map((rec, i) => (
@@ -880,7 +928,9 @@ export function PatientWorkstation() {
             <Panel>
               <PanelHeader title="检查检验单" />
               <div className="space-y-2 p-4">
-                {asArray(exams.data).length === 0 ? (
+                {exams.isError ? (
+                  <ErrorState title="检查检验单加载失败" onRetry={() => void exams.refetch()} />
+                ) : asArray(exams.data).length === 0 ? (
                   <EmptyState title="暂无检查检验项目" />
                 ) : (
                   asArray(exams.data).map((ex, i) => (
@@ -901,7 +951,9 @@ export function PatientWorkstation() {
             <Panel>
               <PanelHeader title="电子处方明细" />
               <div className="space-y-2 p-4">
-                {asArray(prescriptions.data).length === 0 ? (
+                {prescriptions.isError ? (
+                  <ErrorState title="处方加载失败" onRetry={() => void prescriptions.refetch()} />
+                ) : asArray(prescriptions.data).length === 0 ? (
                   <EmptyState title="暂无处方" />
                 ) : (
                   asArray(prescriptions.data).map((rx, idx) => {
@@ -936,6 +988,11 @@ export function PatientWorkstation() {
         <TabsContent value="profiles" className="mt-3">
           <Panel>
             <PanelHeader title="家庭成员档案管理" />
+            {profiles.isError ? (
+              <div className="p-4">
+                <ErrorState title="家庭成员档案加载失败" onRetry={() => void profiles.refetch()} />
+              </div>
+            ) : (
             <div className="grid gap-3 p-4 sm:grid-cols-3">
               {asArray(profiles.data).map(p => {
                 const pid = asNumber(p.id)
@@ -953,9 +1010,36 @@ export function PatientWorkstation() {
                 )
               })}
             </div>
+            )}
           </Panel>
         </TabsContent>
+
+        {!['triage', 'visits', 'records', 'profiles'].includes(tab) ? (
+          <div className="mt-3">
+            <EmptyState title="页面不存在" description="该页面不存在或已被移动，请从上方标签重新选择。" />
+          </div>
+        ) : null}
       </Tabs>
+
+      <ConfirmDialog
+        open={pendingCancel !== null}
+        onOpenChange={open => { if (!open) setPendingCancel(null) }}
+        title="确认退号？"
+        description={pendingCancel ? `将退掉 ${asText(pendingCancel.department_name)} · ${asText(pendingCancel.doctor_name)}（${asText(pendingCancel.work_date)} ${asText(pendingCancel.period)}）的挂号，退号后该号源将被释放。` : undefined}
+        confirmLabel="确认退号"
+        danger
+        loading={cancelReg.isPending}
+        onConfirm={() => { if (pendingCancel) cancelReg.mutate(asNumber(pendingCancel.id)) }}
+      />
+      <ConfirmDialog
+        open={rechargeOpen}
+        onOpenChange={setRechargeOpen}
+        title="确认模拟充值 ¥200？"
+        description="模拟充值（演示环境，不产生真实资金），仅用于演示缴费流程。"
+        confirmLabel="确认模拟充值"
+        loading={recharge.isPending}
+        onConfirm={() => recharge.mutate()}
+      />
     </div>
   )
 }

@@ -6,7 +6,7 @@ import { create } from 'zustand'
 import { api } from './lib/api'
 import { canonicalRole, workspaceFor } from './app/workspaces'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { Button, Field, Input, LoadingState, Panel } from './components/ui/primitives'
+import { Button, ErrorState, Field, Input, LoadingState, Panel } from './components/ui/primitives'
 import { AuthWorkstation } from './workstations/AuthWorkstation'
 import { WorkstationShell } from './workstations/WorkstationShell'
 import { useCareSize, useTheme } from './console/theme'
@@ -140,6 +140,23 @@ function Protected() {
 
   if (!user) return <Navigate to="/login" replace />
   if (me.isLoading && !me.data) return <LoadingState label="正在验证临床工作台授权…" />
+  // 会话校验失败（网络/服务异常）不得用 localStorage 旧资料进工作台：
+  // 角色与权限可能已变更，停在错误态重试或退出重登。
+  if (me.isError && !me.data) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-ink">
+        <Panel className="w-full max-w-md space-y-4 p-8">
+          <h1 className="text-lg font-semibold">会话校验失败</h1>
+          <ErrorState
+            title="无法确认当前登录状态"
+            description="为避免使用过期角色进入工作台，已暂停加载。请重试，或退出后重新登录。"
+            onRetry={() => void me.refetch()}
+          />
+          <Button onClick={() => void handleLogout()}>退出登录</Button>
+        </Panel>
+      </div>
+    )
+  }
   if (user.role === 'unknown') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-ink">
