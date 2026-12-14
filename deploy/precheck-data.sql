@@ -47,4 +47,4 @@ UNION ALL SELECT 'refresh_token.user_id 孤儿', COUNT(*) FROM refresh_token t
 
 -- 5. 明文 api_key 计数（部署后应为 0；启动迁移会自动加密，此项仅摸底）
 SELECT 'ai_model_config.api_key 明文' AS item, COUNT(*) AS cnt FROM ai_model_config
-WHERE api_key IS NOT NULL AND api_key <> '' AND api_key NOT LIKE 'v1:%';
+WHERE api_key IS NOT NULL AND LENGTH(api_key) > 0 AND api_key NOT LIKE 'v1:%';
