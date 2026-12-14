@@ -54,6 +54,11 @@ export function DoctorWorkstation() {
   const [amendText, setAmendText] = useState('')
   const [examForm, setExamForm] = useState({ itemType: '', itemName: '', clinicalNote: '', fee: '' })
   const [drugQuery, setDrugQuery] = useState('')
+  const [debouncedDrugQuery, setDebouncedDrugQuery] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedDrugQuery(drugQuery.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [drugQuery])
   const [selectedDrug, setSelectedDrug] = useState<Row | null>(null)
   const [rxForm, setRxForm] = useState({ qty: '', dosage: '', frequency: '', days: '' })
   // 高风险动作二次确认：签署归档 / 结诊 / 停诊，确认后才 mutate
@@ -73,6 +78,7 @@ export function DoctorWorkstation() {
 
   const schedules = useQuery({
     queryKey: ['doctor-schedules'],
+    enabled: centerTab === 'schedule',
     queryFn: async () => parseList(await api.get<unknown>('/doctor/schedules'), isSlot, '出诊排班')
   })
 
@@ -100,25 +106,28 @@ export function DoctorWorkstation() {
 
   const recordDetail = useQuery({
     queryKey: ['doctor-record', selectedRegId],
-    enabled: Boolean(selectedRegId),
+    enabled: Boolean(selectedRegId) && centerTab === 'emr',
     queryFn: async () => parseOne(await api.get<unknown>('/doctor/record', { registrationId: selectedRegId }), isMedicalRecord, '病历详情')
   })
 
   const examOrders = useQuery({
     queryKey: ['doctor-exams', selectedRegId],
-    enabled: Boolean(selectedRegId),
+    enabled: Boolean(selectedRegId) && centerTab === 'orders',
     queryFn: () => api.get<Row[]>('/doctor/exam-orders', { registrationId: selectedRegId })
   })
 
   const rxList = useQuery({
     queryKey: ['doctor-rx', selectedRegId],
-    enabled: Boolean(selectedRegId),
+    enabled: Boolean(selectedRegId) && centerTab === 'orders',
     queryFn: () => api.get<Row[]>('/doctor/prescriptions', { registrationId: selectedRegId })
   })
 
   const drugs = useQuery({
-    queryKey: ['doctor-drugs', drugQuery],
-    queryFn: () => api.get<Row[]>('/doctor/drugs', { q: drugQuery })
+    queryKey: ['doctor-drugs', debouncedDrugQuery],
+    enabled: centerTab === 'orders',
+    // 防抖等待与请求期间保留上一批结果，避免列表闪烁成空
+    placeholderData: prev => prev,
+    queryFn: () => api.get<Row[]>('/doctor/drugs', { q: debouncedDrugQuery })
   })
 
   const evidence = useAgentEvidence(activeRunId > 0 ? String(activeRunId) : null, 'doctor')

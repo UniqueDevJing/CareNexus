@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.InputValidation;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class ClinicalOrderService {
         BigDecimal fee = positiveAmount(body.get("fee"), "检查费用");
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("registration", registrationId); p.put("patient", patientId); p.put("doctor", doctorId);
+        InputValidation.maxLength("检查项目编码", body.get("itemCode"), 64);
         p.put("code", text(body.get("itemCode"))); p.put("name", name); p.put("fee", fee);
         long id = db.insert("INSERT INTO exam_order(registration_id,patient_id,doctor_id,item_code,item_name,fee,status) "
                 + "VALUES(:registration,:patient,:doctor,:code,:name,:fee,'ORDERED')", p);
@@ -64,6 +66,7 @@ public class ClinicalOrderService {
         for (Object raw : items) {
             if (!(raw instanceof Map<?, ?> item)) throw new BizException("处方药品格式错误");
             String drugCode = text(item.get("drugCode"));
+            InputValidation.maxLength("药品编码", drugCode, 64);
             Map<String, Object> catalog = drugCode.isBlank() ? null : db.queryOne(
                     "SELECT code,name,ingredient,price FROM drug_catalog WHERE code=:code AND status='ACTIVE'",
                     Map.of("code", drugCode));
@@ -88,6 +91,7 @@ public class ClinicalOrderService {
         }
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("registration", registrationId); p.put("patient", patientId); p.put("doctor", doctorId);
+        InputValidation.maxLength("处方备注", body.get("note"), 512);
         p.put("total", total); p.put("note", text(body.get("note")));
         long prescriptionId = db.insert("INSERT INTO prescription(registration_id,patient_id,doctor_id,status,total_amount,note) "
                 + "VALUES(:registration,:patient,:doctor,'ISSUED',:total,:note)", p);

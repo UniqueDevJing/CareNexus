@@ -24,13 +24,17 @@ public class WaitlistService {
         this.db = db;
     }
 
+    /**
+     * 加入候补。优先级完全由服务端按分诊紧急度决定（见 serverPriority），
+     * 不接受患者传入的 priority，避免自报高优先级插队；同级按登记顺序 FIFO。
+     */
     @Transactional
     public Map<String, Object> join(long patientId, Long suggestionId, long departmentId,
-                                    Long doctorId, String workDate, String period, int priority) {
+                                    Long doctorId, String workDate, String period) {
         if (!ScheduleAvailabilityPolicy.isBookable(workDate, period)) {
             throw new BizException("目标时段已过预约截止时间，请选择后续时段");
         }
-        assertNotRedFlagBypass(patientId, suggestionId, departmentId, workDate);
+        int priority = assertNotRedFlagBypass(patientId, suggestionId, departmentId, workDate);
         Map<String, Object> existing = db.queryOne(
                 "SELECT id, status FROM schedule_waitlist WHERE patient_id=:patient AND department_id=:dept "
                         + "AND work_date=:date AND period=:period AND status IN ('WAITING','PROMOTED') LIMIT 1",
@@ -45,7 +49,7 @@ public class WaitlistService {
         params.put("doctor", doctorId);
         params.put("date", workDate);
         params.put("period", period.toUpperCase());
-        params.put("priority", Math.max(1, Math.min(priority, 3)));
+        params.put("priority", priority);
         long id = db.insert(
                 "INSERT INTO schedule_waitlist(patient_id, suggestion_id, department_id, doctor_id, work_date, period, priority, status, note) "
                         + "VALUES (:patient, :suggestion, :dept, :doctor, :date, :period, :priority, 'WAITING', '已登记候补，有退号或加号时自动顺位通知')",
@@ -95,7 +99,8 @@ public class WaitlistService {
      * 红旗/危机患者不得经候补绕过危机锁定走普通门诊：候补必须绑定本人已确认、
      * 非红旗的分诊建议；红旗建议仅可候补急诊科（与人工复核 CONFIRM 口径一致）。
      */
-    private void assertNotRedFlagBypass(long patientId, Long suggestionId, long departmentId, String workDate) {
+    /** 校验候补资格并返回服务端优先级：EMERGENCY/红旗=3，URGENT_TODAY=2，其余（ROUTINE）=1。 */
+    private int assertNotRedFlagBypass(long patientId, Long suggestionId, long departmentId, String workDate) {
         if (suggestionId == null) {
             throw new BizException("候补必须绑定已确认的分诊建议，请先完成分诊");
         }
@@ -112,13 +117,22 @@ public class WaitlistService {
                 && !LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString().equals(workDate)) {
             throw new BizException(403, "当日紧急分诊只能候补当日号源，未来普通号不符合紧急度要求，请走急诊或联系医护");
         }
-        if (sug.get("red_flag") instanceof Number red && red.intValue() == 1) {
+        boolean redFlag = sug.get("red_flag") instanceof Number red && red.intValue() == 1;
+        if (redFlag) {
             Map<String, Object> dept = db.queryOne("SELECT code FROM department WHERE id=:id",
                     Map.of("id", departmentId));
             if (dept == null || !"emerg".equalsIgnoreCase(String.valueOf(dept.get("code")))) {
                 throw new BizException("命中危急征象的患者不能候补普通门诊，请按急诊指引就诊");
             }
         }
+        return serverPriority(String.valueOf(sug.get("urgency_level")), redFlag);
+    }
+
+    /** 服务端优先级映射（纯函数，便于单测）：只认分诊紧急度与红旗，不认客户端自报。 */
+    static int serverPriority(String urgencyLevel, boolean redFlag) {
+        if (redFlag || "EMERGENCY".equals(urgencyLevel)) return 3;
+        if ("URGENT_TODAY".equals(urgencyLevel)) return 2;
+        return 1;
     }
 
     /** 统计各科室当日及近 7 日号源饱和度与候补积压，供服务台与医生端协同扩容。 */

@@ -44,6 +44,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/csrf").permitAll()
                         .requestMatchers("/api/health").permitAll()
+                        // Actuator health 只读放行（冒烟/探活，不显示细节）；info 仍需登录。
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         // OPS_ADMIN 只读运营：写端点（评测、排班、临床知识、HIS 同步）一律拒绝，ADMIN 不受影响。
                         .requestMatchers(HttpMethod.POST, "/api/ops/**").hasRole("ADMIN")
                         .requestMatchers("/api/ops/**").hasAnyRole("ADMIN", "OPS_ADMIN")

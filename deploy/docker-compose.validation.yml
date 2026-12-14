@@ -2,9 +2,16 @@
 # 仅限本机/隔离网络使用：下方映射的 13316/18093/8083 端口禁止暴露到公网，
 # 尤其 MySQL 端口与弱口令演示账号一旦公网可达即等同公开凭据。
 # 公网演示入口若复用此姿态，必须另行收敛端口暴露并按部署指南的 HTTPS 清单整改。
+# 日志轮转：单文件 10MB × 3 份，防止容器日志无限增长吃满磁盘
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mysql-validation:
-    image: mysql:8.0
+    image: mysql:8.0.46
     container_name: carenexus-mysql-validation
     environment:
       MYSQL_DATABASE: care_audit
@@ -14,6 +21,21 @@ services:
       - "13316:3306"
     tmpfs:
       - /var/lib/mysql
+    volumes:
+      - ./mysql.cnf:/etc/mysql/conf.d/carenexus.cnf:ro
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot"]
       interval: 5s
@@ -25,6 +47,13 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.backend
     container_name: carenexus-backend-validation
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *default-logging
     depends_on:
       mysql-validation:
         condition: service_healthy
@@ -44,6 +73,7 @@ services:
       HOSPITAL_SEED_DEMO_DATA: "true"
       HOSPITAL_SEED_DEMO_SCHEDULES: "true"
       HOSPITAL_DEMO_MODE: "true"
+      HOSPITAL_TRUST_FORWARDED_FOR: "true"
     ports:
       - "18093:18092"
     networks:
@@ -61,6 +91,13 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.frontend
     container_name: carenexus-frontend-validation
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
     depends_on:
       backend-validation:
         condition: service_healthy

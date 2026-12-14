@@ -2,9 +2,16 @@
 # AUTH_COOKIE_SECURE 必须为 true 且入口为 HTTPS，否则后端拒绝启动。
 # 当前公网入口是 validation 隔离演示（见 README/部署指南），不是本文件的默认姿态；
 # 若用本文件跑演示，必须显式设 CARENEXUS_ENV=validation 并逐项开启演示开关。
+# 日志轮转：单文件 10MB × 3 份，防止容器日志无限增长吃满磁盘
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mysql:
-    image: mysql:8.0
+    image: mysql:8.0.46
     container_name: carenexus-mysql
     restart: unless-stopped
     environment:
@@ -15,6 +22,21 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - carenexus_mysql:/var/lib/mysql
+      # 此前 mysql.cnf 没有挂载进来等于死文件；挂到 conf.d 使字符集/时区真正生效
+      - ./mysql.cnf:/etc/mysql/conf.d/carenexus.cnf:ro
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
       interval: 10s
@@ -27,6 +49,13 @@ services:
       dockerfile: deploy/Dockerfile.backend
     container_name: carenexus-backend
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *default-logging
     depends_on:
       mysql:
         condition: service_healthy
@@ -52,6 +81,8 @@ services:
       HOSPITAL_SEED_DEMO_SCHEDULES: ${HOSPITAL_SEED_DEMO_SCHEDULES:-false}
       # Simulated recharge/payment: demo only, production startup rejects true.
       HOSPITAL_DEMO_MODE: ${HOSPITAL_DEMO_MODE:-false}
+      # 后端仅经本 compose 的 nginx 反代可达，信任 XFF 使限流按真实客户端 IP 分桶
+      HOSPITAL_TRUST_FORWARDED_FOR: ${HOSPITAL_TRUST_FORWARDED_FOR:-true}
       CARENEXUS_ALLOW_MOCK_PROVIDER: ${CARENEXUS_ALLOW_MOCK_PROVIDER:-false}
     expose:
       - "18092"
@@ -67,6 +98,13 @@ services:
       dockerfile: deploy/Dockerfile.frontend
     container_name: carenexus-frontend
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
     depends_on:
       backend:
         condition: service_healthy

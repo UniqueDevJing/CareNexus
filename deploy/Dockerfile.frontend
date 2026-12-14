@@ -2,7 +2,8 @@
 # 但这一层只做一件事：把 dist 发给浏览器，没有任何一处需要 root 权限，
 # 而容器一旦被攻破，root 就等于直接拿到整套文件系统的写权限。
 # 所以改成镜像自带的 nginx 用户跑，监听端口挪到 8080（<1024 非 root 绑不上）。
-FROM nginx:1.27-alpine
+# 钉具体小版本（1.27.5 为 1.27 线最新），避免浮动标签静默换底座
+FROM nginx:1.27.5-alpine
 COPY hospital-web-v3/dist /usr/share/nginx/html/CareNexus
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 

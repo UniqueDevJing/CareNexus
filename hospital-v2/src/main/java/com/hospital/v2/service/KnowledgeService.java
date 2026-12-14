@@ -59,6 +59,13 @@ public class KnowledgeService {
 
     public Map<String, Object> reviewDoc(long docId, String reviewStatus, String note, String reviewer,
                                          Map<String, Object> source) {
+        com.hospital.v2.common.InputValidation.maxLength("审核备注", note, 512);
+        if (source != null) {
+            com.hospital.v2.common.InputValidation.maxLength("来源机构", source.get("sourceOrganization"), 128);
+            com.hospital.v2.common.InputValidation.maxLength("来源链接", source.get("sourceUrl"), 768);
+            com.hospital.v2.common.InputValidation.maxLength("来源版本", source.get("sourceVersion"), 64);
+            com.hospital.v2.common.InputValidation.maxLength("来源 DOI", source.get("sourceDoi"), 128);
+        }
         Set<String> allowed = Set.of("PENDING_REVIEW", "SOURCE_VERIFIED", "CLINICIAN_APPROVED", "RETIRED");
         if (!allowed.contains(reviewStatus)) throw new BizException("不支持的知识审核状态");
         source = source == null ? Map.of() : source;
@@ -145,6 +152,9 @@ public class KnowledgeService {
     }
 
     public long addDoc(long baseId, String title, String content, String uploadedBy) {
+        // 标题与列宽对齐；正文上限防止单文档切片/向量化放大（上传文件另有 10MB 限制）。
+        com.hospital.v2.common.InputValidation.maxLength("知识文档标题", title, 128);
+        com.hospital.v2.common.InputValidation.maxLength("知识文档正文", content, 200_000);
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("base_id", baseId);
         d.put("title", title);

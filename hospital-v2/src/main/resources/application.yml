@@ -25,9 +25,33 @@ server:
   servlet:
     context-path: /v2
 
+# Actuator 只暴露 health/info：health 供部署冒烟与反代探活，不显示组件细节；
+# info 需登录（Security 未放行），且关闭 java/os/process/env 贡献者避免版本信息外泄。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+  info:
+    env:
+      enabled: false
+    java:
+      enabled: false
+    os:
+      enabled: false
+    process:
+      enabled: false
+
 hospital:
   # 显式演示开关：模拟充值/模拟支付仅在演示环境可用，默认关闭；生产 MySQL 开启会启动失败。
   demo-mode: ${HOSPITAL_DEMO_MODE:false}
+  # 限流是否信任 X-Forwarded-For 首个 IP：默认 false（防伪造绕过限流）；
+  # 仅当后端只经可信反向代理（nginx）访问时才在部署环境设为 true。
+  trust-forwarded-for: ${HOSPITAL_TRUST_FORWARDED_FOR:false}
   auth:
     # 生产必须用环境变量覆盖；默认值仅用于本地 H2 演示。
     jwt-secret: ${AUTH_JWT_SECRET:carenexus-hospital-v2-local-only-secret-change-me}

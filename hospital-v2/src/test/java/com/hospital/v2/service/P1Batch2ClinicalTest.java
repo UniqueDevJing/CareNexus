@@ -95,7 +95,7 @@ class P1Batch2ClinicalTest {
                                 .equals(String.valueOf(r.get("work_date")))),
                 "URGENT_TODAY 号源列表只能含当日");
         BizException e2 = assertThrows(BizException.class,
-                () -> waitlist.join(1L, sug, 1L, 1L, tomorrow.toString(), "AM", 1));
+                () -> waitlist.join(1L, sug, 1L, 1L, tomorrow.toString(), "AM"));
         assertEquals(403, e2.getCode());
     }
 
