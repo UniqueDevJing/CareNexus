@@ -5,7 +5,24 @@ import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { asArray, asNumber, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
-import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, LoadingState, MetricTile, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Input,
+  LoadingState,
+  MetricTile,
+  Panel,
+  PanelHeader,
+  Select,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea
+} from '../components/ui/primitives'
 import { isTriageSuggestion, parseList } from '../lib/dto'
 
 /** red_flag_rule.level：1 紧急硬拦截、2 高危需急诊评估、3 提示关注。 */
@@ -78,6 +95,11 @@ export function GovernanceWorkstation() {
 
   const uploadDoc = async (file: File) => {
     if (uploading) return
+    // 与后端口径一致：文件 ≤10MB，提取正文 ≤20 万字（超限后端明确报错，不截断）。
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('知识库文件不能超过 10 MB')
+      return
+    }
     setUploading(true)
     const fd = new FormData()
     fd.append('baseId', docForm.baseId)
@@ -127,9 +149,7 @@ export function GovernanceWorkstation() {
   const bases = asArray(evidence.data?.bases)
   const overview = (quality.data?.overview ?? {}) as Row
   // 规则与症状标签都挂在 department 上，直接展示科室名，避免「科室 #7」这种半截信息
-  const departmentNames = new Map(
-    asArray(rules.data?.departments).map(d => [asNumber(d.id), asText(d.name, '未命名科室')])
-  )
+  const departmentNames = new Map(asArray(rules.data?.departments).map(d => [asNumber(d.id), asText(d.name, '未命名科室')]))
 
   return (
     <div className="space-y-3">
@@ -160,7 +180,12 @@ export function GovernanceWorkstation() {
               <PanelHeader title="RRF 混合检索在线验证（Vector + Bigram）" />
               <div className="space-y-3 p-4">
                 <div className="flex gap-2">
-                  <Input aria-label="循证检索问题" value={ragQuery} onChange={e => setRagQuery(e.target.value)} placeholder="输入症状或临床问题（如：胸痛 急性冠脉综合征）…" />
+                  <Input
+                    aria-label="循证检索问题"
+                    value={ragQuery}
+                    onChange={e => setRagQuery(e.target.value)}
+                    placeholder="输入症状或临床问题（如：胸痛 急性冠脉综合征）…"
+                  />
                   <Button variant="primary" loading={ragSearching} disabled={ragSearching || !ragQuery.trim()} onClick={runRagSearch}>
                     <Search className="h-3.5 w-3.5" />
                     检索
@@ -211,13 +236,34 @@ export function GovernanceWorkstation() {
                 <div className="grid gap-2 sm:grid-cols-3">
                   <Select aria-label="所属知识库" value={docForm.baseId} onChange={e => setDocForm(d => ({ ...d, baseId: e.target.value }))}>
                     {bases.map(b => (
-                      <option key={asNumber(b.id)} value={asNumber(b.id)}>{asText(b.name)}</option>
+                      <option key={asNumber(b.id)} value={asNumber(b.id)}>
+                        {asText(b.name)}
+                      </option>
                     ))}
                   </Select>
-                  <Input aria-label="指南标题" className="sm:col-span-2" value={docForm.title} onChange={e => setDocForm(d => ({ ...d, title: e.target.value }))} placeholder="指南标题" />
+                  <Input
+                    aria-label="指南标题"
+                    className="sm:col-span-2"
+                    value={docForm.title}
+                    onChange={e => setDocForm(d => ({ ...d, title: e.target.value }))}
+                    placeholder="指南标题"
+                  />
                 </div>
-                <Textarea aria-label="指南正文摘要" rows={3} value={docForm.content} onChange={e => setDocForm(d => ({ ...d, content: e.target.value }))} placeholder="输入循证医学指南正文摘要…" />
-                <Button variant="primary" loading={addDoc.isPending} disabled={!docForm.title.trim() || !docForm.content.trim() || addDoc.isPending || evidence.isError} onClick={() => addDoc.mutate()}>
+                <Textarea
+                  aria-label="指南正文摘要"
+                  rows={3}
+                  maxLength={200000}
+                  value={docForm.content}
+                  onChange={e => setDocForm(d => ({ ...d, content: e.target.value }))}
+                  placeholder="输入循证医学指南正文摘要…"
+                />
+                <p className="text-[11px] text-ink-tertiary">录入正文不超过 20 万字；上传 TXT/MD 文件不超过 10 MB，提取正文同样不超过 20 万字。</p>
+                <Button
+                  variant="primary"
+                  loading={addDoc.isPending}
+                  disabled={!docForm.title.trim() || !docForm.content.trim() || addDoc.isPending || evidence.isError}
+                  onClick={() => addDoc.mutate()}
+                >
                   提交入库（待审）
                 </Button>
               </div>
@@ -233,59 +279,71 @@ export function GovernanceWorkstation() {
                 <ErrorState title="知识库文档加载失败" onRetry={() => void evidence.refetch()} />
               ) : docs.length === 0 ? (
                 <EmptyState title="暂无知识库文档" description="在上方录入或上传指南后，文档会出现在这里等待审核。" />
-              ) : docs.map(d => {
-                const did = asNumber(d.id)
-                const st = asText(d.review_status)
-                const meta = reviewMeta[did] ?? {
-                  org: asRawText(d.source_organization),
-                  url: asRawText(d.source_url),
-                  note: asRawText(d.review_note)
-                }
-                const sourceRecorded = Boolean(asRawText(d.source_organization) || asRawText(d.source_url))
-                const reviewReady = Boolean(meta.org.trim() && meta.url.trim() && meta.note.trim())
-                return (
-                  <div key={did} className="rounded border border-line bg-raised p-3 text-xs space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-ink">{asText(d.title)}</span>
-                      <div className="flex items-center gap-1.5">
-                        <Badge tone={st === 'CLINICIAN_APPROVED' ? 'verified' : st === 'SOURCE_VERIFIED' ? 'signal' : 'caution'}>
-                          {humanStatus(st)}
-                        </Badge>
-                        {asRawText(d.reviewed_by) ? <Badge tone="neutral">审核人：{asRawText(d.reviewed_by)}</Badge> : null}
-                        {!sourceRecorded ? <Badge tone="caution">来源未记录</Badge> : null}
+              ) : (
+                docs.map(d => {
+                  const did = asNumber(d.id)
+                  const st = asText(d.review_status)
+                  const meta = reviewMeta[did] ?? {
+                    org: asRawText(d.source_organization),
+                    url: asRawText(d.source_url),
+                    note: asRawText(d.review_note)
+                  }
+                  const sourceRecorded = Boolean(asRawText(d.source_organization) || asRawText(d.source_url))
+                  const reviewReady = Boolean(meta.org.trim() && meta.url.trim() && meta.note.trim())
+                  return (
+                    <div key={did} className="rounded border border-line bg-raised p-3 text-xs space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-ink">{asText(d.title)}</span>
+                        <div className="flex items-center gap-1.5">
+                          <Badge tone={st === 'CLINICIAN_APPROVED' ? 'verified' : st === 'SOURCE_VERIFIED' ? 'signal' : 'caution'}>{humanStatus(st)}</Badge>
+                          {asRawText(d.reviewed_by) ? <Badge tone="neutral">审核人：{asRawText(d.reviewed_by)}</Badge> : null}
+                          {!sourceRecorded ? <Badge tone="caution">来源未记录</Badge> : null}
+                        </div>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Input
+                          aria-label={`来源机构（${asText(d.title)}）`}
+                          value={meta.org}
+                          onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, org: e.target.value } }))}
+                          placeholder="来源机构（审核必填）"
+                        />
+                        <Input
+                          aria-label={`来源链接（${asText(d.title)}）`}
+                          value={meta.url}
+                          onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, url: e.target.value } }))}
+                          placeholder="来源链接 URL（审核必填）"
+                        />
+                        <Input
+                          aria-label={`审核意见（${asText(d.title)}）`}
+                          value={meta.note}
+                          onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, note: e.target.value } }))}
+                          placeholder="审核意见（审核必填）"
+                        />
+                        <div className="flex gap-1.5">
+                          <Button
+                            size="xs"
+                            variant="primary"
+                            disabled={!reviewReady || reviewDoc.isPending}
+                            loading={reviewDoc.isPending}
+                            onClick={() => setReviewTarget({ doc: d, reviewStatus: 'CLINICIAN_APPROVED' })}
+                          >
+                            终审通过
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="critical"
+                            loading={reviewDoc.isPending}
+                            disabled={reviewDoc.isPending}
+                            onClick={() => setReviewTarget({ doc: d, reviewStatus: 'PENDING_REVIEW' })}
+                          >
+                            退回待审
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                    <div className="grid gap-2 sm:grid-cols-4">
-                      <Input
-                        aria-label={`来源机构（${asText(d.title)}）`}
-                        value={meta.org}
-                        onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, org: e.target.value } }))}
-                        placeholder="来源机构（审核必填）"
-                      />
-                      <Input
-                        aria-label={`来源链接（${asText(d.title)}）`}
-                        value={meta.url}
-                        onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, url: e.target.value } }))}
-                        placeholder="来源链接 URL（审核必填）"
-                      />
-                      <Input
-                        aria-label={`审核意见（${asText(d.title)}）`}
-                        value={meta.note}
-                        onChange={e => setReviewMeta(m => ({ ...m, [did]: { ...meta, note: e.target.value } }))}
-                        placeholder="审核意见（审核必填）"
-                      />
-                      <div className="flex gap-1.5">
-                        <Button size="xs" variant="primary" disabled={!reviewReady || reviewDoc.isPending} loading={reviewDoc.isPending} onClick={() => setReviewTarget({ doc: d, reviewStatus: 'CLINICIAN_APPROVED' })}>
-                          终审通过
-                        </Button>
-                        <Button size="xs" variant="critical" loading={reviewDoc.isPending} disabled={reviewDoc.isPending} onClick={() => setReviewTarget({ doc: d, reviewStatus: 'PENDING_REVIEW' })}>
-                          退回待审
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
+                  )
+                })
+              )}
             </div>
           </Panel>
         </TabsContent>
@@ -297,59 +355,50 @@ export function GovernanceWorkstation() {
             <ErrorState title="红旗规则与症状映射加载失败" onRetry={() => void rules.refetch()} />
           ) : (
             <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <MetricTile label="危急红旗规则" value={asArray(rules.data?.redFlags).length} tone="critical" />
-            <MetricTile label="症状标签" value={asArray(rules.data?.symptoms).length} tone="signal" />
-            <MetricTile label="症状科室映射" value={asArray(rules.data?.maps).length} tone="ai" />
-          </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <Panel>
-              <PanelHeader title={`危急红旗规则（${asArray(rules.data?.redFlags).length} 条）`} subtitle="命中任一关键词即硬转急诊科，由规则引擎裁决，模型不得自行断言" />
-              <div
-                className="max-h-96 space-y-1.5 overflow-y-auto p-4 text-xs"
-                tabIndex={0}
-                role="region"
-                aria-label="危急红旗规则列表"
-              >
-                {asArray(rules.data?.redFlags).map((rf, i) => {
-                  const level = RED_FLAG_LEVELS[String(asNumber(rf.level))] ?? RED_FLAG_LEVELS['3']
-                  return (
-                    <div key={i} className="rounded border border-critical-line bg-critical-wash/30 p-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        {/* 后端列名是 name，不是 rule_name；读错会把整串关键词当成标题 */}
-                        <span className="font-semibold text-critical">{asText(rf.name ?? rf.rule_name, '未命名规则')}</span>
-                        <Badge tone={level.tone}>{level.label}</Badge>
-                      </div>
-                      <div className="mt-1 text-[11px] text-ink-tertiary">
-                        触发词：{asText(rf.keywords, '未配置关键词')}
-                      </div>
-                      <div className="mt-0.5 text-ink-secondary">{asText(rf.advice, '未配置处置建议')}</div>
-                    </div>
-                  )
-                })}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <MetricTile label="危急红旗规则" value={asArray(rules.data?.redFlags).length} tone="critical" />
+                <MetricTile label="症状标签" value={asArray(rules.data?.symptoms).length} tone="signal" />
+                <MetricTile label="症状科室映射" value={asArray(rules.data?.maps).length} tone="ai" />
               </div>
-            </Panel>
-
-            <Panel>
-              <PanelHeader title={`症状标签库（${asArray(rules.data?.symptoms).length} 个）`} subtitle="标签只表达症状与归属科室，不做诊断结论" />
-              <div
-                className="max-h-96 space-y-1.5 overflow-y-auto p-4"
-                tabIndex={0}
-                role="region"
-                aria-label="症状标签列表"
-              >
-                {asArray(rules.data?.symptoms).map((s, i) => (
-                  <div key={i} className="flex items-start justify-between gap-2 rounded border border-line bg-raised px-2.5 py-1.5">
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-ink">{asText(s.name)}</div>
-                      <div className="text-[11px] text-ink-tertiary">{asText(s.description, '暂无描述')}</div>
-                    </div>
-                    <Badge tone="neutral">{departmentNames.get(asNumber(s.department_id)) ?? '待归属'}</Badge>
+              <div className="grid gap-3 lg:grid-cols-2">
+                <Panel>
+                  <PanelHeader
+                    title={`危急红旗规则（${asArray(rules.data?.redFlags).length} 条）`}
+                    subtitle="命中任一关键词即硬转急诊科，由规则引擎裁决，模型不得自行断言"
+                  />
+                  <div className="max-h-96 space-y-1.5 overflow-y-auto p-4 text-xs" tabIndex={0} role="region" aria-label="危急红旗规则列表">
+                    {asArray(rules.data?.redFlags).map((rf, i) => {
+                      const level = RED_FLAG_LEVELS[String(asNumber(rf.level))] ?? RED_FLAG_LEVELS['3']
+                      return (
+                        <div key={i} className="rounded border border-critical-line bg-critical-wash/30 p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            {/* 后端列名是 name，不是 rule_name；读错会把整串关键词当成标题 */}
+                            <span className="font-semibold text-critical">{asText(rf.name ?? rf.rule_name, '未命名规则')}</span>
+                            <Badge tone={level.tone}>{level.label}</Badge>
+                          </div>
+                          <div className="mt-1 text-[11px] text-ink-tertiary">触发词：{asText(rf.keywords, '未配置关键词')}</div>
+                          <div className="mt-0.5 text-ink-secondary">{asText(rf.advice, '未配置处置建议')}</div>
+                        </div>
+                      )
+                    })}
                   </div>
-                ))}
+                </Panel>
+
+                <Panel>
+                  <PanelHeader title={`症状标签库（${asArray(rules.data?.symptoms).length} 个）`} subtitle="标签只表达症状与归属科室，不做诊断结论" />
+                  <div className="max-h-96 space-y-1.5 overflow-y-auto p-4" tabIndex={0} role="region" aria-label="症状标签列表">
+                    {asArray(rules.data?.symptoms).map((s, i) => (
+                      <div key={i} className="flex items-start justify-between gap-2 rounded border border-line bg-raised px-2.5 py-1.5">
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-ink">{asText(s.name)}</div>
+                          <div className="text-[11px] text-ink-tertiary">{asText(s.description, '暂无描述')}</div>
+                        </div>
+                        <Badge tone="neutral">{departmentNames.get(asNumber(s.department_id)) ?? '待归属'}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </Panel>
               </div>
-            </Panel>
-          </div>
             </>
           )}
         </TabsContent>
@@ -361,37 +410,37 @@ export function GovernanceWorkstation() {
             <ErrorState title="分诊质量数据加载失败" onRetry={() => void quality.refetch()} />
           ) : (
             <>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <MetricTile label="累计分诊建议" value={asText(overview.totalSuggestion ?? 0)} tone="signal" />
-            <MetricTile label="命中已挂号比例" value={`${asText(overview.hitRate ?? 0)}%`} tone="verified" />
-            <MetricTile label="红旗拦截数" value={asText(overview.redFlag ?? 0)} tone="critical" />
-            <MetricTile label="待复核队列" value={asArray(quality.data?.manualReview).length} tone="caution" />
-          </div>
-          {asArray(quality.data?.manualReview).length === 0 ? (
-            <EmptyState title="暂无积压人工复核" />
-          ) : (
-            <Panel>
-              <PanelHeader title={`待人工复核队列（${asArray(quality.data?.manualReview).length} 条）`} />
-              <div className="space-y-1.5 p-4 text-xs">
-                {asArray(quality.data?.manualReview).map((m, i) => (
-                  <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised px-3 py-2">
-                    <div>
-                      <div className="font-semibold text-ink">
-                        {asText(m.patient_name)} · {asText(m.department_name)}
-                      </div>
-                      <div className="text-[11px] text-ink-tertiary">
-                        建议 #{asText(m.suggestion_id)} · 置信度 {asText(m.confidence)} · {asText(m.create_time)}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {asNumber(m.red_flag) === 1 ? <Badge tone="critical">红旗</Badge> : null}
-                      <Badge tone="caution">{humanStatus(asText(m.status))}</Badge>
-                    </div>
-                  </div>
-                ))}
+              <div className="grid gap-3 sm:grid-cols-4">
+                <MetricTile label="累计分诊建议" value={asText(overview.totalSuggestion ?? 0)} tone="signal" />
+                <MetricTile label="命中已挂号比例" value={`${asText(overview.hitRate ?? 0)}%`} tone="verified" />
+                <MetricTile label="红旗拦截数" value={asText(overview.redFlag ?? 0)} tone="critical" />
+                <MetricTile label="待复核队列" value={asArray(quality.data?.manualReview).length} tone="caution" />
               </div>
-            </Panel>
-          )}
+              {asArray(quality.data?.manualReview).length === 0 ? (
+                <EmptyState title="暂无积压人工复核" />
+              ) : (
+                <Panel>
+                  <PanelHeader title={`待人工复核队列（${asArray(quality.data?.manualReview).length} 条）`} />
+                  <div className="space-y-1.5 p-4 text-xs">
+                    {asArray(quality.data?.manualReview).map((m, i) => (
+                      <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised px-3 py-2">
+                        <div>
+                          <div className="font-semibold text-ink">
+                            {asText(m.patient_name)} · {asText(m.department_name)}
+                          </div>
+                          <div className="text-[11px] text-ink-tertiary">
+                            建议 #{asText(m.suggestion_id)} · 置信度 {asText(m.confidence)} · {asText(m.create_time)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {asNumber(m.red_flag) === 1 ? <Badge tone="critical">红旗</Badge> : null}
+                          <Badge tone="caution">{humanStatus(asText(m.status))}</Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Panel>
+              )}
             </>
           )}
         </TabsContent>
@@ -399,7 +448,9 @@ export function GovernanceWorkstation() {
 
       <ConfirmDialog
         open={Boolean(reviewTarget)}
-        onOpenChange={open => { if (!open) setReviewTarget(null) }}
+        onOpenChange={open => {
+          if (!open) setReviewTarget(null)
+        }}
         title={reviewTarget?.reviewStatus === 'CLINICIAN_APPROVED' ? '确认终审通过？' : '确认退回待审？'}
         description={
           reviewTarget
