@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { readFileSync, readdirSync, statSync, } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const base = process.env.FRONTEND_BASE_URL || 'http://127.0.0.1:5194/CareNexus'
@@ -10,9 +10,7 @@ test('登录页通过 WCAG AA 自动扫描', async ({ page }) => {
   await page.goto(`${base}/login`)
   await expect(page.getByLabel('账号')).toBeVisible()
 
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze()
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
 
   const violations = results.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.length }))
   expect(violations, `无障碍违规: ${JSON.stringify(violations)}`).toEqual([])

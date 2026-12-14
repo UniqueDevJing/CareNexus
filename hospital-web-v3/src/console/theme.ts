@@ -27,7 +27,11 @@ export function useTheme(_role?: Role | undefined): Theme {
 }
 
 function read(key: string): string | null {
-  try { return localStorage.getItem(key) } catch { return null }
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
 }
 
 function write(key: string, value: string | null) {
@@ -65,11 +69,7 @@ export function useHotkeys(map: Record<string, () => void>, enabled = true) {
     if (!enabled) return
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      const typing =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.tagName === 'SELECT' ||
-        target?.isContentEditable
+      const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT' || target?.isContentEditable
       if (typing) return
 
       const combo = event.metaKey || event.ctrlKey ? `mod+${event.key.toLowerCase()}` : event.key
@@ -91,21 +91,19 @@ export function useOutlineSpy(ids: string[], rootSelector = '.cx-main') {
   useEffect(() => {
     if (!ids.length) return
     const root = document.querySelector(rootSelector)
-    const elements = ids
-      .map(id => document.getElementById(id))
-      .filter((el): el is HTMLElement => Boolean(el))
+    const elements = ids.map(id => document.getElementById(id)).filter((el): el is HTMLElement => Boolean(el))
     if (!elements.length) return
 
     const observer = new IntersectionObserver(
       entries => {
-        const visible = entries
-          .filter(entry => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
         if (visible[0]?.target.id) setActive(visible[0].target.id)
       },
       { root, rootMargin: '-12% 0px -70% 0px', threshold: 0 }
     )
-    elements.forEach(el => { observer.observe(el) })
+    elements.forEach(el => {
+      observer.observe(el)
+    })
     return () => observer.disconnect()
   }, [ids, rootSelector])
 
