@@ -1,6 +1,7 @@
 package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.dao.Db;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -199,18 +200,27 @@ public class RegistrationService {
     }
 
     public List<Map<String, Object>> myRegistrations(Long patientId) {
+        return myRegistrations(patientId, Pagination.of(null, Pagination.MAX_SIZE)).get("rows") instanceof List<?> rows
+                ? (List<Map<String, Object>>) rows : List.of();
+    }
+
+    public Map<String, Object> myRegistrations(Long patientId, Pagination.Page page) {
+        Map<String, Object> params = new LinkedHashMap<>(page.params());
+        params.put("p", patientId);
         List<Map<String, Object>> rows = db.query("SELECT r.*, dep.name department_name, d.name doctor_name "
                         + "FROM registration r "
                         + "LEFT JOIN department dep ON dep.id=r.department_id "
                         + "LEFT JOIN doctor d ON d.id=r.doctor_id "
-                        + "WHERE r.patient_id=:p ORDER BY r.work_date DESC, r.id DESC",
-                Map.of("p", patientId));
+                        + "WHERE r.patient_id=:p ORDER BY r.work_date DESC, r.id DESC LIMIT :limit OFFSET :offset",
+                params);
         for (Map<String, Object> row : rows) {
             boolean awaiting = "AWAITING_PAYMENT".equals(String.valueOf(row.get("status")))
                     && "UNPAID".equals(String.valueOf(row.get("payment_status")));
             row.put("payment_window_minutes", window.minutes());
             row.put("payment_deadline", awaiting ? window.deadlineFrom(row.get("create_time")) : null);
         }
-        return rows;
+        long total = Pagination.total(db.queryOne(
+                "SELECT COUNT(*) c FROM registration WHERE patient_id=:p", Map.of("p", patientId)));
+        return Pagination.envelope(rows, total, page);
     }
 }

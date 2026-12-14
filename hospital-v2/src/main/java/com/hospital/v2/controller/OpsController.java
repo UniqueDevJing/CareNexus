@@ -1,5 +1,6 @@
 package com.hospital.v2.controller;
 
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.service.AgentEvidenceService;
@@ -9,6 +10,8 @@ import com.hospital.v2.service.GoldenEvalService;
 import com.hospital.v2.service.UsageService;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Platform operations APIs: runtime health, agent runs and audit, not clinical editing. */
@@ -67,19 +70,40 @@ public class OpsController {
     }
 
     @GetMapping("/audit")
-    public Result<?> audit() { return Result.ok(db.query("SELECT id, operator, action, target, detail, create_time FROM operation_audit ORDER BY id DESC LIMIT 100", Map.of())); }
+    public Result<?> audit(@RequestParam(required = false) Integer page,
+                           @RequestParam(required = false) Integer size) {
+        return Result.ok(pagedAudit("1=1", page, size));
+    }
+
+    private Object pagedAudit(String where, Integer page, Integer size) {
+        Pagination.Page p = Pagination.of(page, size);
+        List<Map<String, Object>> rows = db.query(
+                "SELECT id, operator, action, target, detail, create_time FROM operation_audit WHERE " + where
+                        + " ORDER BY id DESC LIMIT :limit OFFSET :offset", p.params());
+        if (!Pagination.requested(page, size)) return rows;
+        long total = Pagination.total(db.queryOne(
+                "SELECT COUNT(*) c FROM operation_audit WHERE " + where, Map.of()));
+        return Pagination.envelope(rows, total, p);
+    }
 
     @GetMapping("/access")
-    public Result<?> access() {
+    public Result<?> access(@RequestParam(required = false) Integer page,
+                            @RequestParam(required = false) Integer size) {
         // “访问边界”必须返回真实访问/操作记录；账号名册另提供 /accounts，避免把静态账号列表冒充审计日志。
-        return Result.ok(db.query("SELECT id, operator, action, target, detail, create_time "
-                + "FROM operation_audit WHERE action LIKE '%LOGIN%' OR action LIKE '%READ%' "
-                + "OR action LIKE '%ACCESS%' OR action LIKE '%PHI%' ORDER BY id DESC LIMIT 200", Map.of()));
+        return Result.ok(pagedAudit("action LIKE '%LOGIN%' OR action LIKE '%READ%' "
+                + "OR action LIKE '%ACCESS%' OR action LIKE '%PHI%'", page, size));
     }
 
     @GetMapping("/accounts")
-    public Result<?> accounts() {
-        return Result.ok(db.query("SELECT id, username, real_name, role, create_time FROM user_account ORDER BY id", Map.of()));
+    public Result<?> accounts(@RequestParam(required = false) Integer page,
+                              @RequestParam(required = false) Integer size) {
+        Pagination.Page p = Pagination.of(page, size);
+        List<Map<String, Object>> rows = db.query(
+                "SELECT id, username, real_name, role, create_time FROM user_account ORDER BY id LIMIT :limit OFFSET :offset",
+                p.params());
+        if (!Pagination.requested(page, size)) return Result.ok(rows);
+        long total = Pagination.total(db.queryOne("SELECT COUNT(*) c FROM user_account", Map.of()));
+        return Result.ok(Pagination.envelope(rows, total, p));
     }
 
     @GetMapping("/his-gateway")

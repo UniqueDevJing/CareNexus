@@ -2,6 +2,7 @@ package com.hospital.v2.controller;
 
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.common.InputValidation;
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.service.DashboardService;
@@ -169,21 +170,40 @@ public class AdminController {
     public Result<?> departments() { return Result.ok(db.query("SELECT * FROM department ORDER BY id", Map.of())); }
 
     @GetMapping("/doctors")
-    public Result<?> doctors(@RequestParam(required = false) Long departmentId) {
-        if (departmentId == null) return Result.ok(db.query("SELECT * FROM doctor ORDER BY id", Map.of()));
-        return Result.ok(db.query("SELECT * FROM doctor WHERE department_id=:d ORDER BY id", Map.of("d", departmentId)));
+    public Result<?> doctors(@RequestParam(required = false) Long departmentId,
+                             @RequestParam(required = false) Integer page,
+                             @RequestParam(required = false) Integer size) {
+        Pagination.Page p = Pagination.of(page, size);
+        Map<String, Object> params = new LinkedHashMap<>(p.params());
+        String where = departmentId == null ? "1=1" : "department_id=:d";
+        if (departmentId != null) params.put("d", departmentId);
+        List<Map<String, Object>> rows = db.query(
+                "SELECT * FROM doctor WHERE " + where + " ORDER BY id LIMIT :limit OFFSET :offset", params);
+        if (!Pagination.requested(page, size)) return Result.ok(rows);
+        Map<String, Object> countParams = departmentId == null ? Map.of() : Map.of("d", departmentId);
+        long total = Pagination.total(db.queryOne("SELECT COUNT(*) c FROM doctor WHERE " + where, countParams));
+        return Result.ok(Pagination.envelope(rows, total, p));
     }
 
     @GetMapping("/schedules")
-    public Result<?> schedules(@RequestParam(required = false) Long doctorId, @RequestParam(required = false) String date) {
+    public Result<?> schedules(@RequestParam(required = false) Long doctorId,
+                               @RequestParam(required = false) String date,
+                               @RequestParam(required = false) Integer page,
+                               @RequestParam(required = false) Integer size) {
+        Pagination.Page pg = Pagination.of(page, size);
         Map<String, Object> p = new LinkedHashMap<>();
-        p.put("doc", doctorId);
-        p.put("date", date);
-        String sql = "SELECT * FROM doctor_schedule WHERE 1=1";
-        if (doctorId != null) sql += " AND doctor_id=:doc";
-        if (date != null) sql += " AND work_date=:date";
-        sql += " ORDER BY work_date, period";
-        return Result.ok(db.query(sql, p));
+        String where = "1=1";
+        if (doctorId != null) { where += " AND doctor_id=:doc"; p.put("doc", doctorId); }
+        if (date != null) { where += " AND work_date=:date"; p.put("date", date); }
+        Map<String, Object> params = new LinkedHashMap<>(p);
+        params.putAll(pg.params());
+        List<Map<String, Object>> rows = db.query(
+                "SELECT * FROM doctor_schedule WHERE " + where
+                        + " ORDER BY work_date, period, id LIMIT :limit OFFSET :offset", params);
+        if (!Pagination.requested(page, size)) return Result.ok(rows);
+        long total = Pagination.total(db.queryOne(
+                "SELECT COUNT(*) c FROM doctor_schedule WHERE " + where, p));
+        return Result.ok(Pagination.envelope(rows, total, pg));
     }
 
     @GetMapping("/symptom-tags")

@@ -3,6 +3,7 @@ package com.hospital.v2.service;
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.common.ColloquialSymptomNormalizer;
 import com.hospital.v2.common.InputValidation;
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -265,17 +266,33 @@ public class MedicalRecordService {
     }
 
     public List<Map<String, Object>> myRecords(Long patientId) {
-        return db.query("SELECT r.*, d.name doctor_name, reg.work_date, reg.period, reg.status registration_status, "
+        return (List<Map<String, Object>>) myRecords(patientId, Pagination.of(null, Pagination.MAX_SIZE)).get("rows");
+    }
+
+    public Map<String, Object> myRecords(Long patientId, Pagination.Page page) {
+        Map<String, Object> params = new LinkedHashMap<>(page.params());
+        params.put("p", patientId);
+        List<Map<String, Object>> rows = db.query("SELECT r.*, d.name doctor_name, reg.work_date, reg.period, reg.status registration_status, "
                         + "reg.payment_status, reg.department_id, dep.name department_name "
                         + "FROM medical_record r LEFT JOIN doctor d ON d.id=r.doctor_id "
                         + "LEFT JOIN registration reg ON reg.id=r.registration_id "
                         + "LEFT JOIN department dep ON dep.id=reg.department_id "
-                        + "WHERE r.patient_id=:p AND r.status='SUBMITTED' ORDER BY reg.work_date DESC, r.id DESC",
-                Map.of("p", patientId));
+                        + "WHERE r.patient_id=:p AND r.status='SUBMITTED' ORDER BY reg.work_date DESC, r.id DESC LIMIT :limit OFFSET :offset",
+                params);
+        long total = Pagination.total(db.queryOne(
+                "SELECT COUNT(*) c FROM medical_record WHERE patient_id=:p AND status='SUBMITTED'",
+                Map.of("p", patientId)));
+        return Pagination.envelope(rows, total, page);
     }
 
     /** 医生名下待接诊/已接诊挂号列表（含是否已写病历）。 */
     public List<Map<String, Object>> doctorRegistrations(long doctorId) {
+        return (List<Map<String, Object>>) doctorRegistrations(doctorId, Pagination.of(null, Pagination.MAX_SIZE)).get("rows");
+    }
+
+    public Map<String, Object> doctorRegistrations(long doctorId, Pagination.Page page) {
+        Map<String, Object> params = new LinkedHashMap<>(page.params());
+        params.put("doc", doctorId);
         List<Map<String, Object>> rows = db.query("SELECT r.id registration_id, r.patient_id, r.work_date, r.period, r.status, r.payment_status, "
                 + "p.name patient_name, p.gender, p.age, p.past_history, p.allergic_history, "
                 + "(SELECT m.content FROM pre_triage_message m WHERE m.session_id=s.session_id AND m.role='user' "
@@ -289,13 +306,11 @@ public class MedicalRecordService {
                 + "LEFT JOIN department dep ON dep.id=r.department_id "
                 + "LEFT JOIN medical_record mr ON mr.registration_id=r.id "
                 + "LEFT JOIN triage_suggestion s ON s.id=r.suggestion_id LEFT JOIN pre_triage_session ps ON ps.id=s.session_id "
-                + "WHERE r.doctor_id=:doc ORDER BY r.id DESC", Map.of("doc", doctorId));
+                + "WHERE r.doctor_id=:doc ORDER BY r.id DESC LIMIT :limit OFFSET :offset", params);
+        Map<Long, List<Map<String, Object>>> factsByEpisode = factsByEpisode(rows);
         for (Map<String, Object> row : rows) {
             if (row.get("episode_id") instanceof Number episodeId) {
-                List<Map<String, Object>> factRows = db.query(
-                        "SELECT fact_key, fact_value, normalized_value, polarity, status FROM care_case_fact "
-                                + "WHERE episode_id=:ep AND status IN ('EXTRACTED','CONFIRMED') ORDER BY id",
-                        Map.of("ep", episodeId.longValue()));
+                List<Map<String, Object>> factRows = factsByEpisode.getOrDefault(episodeId.longValue(), List.of());
                 row.put("facts", factRows);
                 if (factRows.isEmpty() && !text(row.get("first_user_message")).isBlank()) {
                     String firstMsg = text(row.get("first_user_message"));
@@ -340,7 +355,29 @@ public class MedicalRecordService {
                 row.put("chief_complaint", text(row.get("first_user_message")));
             }
         }
-        return rows;
+        long total = Pagination.total(db.queryOne(
+                "SELECT COUNT(*) c FROM registration WHERE doctor_id=:doc", Map.of("doc", doctorId)));
+        return Pagination.envelope(rows, total, page);
+    }
+
+    /** 批量取本页全部 episode 的 facts，避免逐行查询（N+1）。 */
+    private Map<Long, List<Map<String, Object>>> factsByEpisode(List<Map<String, Object>> rows) {
+        List<Long> episodeIds = rows.stream()
+                .map(r -> r.get("episode_id"))
+                .filter(Number.class::isInstance)
+                .map(v -> ((Number) v).longValue())
+                .distinct()
+                .toList();
+        if (episodeIds.isEmpty()) return Map.of();
+        Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        for (Map<String, Object> fact : db.query(
+                "SELECT episode_id, fact_key, fact_value, normalized_value, polarity, status FROM care_case_fact "
+                        + "WHERE episode_id IN (:eps) AND status IN ('EXTRACTED','CONFIRMED') ORDER BY id",
+                Map.of("eps", episodeIds))) {
+            long episodeId = ((Number) fact.remove("episode_id")).longValue();
+            grouped.computeIfAbsent(episodeId, k -> new java.util.ArrayList<>()).add(fact);
+        }
+        return grouped;
     }
 
     private String text(Object value) { return value == null ? "" : String.valueOf(value).trim(); }

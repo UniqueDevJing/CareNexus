@@ -127,6 +127,28 @@ export function parseList<T extends Row>(value: unknown, guard: DtoGuard<T>, nam
   return value as T[]
 }
 
+export interface PageResult<T extends Row> {
+  rows: T[]
+  total: number
+  page: number
+  size: number
+}
+
+/** 校验分页信封 {rows,total,page,size}；兼容旧数组响应（total=行数）。 */
+export function parsePage<T extends Row>(value: unknown, guard: DtoGuard<T>, name: string): PageResult<T> {
+  if (Array.isArray(value)) {
+    const rows = parseList(value, guard, name)
+    return { rows, total: rows.length, page: 1, size: rows.length }
+  }
+  if (!isRecord(value) || !Array.isArray(value.rows)) throw new DtoError(name)
+  const rows = parseList(value.rows, guard, name)
+  const total = Number(value.total)
+  const page = Number(value.page)
+  const size = Number(value.size)
+  if (!Number.isFinite(total) || !Number.isFinite(page) || !Number.isFinite(size)) throw new DtoError(name)
+  return { rows, total, page, size }
+}
+
 /** 校验单对象响应。 */
 export function parseOne<T extends Row>(value: unknown, guard: DtoGuard<T>, name: string): T {
   if (!guard(value)) throw new DtoError(name)

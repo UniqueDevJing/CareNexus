@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   CalendarCheck,
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne } from '../lib/dto'
+import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne, parsePage } from '../lib/dto'
 import { asArray, asNumber, asObject, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { relationLabel } from '../console/labels'
@@ -130,15 +130,22 @@ export function PatientWorkstation() {
       })
   })
 
-  const registrations = useQuery({
+  const registrations = useInfiniteQuery({
     queryKey: ['patient-registrations', selectedProfileId],
     enabled: tab === 'visits',
-    queryFn: async () => parseList(await api.get<unknown>('/patient/registrations', selectedProfileId ? { patientId: selectedProfileId } : undefined), isRegistration, '挂号单')
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => parsePage(await api.get<unknown>('/patient/registrations', {
+      page: pageParam, size: 50, ...(selectedProfileId ? { patientId: selectedProfileId } : {})
+    }), isRegistration, '挂号单'),
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined)
   })
 
-  const bills = useQuery({
+  const bills = useInfiniteQuery({
     queryKey: ['patient-bills'],
-    queryFn: async () => parseList(await api.get<unknown>('/patient/payment/bills'), isBill, '账单')
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => parsePage(
+      await api.get<unknown>('/patient/payment/bills', { page: pageParam, size: 50 }), isBill, '账单'),
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined)
   })
 
   const balance = useQuery({
@@ -147,22 +154,26 @@ export function PatientWorkstation() {
     queryFn: async () => parseOne(await api.get<unknown>('/patient/payment/balance'), isBalance, '账户余额')
   })
 
-  const records = useQuery({
+  const records = useInfiniteQuery({
     queryKey: ['patient-records', selectedProfileId],
     enabled: tab === 'records',
-    queryFn: async () => parseList(await api.get<unknown>('/patient/records', selectedProfileId ? { patientId: selectedProfileId } : undefined), isMedicalRecord, '病历')
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => parsePage(await api.get<unknown>('/patient/records', {
+      page: pageParam, size: 50, ...(selectedProfileId ? { patientId: selectedProfileId } : {})
+    }), isMedicalRecord, '病历'),
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined)
   })
 
   const exams = useQuery({
     queryKey: ['patient-exams', selectedProfileId],
     enabled: tab === 'records',
-    queryFn: () => api.get<Row[]>('/patient/exam-orders', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+    queryFn: async () => parsePage<Row>(await api.get<unknown>('/patient/exam-orders', { page: 1, size: 50, ...(selectedProfileId ? { patientId: selectedProfileId } : {}) }), (v): v is Row => typeof v === 'object' && v !== null, '检查单').rows
   })
 
   const prescriptions = useQuery({
     queryKey: ['patient-rx', selectedProfileId],
     enabled: tab === 'records',
-    queryFn: () => api.get<Row[]>('/patient/prescriptions', selectedProfileId ? { patientId: selectedProfileId } : undefined)
+    queryFn: async () => parsePage<Row>(await api.get<unknown>('/patient/prescriptions', { page: 1, size: 50, ...(selectedProfileId ? { patientId: selectedProfileId } : {}) }), (v): v is Row => typeof v === 'object' && v !== null, '处方').rows
   })
 
   const suggestion = asObject(history.data?.suggestion)
@@ -400,8 +411,9 @@ export function PatientWorkstation() {
 
   const messages = asArray(history.data?.messages)
   const factRows = asArray(facts.data)
-  const regRows = asArray(registrations.data)
-  const billRows = asArray(bills.data)
+  const regRows = registrations.data?.pages.flatMap((p) => p.rows) ?? []
+  const billRows = bills.data?.pages.flatMap((p) => p.rows) ?? []
+  const recordRows = records.data?.pages.flatMap((p) => p.rows) ?? []
   const pendingBills = billRows.filter(b => asText(b.status) === 'UNPAID')
   const epStatus = asText(episode.data?.status, 'INTAKE')
   const curPhase = phaseIndex(epStatus)
@@ -857,6 +869,11 @@ export function PatientWorkstation() {
                     )
                   })
                 )}
+                {registrations.hasNextPage && (
+                  <Button variant="ghost" disabled={registrations.isFetchingNextPage} onClick={() => void registrations.fetchNextPage()}>
+                    {registrations.isFetchingNextPage ? '加载中…' : '加载更多挂号单'}
+                  </Button>
+                )}
               </div>
             </Panel>
 
@@ -924,6 +941,11 @@ export function PatientWorkstation() {
                     )
                   })
                 )}
+                {bills.hasNextPage && (
+                  <Button variant="ghost" disabled={bills.isFetchingNextPage} onClick={() => void bills.fetchNextPage()}>
+                    {bills.isFetchingNextPage ? '加载中…' : '加载更多账单'}
+                  </Button>
+                )}
               </div>
             </Panel>
           </div>
@@ -936,16 +958,21 @@ export function PatientWorkstation() {
               <div className="space-y-2 p-4">
                 {records.isError ? (
                   <ErrorState title="病历加载失败" onRetry={() => void records.refetch()} />
-                ) : asArray(records.data).length === 0 ? (
+                ) : recordRows.length === 0 ? (
                   <EmptyState title="暂无病历" />
                 ) : (
-                  asArray(records.data).map((rec, i) => (
+                  recordRows.map((rec, i) => (
                     <div key={i} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
                       <div className="font-semibold text-ink">{asText(rec.diagnosis, '门诊接诊')}</div>
                       <div className="text-ink-secondary">主诉：{asText(rec.chief_complaint)}</div>
                       <div className="text-ink-tertiary">医嘱：{asText(rec.treatment)}</div>
                     </div>
                   ))
+                )}
+                {records.hasNextPage && (
+                  <Button variant="ghost" disabled={records.isFetchingNextPage} onClick={() => void records.fetchNextPage()}>
+                    {records.isFetchingNextPage ? '加载中…' : '加载更多病历'}
+                  </Button>
                 )}
               </div>
             </Panel>
