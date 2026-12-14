@@ -514,14 +514,22 @@ public class AdminController {
     public Result<?> modelSave(@RequestBody Map<String, Object> body) {
         if (body.get("base_url") != null) validateProviderUrl(String.valueOf(body.get("base_url")));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
+        // api_key 加密落库（P1 数据层批）：传了非空且非脱敏值才更新，响应仍只回脱敏标记。
+        String apiKey = plainSensitive(body.get("api_key"));
         if (id == null) {
-            long newId = db.insert("INSERT INTO ai_model_config (name, provider, base_url, model, purpose, prompt_template, enabled, sort) "
-                    + "VALUES (:name,:provider,:base_url,:model,:purpose,:prompt_template,:enabled,:sort)", body);
+            Map<String, Object> params = new java.util.HashMap<>(body);
+            params.put("api_key", apiKey == null ? null : crypto.encrypt(apiKey));
+            long newId = db.insert("INSERT INTO ai_model_config (name, provider, base_url, model, api_key, purpose, prompt_template, enabled, sort) "
+                    + "VALUES (:name,:provider,:base_url,:model,:api_key,:purpose,:prompt_template,:enabled,:sort)", params);
             audit("AI_MODEL_CREATE", "ai_model_config:" + newId, String.valueOf(body.get("name")));
             return Result.ok(Map.of("id", newId));
         }
         db.update("UPDATE ai_model_config SET name=:name, provider=:provider, base_url=:base_url, model=:model, "
                 + "purpose=:purpose, prompt_template=:prompt_template, enabled=:enabled, sort=:sort WHERE id=:id", body);
+        if (apiKey != null) {
+            db.update("UPDATE ai_model_config SET api_key=:api_key WHERE id=:id",
+                    Map.of("api_key", crypto.encrypt(apiKey), "id", id));
+        }
         audit("AI_MODEL_UPDATE", "ai_model_config:" + id, String.valueOf(body.get("name")));
         return Result.ok();
     }

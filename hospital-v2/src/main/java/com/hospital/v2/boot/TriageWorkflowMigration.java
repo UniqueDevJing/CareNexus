@@ -111,13 +111,14 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         }
     }
 
-    /** 允许取消/过期后的同一时段重新预约，同时仍禁止两个相同状态的活动重复单。 */
+    /**
+     * 挂号唯一性已由 SchemaMigrationRunner 20261214.04 接管（生成列 active_key
+     * 活动状态唯一）。此处只清理最旧的 uk_reg_patient，不得再重建含 status 的
+     * uk_reg_patient_active，否则会与活动唯一键互相拆台。
+     */
     private void migrateRegistrationUniqueness() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             try { statement.execute("ALTER TABLE registration DROP INDEX uk_reg_patient"); } catch (SQLException ignored) { }
-            try { statement.execute("ALTER TABLE registration DROP INDEX uk_reg_patient_active"); } catch (SQLException ignored) { }
-            try { statement.execute("CREATE UNIQUE INDEX uk_reg_patient_active ON registration(patient_id, doctor_id, work_date, period, status)"); }
-            catch (SQLException ignored) { /* 已存在或旧数据库方言不支持时保持现有约束 */ }
         }
     }
 
