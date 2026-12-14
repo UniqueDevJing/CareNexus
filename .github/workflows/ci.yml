@@ -53,7 +53,16 @@ jobs:
         working-directory: hospital-v2
         env:
           RUN_ISOLATED_MYSQL_TEST: 'true'
+        # test 阶段含 JaCoCo report+check 覆盖率门禁（阈值见 pom.xml）
         run: mvn -B test
+      - name: Upload backend coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-coverage
+          path: hospital-v2/target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Package hospital-v2
         working-directory: hospital-v2
         run: mvn -B package -DskipTests
@@ -84,6 +93,16 @@ jobs:
       # 门禁：色彩单一来源 + 领域自检 13 条 + 数据契约 7 条
       - run: npm run guard
       - run: npm run test:domain
+      # vitest 单测 + 覆盖率门禁（范围/阈值见 vitest.config.ts）
+      - run: npm run test:unit
+      - name: Upload frontend coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-coverage
+          path: hospital-web-v3/coverage/
+          if-no-files-found: ignore
+          retention-days: 14
       - run: npm run build
       # 用本地已装的 playwright：npx 在本地没有时会去 registry 拉最新版，
       # 就会出现「CI 跑的浏览器版本和 package-lock 定的不是同一个」。
