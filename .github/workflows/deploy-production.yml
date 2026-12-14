@@ -302,8 +302,25 @@ jobs:
           mv "$release_dir/hospital-v2.jar" "$APP_DIR/hospital-v2.jar"
           mv "$release_dir/web" "$APP_DIR/carenexus-web"
 
+          # 失败诊断：回滚前抓取后端日志与服务状态到 Actions 日志，
+          # 否则 Activate 失败只有 exit code 1、无根因。脱敏：不打印 env，
+          # 日志中疑似密钥/令牌赋值统一打码。
+          diagnostics() {
+            echo '===== diagnostics: systemctl status hospital-v2 =====' >&2
+            systemctl status hospital-v2.service --no-pager -l 2>&1 | head -40 >&2 || true
+            echo '===== diagnostics: journalctl -u hospital-v2 (last 120) =====' >&2
+            journalctl -u hospital-v2.service -n 120 --no-pager 2>&1 \
+              | sed -E 's/((KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z_]*[=:])[[:graph:]]+/\1***/Ig' >&2 || true
+            echo '===== diagnostics: listening ports (80/443/18092) =====' >&2
+            ss -ltnp 2>/dev/null | grep -E ':(80|443|18092)[[:space:]]' >&2 || true
+            echo '===== diagnostics: nginx -t =====' >&2
+            nginx -t 2>&1 >&2 || true
+            echo '===== diagnostics end =====' >&2
+          }
+
           rollback() {
             set +e
+            diagnostics
             systemctl stop hospital-v2.service
             [ -e "$APP_DIR/hospital-v2.jar" ] && mv "$APP_DIR/hospital-v2.jar" "$release_dir/failed.jar"
             [ -e "$APP_DIR/carenexus-web" ] && mv "$APP_DIR/carenexus-web" "$release_dir/failed-web"
