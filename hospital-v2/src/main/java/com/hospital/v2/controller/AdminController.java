@@ -1,6 +1,7 @@
 package com.hospital.v2.controller;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.InputValidation;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.service.DashboardService;
@@ -201,6 +202,11 @@ public class AdminController {
     // ---- 通用 CRUD：科室 / 医生 / 排班 / 患者 / 症状标签 / 危急规则 ----
     @PostMapping("/departments/save")
     public Result<?> deptSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLengths(body, Map.of(
+                "name", InputValidation.limit("科室名称", 64),
+                "code", InputValidation.limit("科室编码", 32),
+                "description", InputValidation.limit("科室描述", 255),
+                "icon", InputValidation.limit("科室图标", 64)));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
             long newId = db.insert("INSERT INTO department (name, code, description, icon) "
@@ -215,6 +221,12 @@ public class AdminController {
 
     @PostMapping("/doctors/save")
     public Result<?> doctorSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLengths(body, Map.of(
+                "name", InputValidation.limit("医生姓名", 32),
+                "title", InputValidation.limit("医生职称", 32),
+                "specialty", InputValidation.limit("医生专长", 64),
+                "good_at", InputValidation.limit("擅长领域", 255)));
+        InputValidation.optionalPhone(body.get("phone"));
         body.put("dept", body.get("department_id") == null ? null : Long.valueOf(String.valueOf(body.get("department_id"))));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
@@ -360,6 +372,13 @@ public class AdminController {
 
     @PostMapping("/patients/save")
     public Result<?> patientSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLengths(body, Map.of(
+                "name", InputValidation.limit("患者姓名", 32),
+                "gender", InputValidation.limit("性别", 4),
+                "allergic_history", InputValidation.limit("过敏史", 255),
+                "past_history", InputValidation.limit("既往史", 255)));
+        InputValidation.optionalPhone(plainSensitive(body.get("phone")));
+        InputValidation.optionalIdCard(plainSensitive(body.get("id_card")));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         Map<String, Object> safe = new LinkedHashMap<>(body);
         protectSensitiveFields(body, safe);
@@ -383,6 +402,9 @@ public class AdminController {
 
     @PostMapping("/symptom-tags/save")
     public Result<?> tagSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLengths(body, Map.of(
+                "name", InputValidation.limit("症状标签名称", 64),
+                "description", InputValidation.limit("症状标签描述", 255)));
         body.put("dept", body.get("department_id") == null ? null : Long.valueOf(String.valueOf(body.get("department_id"))));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
@@ -398,6 +420,10 @@ public class AdminController {
 
     @PostMapping("/red-flags/save")
     public Result<?> flagSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLengths(body, Map.of(
+                "name", InputValidation.limit("红旗规则名称", 64),
+                "keywords", InputValidation.limit("红旗关键词", 255),
+                "advice", InputValidation.limit("红旗建议", 255)));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
             long newId = db.insert("INSERT INTO red_flag_rule (name, keywords, level, advice) "
@@ -420,6 +446,7 @@ public class AdminController {
 
     @PostMapping("/symptom-maps/save")
     public Result<?> mapSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLength("症状关键词", body.get("symptom_keyword"), 64);
         body.put("k", String.valueOf(body.get("symptom_keyword")));
         body.put("dept", Long.valueOf(String.valueOf(body.get("department_id"))));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
@@ -512,6 +539,14 @@ public class AdminController {
     // ---- AI 模型配置：保存 + 连通性测试 ----
     @PostMapping("/ai-models/save")
     public Result<?> modelSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLengths(body, Map.of(
+                "name", InputValidation.limit("模型名称", 64),
+                "provider", InputValidation.limit("模型服务商", 64),
+                "base_url", InputValidation.limit("模型服务地址", 768),
+                "model", InputValidation.limit("模型标识", 128),
+                "purpose", InputValidation.limit("模型用途", 32),
+                "prompt_template", InputValidation.limit("提示词模板", 8000),
+                "api_key", InputValidation.limit("API Key", 512)));
         if (body.get("base_url") != null) validateProviderUrl(String.valueOf(body.get("base_url")));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         // api_key 加密落库（P1 数据层批）：传了非空且非脱敏值才更新，响应仍只回脱敏标记。
@@ -604,6 +639,11 @@ public class AdminController {
     // ---- 工具中心：注册（新增/编辑） ----
     @PostMapping("/tools/save")
     public Result<?> toolSave(@RequestBody Map<String, Object> body) {
+        InputValidation.maxLengths(body, Map.of(
+                "tool_code", InputValidation.limit("工具编码", 64),
+                "name", InputValidation.limit("工具名称", 64),
+                "description", InputValidation.limit("工具描述", 255),
+                "param_schema", InputValidation.limit("工具参数模式", 8000)));
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         if (id == null) {
             long newId = db.insert("INSERT INTO mcp_tool (tool_code, name, description, param_schema, enabled, sort) "
@@ -678,6 +718,7 @@ public class AdminController {
     @PostMapping("/payment/refund")
     public Result<?> refund(@RequestBody Map<String, Object> body,
                             @AuthenticationPrincipal AuthPrincipal principal) {
+        InputValidation.maxLength("退费原因", body.get("reason"), 255);
         long billId = Long.parseLong(String.valueOf(body.get("billId")));
         String refundStatus = payments.refundBill(billId,
                 String.valueOf(body.getOrDefault("reason", "管理员退费")),

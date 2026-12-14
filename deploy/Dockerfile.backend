@@ -1,4 +1,5 @@
-FROM eclipse-temurin:21-jre-alpine
+# 钉具体小版本，避免 21-jre-alpine 浮动标签静默换底座；升级时改版本号并重跑验证
+FROM eclipse-temurin:21.0.13_9-jre-alpine
 WORKDIR /app
 COPY hospital-v2/target/hospital-v2.jar app.jar
 RUN addgroup -S carenexus && adduser -S carenexus -G carenexus

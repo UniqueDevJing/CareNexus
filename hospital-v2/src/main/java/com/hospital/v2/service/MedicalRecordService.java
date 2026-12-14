@@ -2,6 +2,7 @@ package com.hospital.v2.service;
 
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.common.ColloquialSymptomNormalizer;
+import com.hospital.v2.common.InputValidation;
 import com.hospital.v2.dao.Db;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,8 @@ public class MedicalRecordService {
         Long id = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         Map<String, Object> m = new LinkedHashMap<>(body);
         for (String segment : SEGMENTS) m.putIfAbsent(segment, "");
+        // 七段正文统一上限（与更正说明 8000 对齐），超限明确 400 而非落库失败。
+        for (String segment : SEGMENTS) InputValidation.maxLength("病历段落（" + segment + "）", m.get(segment), 8000);
         long registrationId = requiredId(body, "registration_id");
         long patientId = requiredId(body, "patient_id");
         long doctorId = requiredId(body, "doctor_id");

@@ -2,7 +2,7 @@
 # For production fail-closed deployment, use deploy/docker-compose.yml with explicit .env secrets.
 services:
   mysql:
-    image: mysql:8.0
+    image: mysql:8.0.46
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-carenexus_local_root}

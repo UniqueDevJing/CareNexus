@@ -33,11 +33,13 @@ export function FrontdeskWorkstation() {
 
   const doctors = useQuery({
     queryKey: ['frontdesk-doctors'],
+    enabled: tab === 'schedule',
     queryFn: () => api.get<Row[]>('/frontdesk/doctors')
   })
 
   const load = useQuery({
     queryKey: ['frontdesk-load'],
+    enabled: tab === 'schedule',
     queryFn: () => api.get<Row[]>('/frontdesk/schedule/load')
   })
 

@@ -210,6 +210,7 @@ public class DoctorController {
     public Result<?> suspendSchedule(@RequestParam long scheduleId,
                                      @RequestParam(defaultValue = "医生临时急会诊/突发停诊") String reason,
                                      @AuthenticationPrincipal AuthPrincipal principal) {
+        com.hospital.v2.common.InputValidation.maxLength("停诊原因", reason, 255);
         long doctorId = currentUser.doctorId(principal, null);
         Map<String, Object> sched = db.queryOne(
                 "SELECT id, doctor_id, department_id, work_date, period FROM doctor_schedule WHERE id=:id FOR UPDATE",

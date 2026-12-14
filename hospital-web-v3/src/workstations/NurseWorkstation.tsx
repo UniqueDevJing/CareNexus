@@ -26,6 +26,7 @@ export function NurseWorkstation() {
 
   const pharmacy = useQuery({
     queryKey: ['nurse-pharmacy'],
+    enabled: tab === 'pharmacy',
     queryFn: () => api.get<Row[]>('/nurse/pharmacy/queue')
   })
 
@@ -36,6 +37,7 @@ export function NurseWorkstation() {
 
   const exams = useQuery({
     queryKey: ['nurse-exams'],
+    enabled: tab === 'exams',
     queryFn: () => api.get<Row[]>('/nurse/exam-orders/queue')
   })
 

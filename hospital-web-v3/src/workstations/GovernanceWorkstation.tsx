@@ -31,16 +31,19 @@ export function GovernanceWorkstation() {
 
   const rules = useQuery({
     queryKey: ['clinical-rules'],
+    enabled: tab === 'rules',
     queryFn: () => api.get<Row>('/clinical/rules')
   })
 
   const evidence = useQuery({
     queryKey: ['clinical-evidence'],
+    enabled: tab === 'evidence',
     queryFn: () => api.get<Row>('/clinical/evidence')
   })
 
   const quality = useQuery({
     queryKey: ['clinical-quality'],
+    enabled: tab === 'quality',
     queryFn: async () => {
       const data = await api.get<Row>('/clinical/quality')
       // 待复核队列是分诊建议行，套 DTO guard 校验，结构漂移进错误态而非空队列

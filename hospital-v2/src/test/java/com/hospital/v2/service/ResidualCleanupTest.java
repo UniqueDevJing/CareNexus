@@ -60,12 +60,12 @@ class ResidualCleanupTest {
         long red = suggestion(1, 1L);
         String date = LocalDate.now().plusDays(3).toString();
         assertThrows(BizException.class,
-                () -> waitlist.join(1L, red, 1L, 1L, date, "AM", 1),
+                () -> waitlist.join(1L, red, 1L, 1L, date, "AM"),
                 "红旗不得候补普通门诊");
         assertThrows(BizException.class, () -> registrations.register(red, 1L),
                 "红旗不得挂普通门诊");
         assertThrows(BizException.class,
-                () -> waitlist.join(1L, null, 1L, 1L, date, "AM", 1),
+                () -> waitlist.join(1L, null, 1L, 1L, date, "AM"),
                 "候补必须绑定已确认分诊建议");
     }
 

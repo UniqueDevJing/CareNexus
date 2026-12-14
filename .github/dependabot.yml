@@ -1,0 +1,33 @@
+# 依赖更新自动化：每周开 PR，由 CI（后端测试 + 前端 build/e2e）把关后再合并。
+# 分组策略：patch/minor 合并成一个 PR 减少噪音；major 单独开 PR 逐个评估破坏性变更。
+version: 2
+updates:
+  # 前端 npm 依赖（hospital-web-v3/package.json + package-lock.json）
+  - package-ecosystem: npm
+    directory: /hospital-web-v3
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  # 后端 Maven 依赖（hospital-v2/pom.xml；Spring Boot parent 的 major 升级需人工评估）
+  - package-ecosystem: maven
+    directory: /hospital-v2
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-patch:
+        update-types: [minor, patch]
+
+  # GitHub Actions：workflow 里已钉 SHA，Dependabot 会同步更新 SHA 与版本注释
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5

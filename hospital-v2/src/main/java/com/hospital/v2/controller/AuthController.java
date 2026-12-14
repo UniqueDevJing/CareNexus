@@ -1,6 +1,7 @@
 package com.hospital.v2.controller;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.InputValidation;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.security.AuthPrincipal;
@@ -24,6 +25,13 @@ import java.nio.charset.StandardCharsets;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+    /**
+     * 用户不存在时用于等时校验的预生成 BCrypt 哈希（随机口令，cost 与默认编码器一致）。
+     * 保证“账号不存在”与“密码错误”两条路径都执行一次完整的 BCrypt matches，
+     * 消除可用于枚举账号的响应时序差；校验结果恒被丢弃。
+     */
+    static final String DUMMY_PASSWORD_HASH =
+            "$2a$10$8VYlbEcdpcYwumfEzniACuT4SM/PN8ofpgajMtkhwX5isxohDOqcC";
     private final Db db;
     private final PasswordEncoder passwords;
     private final TokenService tokens;
@@ -49,11 +57,17 @@ public class AuthController {
     public Result<?> login(@RequestBody Map<String, Object> body, HttpServletResponse response) {
         String username = text(body.get("username"));
         String password = text(body.get("password"));
-        Map<String, Object> row = db.queryOne(
+        // 超长凭据不查库、不进审计原文，但仍走 dummy 校验保持时序与错误口径一致。
+        boolean oversized = username.length() > 64 || password.length() > 128;
+        Map<String, Object> row = oversized ? null : db.queryOne(
                 "SELECT id,username,password,real_name,role,token_version,must_change_password FROM user_account WHERE username=:u",
                 Map.of("u", username));
-        if (row == null || !passwords.matches(password, String.valueOf(row.get("password")))) {
-            audit(username.isBlank() ? "anonymous" : username, "LOGIN_FAILED", "account:" + username,
+        // 账号不存在（含超长）时对 dummy 哈希做等时 BCrypt 校验，防时序枚举。
+        String storedHash = row == null ? DUMMY_PASSWORD_HASH : String.valueOf(row.get("password"));
+        boolean passwordMatches = passwords.matches(password, storedHash);
+        if (row == null || !passwordMatches) {
+            String auditName = username.isBlank() || oversized ? "anonymous" : username;
+            audit(auditName, "LOGIN_FAILED", "account:" + auditName,
                     "reason=invalid_credentials");
             throw new BizException("用户名或密码错误");
         }
@@ -79,6 +93,10 @@ public class AuthController {
             throw new BizException("密码需为 8-72 个字符且 UTF-8 字节数不超过 72");
         }
         if (name.isBlank() || name.length() > 32) throw new BizException("请填写有效姓名");
+        // 手机号/身份证可选，但填写时必须格式正确，避免脏数据加密落库后无法纠正。
+        InputValidation.optionalPhone(body.get("phone"));
+        InputValidation.optionalIdCard(body.get("id_card"));
+        InputValidation.maxLength("性别", body.get("gender"), 4);
         if (db.queryOne("SELECT id FROM user_account WHERE username=:u", Map.of("u", username)) != null) {
             throw new BizException("用户名已存在");
         }

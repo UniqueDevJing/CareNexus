@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   Send,
   ShieldAlert,
   Sparkles,
+  Square,
   UserPlus,
   Users,
   X
@@ -77,6 +78,7 @@ export function PatientWorkstation() {
   const [chatInput, setChatInput] = useState('')
   const [streamingText, setStreamingText] = useState('')
   const [streaming, setStreaming] = useState(false)
+  const streamAbortRef = useRef<AbortController | null>(null)
   const [liveSteps, setLiveSteps] = useState<Array<{ phase: string; label: string }>>([])
   const [newProfileOpen, setNewProfileOpen] = useState(false)
   // 高风险动作二次确认：退号目标与模拟充值，确认后才 mutate
@@ -130,6 +132,7 @@ export function PatientWorkstation() {
 
   const registrations = useQuery({
     queryKey: ['patient-registrations', selectedProfileId],
+    enabled: tab === 'visits',
     queryFn: async () => parseList(await api.get<unknown>('/patient/registrations', selectedProfileId ? { patientId: selectedProfileId } : undefined), isRegistration, '挂号单')
   })
 
@@ -140,21 +143,25 @@ export function PatientWorkstation() {
 
   const balance = useQuery({
     queryKey: ['patient-balance'],
+    enabled: tab === 'visits',
     queryFn: async () => parseOne(await api.get<unknown>('/patient/payment/balance'), isBalance, '账户余额')
   })
 
   const records = useQuery({
     queryKey: ['patient-records', selectedProfileId],
+    enabled: tab === 'records',
     queryFn: async () => parseList(await api.get<unknown>('/patient/records', selectedProfileId ? { patientId: selectedProfileId } : undefined), isMedicalRecord, '病历')
   })
 
   const exams = useQuery({
     queryKey: ['patient-exams', selectedProfileId],
+    enabled: tab === 'records',
     queryFn: () => api.get<Row[]>('/patient/exam-orders', selectedProfileId ? { patientId: selectedProfileId } : undefined)
   })
 
   const prescriptions = useQuery({
     queryKey: ['patient-rx', selectedProfileId],
+    enabled: tab === 'records',
     queryFn: () => api.get<Row[]>('/patient/prescriptions', selectedProfileId ? { patientId: selectedProfileId } : undefined)
   })
 
@@ -210,13 +217,15 @@ export function PatientWorkstation() {
     setStreaming(true)
     setStreamingText('')
     setLiveSteps([{ phase: 'init', label: '正在连接导诊智能体…' }])
+    const controller = new AbortController()
+    streamAbortRef.current = controller
     try {
       const sid = await ensureSessionId()
       await api.stream(
         '/patient/chat',
         { sessionId: sid, msg: trimmed },
         token => setStreamingText(prev => prev + token),
-        undefined,
+        controller.signal,
         false,
         (event, data) => {
           if (event === 'step') {
@@ -234,12 +243,21 @@ export function PatientWorkstation() {
       await qc.invalidateQueries({ queryKey: ['patient-facts'] })
       await qc.invalidateQueries({ queryKey: ['patient-episode'] })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '对话发送失败')
+      // 用户点「停止生成」主动中断：已生成的部分保留在对话区，不按失败提示
+      if (controller.signal.aborted) {
+        toast.info('已停止生成，可修改描述后重新发送')
+      } else {
+        toast.error(err instanceof Error ? err.message : '对话发送失败')
+      }
     } finally {
+      streamAbortRef.current = null
       setStreaming(false)
-      setStreamingText('')
+      // 主动停止时保留部分文本；正常完成则由 history 刷新接管，清掉流式草稿
+      if (!controller.signal.aborted) setStreamingText('')
     }
   }
+
+  const stopStreaming = () => streamAbortRef.current?.abort()
 
   const runTriage = useMutation({
     mutationFn: async () => {
@@ -609,10 +627,17 @@ export function PatientWorkstation() {
                       disabled={isLocked || streaming}
                       placeholder={isLocked ? '本次预问诊已生成分诊建议，请点击上方“开始新咨询”' : '请描述哪里不舒服、持续多久、有无发热或药物过敏…'}
                     />
-                    <Button type="submit" variant="primary" disabled={isLocked || streaming || !chatInput.trim()} loading={streaming}>
-                      <Send className="h-3.5 w-3.5" />
-                      发送
-                    </Button>
+                    {streaming ? (
+                      <Button type="button" variant="critical" onClick={stopStreaming}>
+                        <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                        停止生成
+                      </Button>
+                    ) : (
+                      <Button type="submit" variant="primary" disabled={isLocked || !chatInput.trim()}>
+                        <Send className="h-3.5 w-3.5" />
+                        发送
+                      </Button>
+                    )}
                   </form>
                 </div>
               </Panel>

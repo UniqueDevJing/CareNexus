@@ -2,6 +2,7 @@ package com.hospital.v2.controller;
 
 import com.hospital.v2.common.Result;
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.InputValidation;
 import com.hospital.v2.domain.TriageResult;
 import com.hospital.v2.service.AgentEvidenceService;
 import com.hospital.v2.service.MedicalRecordService;
@@ -175,6 +176,8 @@ public class PatientController {
         long episodeId = Long.parseLong(String.valueOf(body.get("episodeId")));
         String outcome = String.valueOf(body.getOrDefault("outcome", "IMPROVING"));
         String note = body.get("note") == null ? "" : String.valueOf(body.get("note"));
+        InputValidation.maxLength("随访结果", outcome, 32);
+        InputValidation.maxLength("随访备注", note, 1000);
         audit(principal, "FOLLOW_UP_SUBMITTED", "episode:" + episodeId, "outcome=" + outcome);
         return Result.ok(episodes.submitFollowUp(episodeId, patientId, outcome, note));
     }
@@ -188,6 +191,8 @@ public class PatientController {
         long episodeId = Long.parseLong(String.valueOf(body.get("episodeId")));
         String fileName = body.get("fileName") == null ? "" : String.valueOf(body.get("fileName"));
         String note = body.get("note") == null ? "" : String.valueOf(body.get("note"));
+        InputValidation.maxLength("文件名", fileName, 255);
+        InputValidation.maxLength("附件附注", note, 2000);
         audit(principal, "ATTACHMENT_ANALYZED", "episode:" + episodeId, "file=" + fileName);
         return Result.ok(facts.analyzeAttachment(episodeId, patientId, fileName, note));
     }
@@ -608,8 +613,8 @@ public class PatientController {
         Long doctorId = body.get("doctorId") instanceof Number n ? n.longValue() : null;
         String workDate = String.valueOf(body.get("workDate"));
         String period = String.valueOf(body.get("period"));
-        int priority = body.get("priority") instanceof Number n ? n.intValue() : 1;
-        return Result.ok(waitlist.join(ownPatientId, suggestionId, departmentId, doctorId, workDate, period, priority));
+        // priority 由服务端按分诊紧急度决定，客户端传入值一律忽略（兼容旧前端传参）。
+        return Result.ok(waitlist.join(ownPatientId, suggestionId, departmentId, doctorId, workDate, period));
     }
 
     /** 患者主动取消候补。 */
@@ -738,6 +743,12 @@ public class PatientController {
         String relation = textOrNull(body.get("relation"));
         if (relation == null) relation = "OTHER";
         String gender = textOrNull(body.get("gender"));
+        InputValidation.maxLength("关系", relation, 16);
+        InputValidation.maxLength("性别", gender, 4);
+        InputValidation.maxLength("过敏史", body.get("allergic_history"), 255);
+        InputValidation.maxLength("既往史", body.get("past_history"), 255);
+        InputValidation.optionalPhone(body.get("phone"));
+        InputValidation.optionalIdCard(body.get("id_card"));
         Integer age = body.get("age") == null || String.valueOf(body.get("age")).isBlank()
                 ? null : Integer.parseInt(String.valueOf(body.get("age")));
         if (age != null && (age < 0 || age > 130)) throw new BizException("年龄范围必须在 0-130 之间");
@@ -799,6 +810,18 @@ public class PatientController {
                                  @AuthenticationPrincipal AuthPrincipal principal) {
         Long requested = body.get("id") == null ? null : Long.valueOf(String.valueOf(body.get("id")));
         long id = currentUser.patientId(principal, requested);
+        InputValidation.maxLengths(body, Map.of(
+                "name", InputValidation.limit("姓名", 32),
+                "gender", InputValidation.limit("性别", 4),
+                "allergic_history", InputValidation.limit("过敏史", 255),
+                "past_history", InputValidation.limit("既往史", 255)));
+        if (body.get("age") != null && !String.valueOf(body.get("age")).isBlank()) {
+            int age = Integer.parseInt(String.valueOf(body.get("age")));
+            if (age < 0 || age > 130) throw new BizException("年龄范围必须在 0-130 之间");
+        }
+        // 脱敏回显值（含 *）不是新录入，不做格式校验；plainSensitive 已将其识别为未修改。
+        InputValidation.optionalPhone(plainSensitive(body.get("phone")));
+        InputValidation.optionalIdCard(plainSensitive(body.get("id_card")));
         Map<String, Object> safe = new LinkedHashMap<>(body);
         safe.put("id", id);
         String phone = plainSensitive(body.get("phone"));
