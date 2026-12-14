@@ -20,7 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <maven.compiler.release>21</maven.compiler.release>
-        <langchain4j.version>1.15.0</langchain4j.version>
+        <langchain4j.version>1.25.0</langchain4j.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jar.name>hospital-v2</jar.name>
     </properties>
