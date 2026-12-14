@@ -1,6 +1,7 @@
 package com.hospital.v2.controller;
 
 import com.hospital.v2.common.BizException;
+import com.hospital.v2.common.Pagination;
 import com.hospital.v2.common.Result;
 import com.hospital.v2.security.AuthPrincipal;
 import com.hospital.v2.security.CurrentUserService;
@@ -26,8 +27,13 @@ public class PaymentController {
     @GetMapping("/bills")
     public Result<?> bills(@RequestParam(required = false) String status,
                            @RequestParam(required = false) Long patientId,
+                           @RequestParam(required = false) Integer page,
+                           @RequestParam(required = false) Integer size,
                            @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(payments.listBillsByPatient(currentUser.patientId(principal, patientId), status));
+        long ownPatientId = currentUser.patientId(principal, patientId);
+        return Result.ok(Pagination.requested(page, size)
+                ? payments.listBillsByPatient(ownPatientId, status, Pagination.of(page, size))
+                : payments.listBillsByPatient(ownPatientId, status));
     }
 
     @GetMapping("/bills/{billId}")
