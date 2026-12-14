@@ -1,17 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  AlertTriangle,
-  Calendar,
-  CheckCircle2,
-  ClipboardList,
-  FileCheck2,
-  FlaskConical,
-  Pill,
-  Search,
-  Sparkles,
-  Stethoscope
-} from 'lucide-react'
+import { AlertTriangle, Calendar, CheckCircle2, ClipboardList, FileCheck2, FlaskConical, Pill, Search, Sparkles, Stethoscope } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
@@ -19,7 +8,24 @@ import { isAgentTask, isMedicalRecord, isRegistration, isSlot, parseList, parseO
 import { asArray, asNumber, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  LoadingState,
+  Panel,
+  PanelHeader,
+  Select,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea
+} from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
@@ -225,11 +231,12 @@ export function DoctorWorkstation() {
   })
 
   const amendRecord = useMutation({
-    mutationFn: () => api.post('/doctor/record/amend', {
-      recordId,
-      reason: '门诊补充说明',
-      content: amendText
-    }),
+    mutationFn: () =>
+      api.post('/doctor/record/amend', {
+        recordId,
+        reason: '门诊补充说明',
+        content: amendText
+      }),
     onSuccess: () => {
       setAmendText('')
       qc.invalidateQueries({ queryKey: ['doctor-record', selectedRegId] })
@@ -245,11 +252,11 @@ export function DoctorWorkstation() {
       const fee = Number(examForm.fee)
       if (!Number.isFinite(fee) || fee <= 0) throw new Error('检查费用必填且必须大于 0')
       return api.post('/doctor/exam-orders', {
-      registrationId: selectedRegId,
-      patientId,
-      itemName: examForm.itemName,
-      itemCode: examForm.itemType,
-      fee
+        registrationId: selectedRegId,
+        patientId,
+        itemName: examForm.itemName,
+        itemCode: examForm.itemType,
+        fee
       })
     },
     onSuccess: () => {
@@ -290,10 +297,11 @@ export function DoctorWorkstation() {
 
   const resolveTask = useMutation({
     // 后端 ManualReviewService.resolve 收 suggestionId + action；红旗只能升级急诊处置
-    mutationFn: (task: Row) => api.post('/doctor/agent-tasks/resolve', {
-      suggestionId: asNumber(task.suggestion_id),
-      action: asNumber(task.red_flag) === 1 ? 'ESCALATE' : 'CONFIRM'
-    }),
+    mutationFn: (task: Row) =>
+      api.post('/doctor/agent-tasks/resolve', {
+        suggestionId: asNumber(task.suggestion_id),
+        action: asNumber(task.red_flag) === 1 ? 'ESCALATE' : 'CONFIRM'
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['doctor-agent-tasks'] })
       toast.success('已处理 AI 协同接管任务')
@@ -339,9 +347,7 @@ export function DoctorWorkstation() {
                 </Badge>
                 <Badge tone="signal">{asText(activeReg.department_name ?? activeReg.department, '未分科')}</Badge>
                 <Badge tone={isDone ? 'verified' : 'caution'}>{humanStatus(asText(activeReg.status))}</Badge>
-                {asText(activeReg.status) === 'PAID' ? (
-                  <Badge tone="caution">待患者到院签到后方可归档病历</Badge>
-                ) : null}
+                {asText(activeReg.status) === 'PAID' ? <Badge tone="caution">待患者到院签到后方可归档病历</Badge> : null}
               </div>
               {clinicalText(activeReg.allergic_history) ? (
                 <Badge tone="critical">
@@ -353,13 +359,9 @@ export function DoctorWorkstation() {
                 // 空值只代表未记录，不能渲染成已核验的无过敏
                 <Badge tone="caution">过敏史未记录</Badge>
               )}
-              {asNumber(activeReg.red_flag) === 1 ? (
-                <Badge tone="critical">急诊红旗患者</Badge>
-              ) : null}
+              {asNumber(activeReg.red_flag) === 1 ? <Badge tone="critical">急诊红旗患者</Badge> : null}
             </div>
-            <div className="text-[11px] text-ink-tertiary tabular-nums">
-              挂号单 #{asText(activeReg.registration_id)}
-            </div>
+            <div className="text-[11px] text-ink-tertiary tabular-nums">挂号单 #{asText(activeReg.registration_id)}</div>
           </div>
           {asRawText(activeReg.present_illness_draft) ? (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-agent-line bg-agent-wash/40 px-3 py-1.5 text-xs">
@@ -402,15 +404,14 @@ export function DoctorWorkstation() {
               <div className="flex gap-1.5">
                 <div className="relative flex-1">
                   <Search className="absolute top-2 left-2 h-3.5 w-3.5 text-ink-faint" />
-                  <Input
-                    aria-label="搜索患者姓名或主诉"
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder="姓名或主诉…"
-                    className="pl-7"
-                  />
+                  <Input aria-label="搜索患者姓名或主诉" value={search} onChange={e => setSearch(e.target.value)} placeholder="姓名或主诉…" className="pl-7" />
                 </div>
-                <Select aria-label="接诊状态筛选" value={filterStatus} onChange={e => setFilterStatus(e.target.value as 'ALL' | 'PAID' | 'DONE')} className="w-24">
+                <Select
+                  aria-label="接诊状态筛选"
+                  value={filterStatus}
+                  onChange={e => setFilterStatus(e.target.value as 'ALL' | 'PAID' | 'DONE')}
+                  className="w-24"
+                >
                   <option value="ALL">全部</option>
                   <option value="PAID">待接诊</option>
                   <option value="DONE">已结诊</option>
@@ -435,20 +436,14 @@ export function DoctorWorkstation() {
                         onClick={() => setSelectedRegId(rid)}
                         className={cn(
                           'w-full rounded border p-2.5 text-left transition-colors cursor-pointer',
-                          active
-                            ? 'border-signal bg-signal-wash/60'
-                            : 'border-line bg-surface hover:bg-hover'
+                          active ? 'border-signal bg-signal-wash/60' : 'border-line bg-surface hover:bg-hover'
                         )}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-xs font-semibold text-ink">{asText(r.patient_name)}</span>
-                          <Badge tone={asText(r.status) === 'DONE' ? 'verified' : 'signal'}>
-                            {humanStatus(asText(r.status))}
-                          </Badge>
+                          <Badge tone={asText(r.status) === 'DONE' ? 'verified' : 'signal'}>{humanStatus(asText(r.status))}</Badge>
                         </div>
-                        <div className="mt-1 truncate text-[11px] text-ink-tertiary">
-                          {asText(r.chief_complaint, '待完善主诉')}
-                        </div>
+                        <div className="mt-1 truncate text-[11px] text-ink-tertiary">{asText(r.chief_complaint, '待完善主诉')}</div>
                       </button>
                     )
                   })}
@@ -458,10 +453,7 @@ export function DoctorWorkstation() {
           </Panel>
 
           <Panel>
-            <PanelHeader
-              title="AI 接管待办任务"
-              action={<Badge tone="ai">{agentTasks.isError ? '加载失败' : asArray(agentTasks.data).length}</Badge>}
-            />
+            <PanelHeader title="AI 接管待办任务" action={<Badge tone="ai">{agentTasks.isError ? '加载失败' : asArray(agentTasks.data).length}</Badge>} />
             <div className="space-y-2 p-3">
               {agentTasks.isLoading ? (
                 <LoadingState />
@@ -477,10 +469,14 @@ export function DoctorWorkstation() {
                 asArray(agentTasks.data).map(t => (
                   <div key={asNumber(t.task_id)} className="rounded border border-line bg-raised p-2.5 text-xs space-y-1.5">
                     <div className="font-medium text-ink">{asText(t.title ?? t.task_type, '未命名协同任务')}</div>
-                    <div className="text-[11px] text-ink-tertiary">
-                      {asText(t.description ?? t.detail ?? t.payload_json, '任务详情未填写')}
-                    </div>
-                    <Button size="xs" variant="primary" disabled={!asNumber(t.suggestion_id)} loading={resolveTask.isPending} onClick={() => resolveTask.mutate(t)}>
+                    <div className="text-[11px] text-ink-tertiary">{asText(t.description ?? t.detail ?? t.payload_json, '任务详情未填写')}</div>
+                    <Button
+                      size="xs"
+                      variant="primary"
+                      disabled={!asNumber(t.suggestion_id)}
+                      loading={resolveTask.isPending}
+                      onClick={() => resolveTask.mutate(t)}
+                    >
                       {asNumber(t.red_flag) === 1 ? '升级急诊处置' : '确认接管'}
                     </Button>
                   </div>
@@ -518,27 +514,67 @@ export function DoctorWorkstation() {
                   <>
                     <div className="grid gap-3">
                       <Field label="主诉">
-                        <Input aria-label="主诉" disabled={isDone} value={emr.chief_complaint} onChange={e => setEmr(p => ({ ...p, chief_complaint: e.target.value }))} />
+                        <Input
+                          aria-label="主诉"
+                          disabled={isDone}
+                          value={emr.chief_complaint}
+                          onChange={e => setEmr(p => ({ ...p, chief_complaint: e.target.value }))}
+                        />
                       </Field>
                       <Field label="现病史">
-                        <Textarea aria-label="现病史" rows={3} disabled={isDone} value={emr.present_illness} onChange={e => setEmr(p => ({ ...p, present_illness: e.target.value }))} />
+                        <Textarea
+                          aria-label="现病史"
+                          rows={3}
+                          disabled={isDone}
+                          value={emr.present_illness}
+                          onChange={e => setEmr(p => ({ ...p, present_illness: e.target.value }))}
+                        />
                       </Field>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="既往史">
-                          <Input aria-label="既往史" disabled={isDone} value={emr.past_history} onChange={e => setEmr(p => ({ ...p, past_history: e.target.value }))} />
+                          <Input
+                            aria-label="既往史"
+                            disabled={isDone}
+                            value={emr.past_history}
+                            onChange={e => setEmr(p => ({ ...p, past_history: e.target.value }))}
+                          />
                         </Field>
                         <Field label="过敏史">
-                          <Input aria-label="过敏史" disabled={isDone} value={emr.allergy_history} onChange={e => setEmr(p => ({ ...p, allergy_history: e.target.value }))} />
+                          <Input
+                            aria-label="过敏史"
+                            disabled={isDone}
+                            value={emr.allergy_history}
+                            onChange={e => setEmr(p => ({ ...p, allergy_history: e.target.value }))}
+                          />
                         </Field>
                       </div>
                       <Field label="辅助检查">
-                        <Textarea aria-label="辅助检查" rows={2} disabled={isDone} value={emr.assistant_exam} onChange={e => setEmr(p => ({ ...p, assistant_exam: e.target.value }))} />
+                        <Textarea
+                          aria-label="辅助检查"
+                          rows={2}
+                          disabled={isDone}
+                          value={emr.assistant_exam}
+                          onChange={e => setEmr(p => ({ ...p, assistant_exam: e.target.value }))}
+                        />
                       </Field>
                       <Field label="临床初步诊断" required>
-                        <Input aria-label="临床初步诊断" required disabled={isDone} value={emr.diagnosis} onChange={e => setEmr(p => ({ ...p, diagnosis: e.target.value }))} placeholder="如：急性上呼吸道感染" />
+                        <Input
+                          aria-label="临床初步诊断"
+                          required
+                          disabled={isDone}
+                          value={emr.diagnosis}
+                          onChange={e => setEmr(p => ({ ...p, diagnosis: e.target.value }))}
+                          placeholder="如：急性上呼吸道感染"
+                        />
                       </Field>
                       <Field label="处理意见与医嘱">
-                        <Textarea aria-label="处理意见与医嘱" rows={2} disabled={isDone} value={emr.treatment} onChange={e => setEmr(p => ({ ...p, treatment: e.target.value }))} />
+                        <Textarea
+                          aria-label="处理意见与医嘱"
+                          rows={2}
+                          disabled={isDone}
+                          value={emr.treatment}
+                          onChange={e => setEmr(p => ({ ...p, treatment: e.target.value }))}
+                        />
                       </Field>
                     </div>
 
@@ -547,10 +583,22 @@ export function DoctorWorkstation() {
                         <Button onClick={() => saveRecord.mutate()} loading={saveRecord.isPending}>
                           保存草稿
                         </Button>
-                        <Button variant="primary" disabled={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment)} title={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment) ? '签署归档前必须填写临床初步诊断与处理意见' : undefined} onClick={() => setSubmitOpen(true)} loading={submitRecord.isPending}>
+                        <Button
+                          variant="primary"
+                          disabled={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment)}
+                          title={!clinicalText(emr.diagnosis) || !clinicalText(emr.treatment) ? '签署归档前必须填写临床初步诊断与处理意见' : undefined}
+                          onClick={() => setSubmitOpen(true)}
+                          loading={submitRecord.isPending}
+                        >
                           签署归档
                         </Button>
-                        <Button variant="verified" disabled={!clinicalText(emr.diagnosis)} title={!clinicalText(emr.diagnosis) ? '填写临床初步诊断后方可结诊' : undefined} onClick={() => setFinishOpen(true)} loading={finishVisit.isPending}>
+                        <Button
+                          variant="verified"
+                          disabled={!clinicalText(emr.diagnosis)}
+                          title={!clinicalText(emr.diagnosis) ? '填写临床初步诊断后方可结诊' : undefined}
+                          onClick={() => setFinishOpen(true)}
+                          loading={finishVisit.isPending}
+                        >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           完成接诊
                         </Button>
@@ -562,7 +610,12 @@ export function DoctorWorkstation() {
                       <div className="space-y-2 rounded border border-line bg-raised p-3">
                         <div className="text-xs font-semibold text-ink">病历已归档 · 追加修订附注</div>
                         <div className="flex gap-2">
-                          <Input aria-label="病历修订附注" value={amendText} onChange={e => setAmendText(e.target.value)} placeholder="填写补充说明或随访修正…" />
+                          <Input
+                            aria-label="病历修订附注"
+                            value={amendText}
+                            onChange={e => setAmendText(e.target.value)}
+                            placeholder="填写补充说明或随访修正…"
+                          />
                           <Button variant="primary" disabled={!amendText.trim()} onClick={() => amendRecord.mutate()} loading={amendRecord.isPending}>
                             追加附注
                           </Button>
@@ -591,9 +644,26 @@ export function DoctorWorkstation() {
                           <option value="IMAGING">影像 (IMAGING)</option>
                           <option value="ECG">心电/功能</option>
                         </Select>
-                        <Input aria-label="检查项目名称" className="sm:col-span-2" value={examForm.itemName} onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))} placeholder="检查项目名称" />
-                        <Input value={examForm.fee} onChange={e => setExamForm(f => ({ ...f, fee: e.target.value }))} placeholder="费用（必填，>0）" aria-label="检查费用" inputMode="decimal" />
-                        <Button variant="primary" disabled={isDone || !examForm.itemType || !examForm.itemName.trim() || !(Number(examForm.fee) > 0)} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
+                        <Input
+                          aria-label="检查项目名称"
+                          className="sm:col-span-2"
+                          value={examForm.itemName}
+                          onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))}
+                          placeholder="检查项目名称"
+                        />
+                        <Input
+                          value={examForm.fee}
+                          onChange={e => setExamForm(f => ({ ...f, fee: e.target.value }))}
+                          placeholder="费用（必填，>0）"
+                          aria-label="检查费用"
+                          inputMode="decimal"
+                        />
+                        <Button
+                          variant="primary"
+                          disabled={isDone || !examForm.itemType || !examForm.itemName.trim() || !(Number(examForm.fee) > 0)}
+                          onClick={() => orderExam.mutate()}
+                          loading={orderExam.isPending}
+                        >
                           开立检查
                         </Button>
                       </div>
@@ -604,15 +674,17 @@ export function DoctorWorkstation() {
                           { itemType: 'LAB', itemName: '生化全套' },
                           { itemType: 'ECG', itemName: '心电图' }
                         ].map(q => (
-                          <Button key={q.itemName} size="xs" onClick={() => setExamForm(f => ({ ...f, ...q }))}>{q.itemName}</Button>
+                          <Button key={q.itemName} size="xs" onClick={() => setExamForm(f => ({ ...f, ...q }))}>
+                            {q.itemName}
+                          </Button>
                         ))}
                       </div>
-                      {examOrders.isError ? (
-                        <ErrorState title="检查单加载失败" onRetry={() => void examOrders.refetch()} />
-                      ) : null}
+                      {examOrders.isError ? <ErrorState title="检查单加载失败" onRetry={() => void examOrders.refetch()} /> : null}
                       {asArray(examOrders.data).map((ex, i) => (
                         <div key={i} className="flex items-center justify-between rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
-                          <span>{asText(ex.item_name)} ({asText(ex.item_code)})</span>
+                          <span>
+                            {asText(ex.item_name)} ({asText(ex.item_code)})
+                          </span>
                           <Badge tone={asText(ex.status) === 'DONE' ? 'verified' : 'caution'}>{humanStatus(asText(ex.status))}</Badge>
                         </div>
                       ))}
@@ -624,10 +696,13 @@ export function DoctorWorkstation() {
                         <Pill className="h-3.5 w-3.5 text-signal" />
                         药品目录检索与处方开具（含交叉过敏拦截）
                       </div>
-                      <Input aria-label="搜索药品名称、成分或编码" value={drugQuery} onChange={e => setDrugQuery(e.target.value)} placeholder="搜索药品名称 / 成分 / 编码…" />
-                      {drugs.isError ? (
-                        <ErrorState title="药品目录加载失败" onRetry={() => void drugs.refetch()} />
-                      ) : null}
+                      <Input
+                        aria-label="搜索药品名称、成分或编码"
+                        value={drugQuery}
+                        onChange={e => setDrugQuery(e.target.value)}
+                        placeholder="搜索药品名称 / 成分 / 编码…"
+                      />
+                      {drugs.isError ? <ErrorState title="药品目录加载失败" onRetry={() => void drugs.refetch()} /> : null}
                       <div className="max-h-36 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
                         {asArray(drugs.data).map(d => {
                           const did = asNumber(d.id)
@@ -643,23 +718,57 @@ export function DoctorWorkstation() {
                               )}
                             >
                               <div className="font-semibold text-ink">{asText(d.name)}</div>
-                              <div className="text-ink-tertiary">{asText(d.spec)} · ¥{asText(d.price)}</div>
+                              <div className="text-ink-tertiary">
+                                {asText(d.spec)} · ¥{asText(d.price)}
+                              </div>
                             </button>
                           )
                         })}
                       </div>
                       <div className="grid gap-2 sm:grid-cols-5">
-                        <Input value={rxForm.dosage} onChange={e => setRxForm(f => ({ ...f, dosage: e.target.value }))} placeholder="单次用量（必填）" aria-label="单次用量" />
-                        <Input value={rxForm.frequency} onChange={e => setRxForm(f => ({ ...f, frequency: e.target.value }))} placeholder="频次（必填）" aria-label="用药频次" />
-                        <Input value={rxForm.qty} onChange={e => setRxForm(f => ({ ...f, qty: e.target.value }))} placeholder="数量（必填）" aria-label="药品数量" inputMode="decimal" />
-                        <Input value={rxForm.days} onChange={e => setRxForm(f => ({ ...f, days: e.target.value }))} placeholder="天数（必填）" aria-label="用药天数" inputMode="numeric" />
-                        <Button variant="primary" disabled={isDone || !selectedDrug || !rxForm.dosage.trim() || !rxForm.frequency.trim() || !(Number(rxForm.qty) > 0) || !(Number(rxForm.days) > 0)} onClick={() => issueRx.mutate()} loading={issueRx.isPending}>
+                        <Input
+                          value={rxForm.dosage}
+                          onChange={e => setRxForm(f => ({ ...f, dosage: e.target.value }))}
+                          placeholder="单次用量（必填）"
+                          aria-label="单次用量"
+                        />
+                        <Input
+                          value={rxForm.frequency}
+                          onChange={e => setRxForm(f => ({ ...f, frequency: e.target.value }))}
+                          placeholder="频次（必填）"
+                          aria-label="用药频次"
+                        />
+                        <Input
+                          value={rxForm.qty}
+                          onChange={e => setRxForm(f => ({ ...f, qty: e.target.value }))}
+                          placeholder="数量（必填）"
+                          aria-label="药品数量"
+                          inputMode="decimal"
+                        />
+                        <Input
+                          value={rxForm.days}
+                          onChange={e => setRxForm(f => ({ ...f, days: e.target.value }))}
+                          placeholder="天数（必填）"
+                          aria-label="用药天数"
+                          inputMode="numeric"
+                        />
+                        <Button
+                          variant="primary"
+                          disabled={
+                            isDone ||
+                            !selectedDrug ||
+                            !rxForm.dosage.trim() ||
+                            !rxForm.frequency.trim() ||
+                            !(Number(rxForm.qty) > 0) ||
+                            !(Number(rxForm.days) > 0)
+                          }
+                          onClick={() => issueRx.mutate()}
+                          loading={issueRx.isPending}
+                        >
                           开具处方
                         </Button>
                       </div>
-                      {rxList.isError ? (
-                        <ErrorState title="处方加载失败" onRetry={() => void rxList.refetch()} />
-                      ) : null}
+                      {rxList.isError ? <ErrorState title="处方加载失败" onRetry={() => void rxList.refetch()} /> : null}
                       {asArray(rxList.data).map((rx, i) => (
                         <div key={i} className="rounded bg-surface px-2.5 py-1.5 text-xs border border-line">
                           处方 #{asText(rx.id)} · {humanStatus(asText(rx.status))}
@@ -689,8 +798,12 @@ export function DoctorWorkstation() {
                           </div>
                         </div>
                         <div className="flex gap-1.5">
-                          <Button size="xs" loading={addQuota.isPending} onClick={() => addQuota.mutate(sid)}>加号 +2</Button>
-                          <Button size="xs" variant="caution" loading={suspendSchedule.isPending} onClick={() => setPendingSuspend(s)}>停诊/恢复</Button>
+                          <Button size="xs" loading={addQuota.isPending} onClick={() => addQuota.mutate(sid)}>
+                            加号 +2
+                          </Button>
+                          <Button size="xs" variant="caution" loading={suspendSchedule.isPending} onClick={() => setPendingSuspend(s)}>
+                            停诊/恢复
+                          </Button>
                         </div>
                       </div>
                     )
@@ -757,13 +870,21 @@ export function DoctorWorkstation() {
       />
       <ConfirmDialog
         open={pendingSuspend !== null}
-        onOpenChange={open => { if (!open) setPendingSuspend(null) }}
+        onOpenChange={open => {
+          if (!open) setPendingSuspend(null)
+        }}
         title="确认停诊/恢复该排班？"
-        description={pendingSuspend ? `将切换 ${asText(pendingSuspend.work_date)} ${asText(pendingSuspend.period)} · ${asText(pendingSuspend.department_name)} 排班的出诊状态（当前状态：${humanStatus(asText(pendingSuspend.status))}，余号 ${asText(pendingSuspend.remain_num)}）。停诊后患者将无法预约该时段。` : undefined}
+        description={
+          pendingSuspend
+            ? `将切换 ${asText(pendingSuspend.work_date)} ${asText(pendingSuspend.period)} · ${asText(pendingSuspend.department_name)} 排班的出诊状态（当前状态：${humanStatus(asText(pendingSuspend.status))}，余号 ${asText(pendingSuspend.remain_num)}）。停诊后患者将无法预约该时段。`
+            : undefined
+        }
         confirmLabel="确认切换"
         danger
         loading={suspendSchedule.isPending}
-        onConfirm={() => { if (pendingSuspend) suspendSchedule.mutate(asNumber(pendingSuspend.id)) }}
+        onConfirm={() => {
+          if (pendingSuspend) suspendSchedule.mutate(asNumber(pendingSuspend.id))
+        }}
       />
     </div>
   )
