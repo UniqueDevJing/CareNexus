@@ -19,7 +19,7 @@ import { isAgentTask, isMedicalRecord, isRegistration, isSlot, parseList, parseO
 import { asArray, asNumber, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { AiBadge, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
+import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
 import { cn } from '../lib/cn'
 
@@ -135,7 +135,7 @@ export function DoctorWorkstation() {
   useEffect(() => {
     const rec = recordDetail.data
     // 后端在还没有病历时返回空对象，用 id 判断"确实拿到了病历"
-    if (!rec || !rec.id) {
+    if (!rec?.id) {
       if (activeReg) {
         setEmr({
           chief_complaint: clinicalText(activeReg.chief_complaint),

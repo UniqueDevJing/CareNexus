@@ -24,7 +24,7 @@ import { useRouteTab } from '../app/useRouteTab'
 import { relationLabel } from '../console/labels'
 import { clockTime, text } from '../console/format'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { AiBadge, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+import { AiBadge, Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, LoadingState, Panel, PanelHeader, Select, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
 import { EvidencePanel, LiveTracePill } from './EvidencePanel'
 import { cn } from '../lib/cn'
 

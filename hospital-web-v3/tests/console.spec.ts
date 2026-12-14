@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, } from 'node:fs'
 import { join } from 'node:path'
 
 const base = process.env.FRONTEND_BASE_URL || 'http://127.0.0.1:5194/CareNexus'

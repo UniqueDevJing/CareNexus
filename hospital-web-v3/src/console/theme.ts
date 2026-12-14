@@ -105,7 +105,7 @@ export function useOutlineSpy(ids: string[], rootSelector = '.cx-main') {
       },
       { root, rootMargin: '-12% 0px -70% 0px', threshold: 0 }
     )
-    elements.forEach(el => observer.observe(el))
+    elements.forEach(el => { observer.observe(el) })
     return () => observer.disconnect()
   }, [ids, rootSelector])
 
