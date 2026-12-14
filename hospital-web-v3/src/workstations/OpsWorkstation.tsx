@@ -17,6 +17,7 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
   const [evalJobId, setEvalJobId] = useState<string | null>(null)
   const [evalConfirmOpen, setEvalConfirmOpen] = useState(false)
+  const [auditExpanded, setAuditExpanded] = useState(false)
 
   const overview = useQuery({
     queryKey: ['ops-overview'],
@@ -152,7 +153,7 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
           <div className="grid gap-3 lg:grid-cols-12">
             <Panel className="lg:col-span-4">
               <PanelHeader title="最近 20 次 Agent Run" />
-              <div className="max-h-[520px] space-y-1.5 overflow-y-auto p-3" tabIndex={0} role="region" aria-label="最近 Agent 运行列表">
+              <div className="max-h-[520px] space-y-1.5 overflow-y-auto p-3" role="region" aria-label="最近 Agent 运行列表">
                 {runs.isLoading ? (
                   <LoadingState />
                 ) : runs.isError ? (
@@ -398,19 +399,33 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
                   </span>
                 }
               />
-              <div className="max-h-72 space-y-1.5 overflow-y-auto p-4 text-xs" tabIndex={0} role="region" aria-label="安全审计日志列表">
+              <div className="space-y-1.5 p-4 text-xs" role="region" aria-label="安全审计日志列表">
                 {audit.isLoading ? (
                   <LoadingState />
                 ) : audit.isError ? (
                   <ErrorState title="安全审计日志加载失败" onRetry={() => void audit.refetch()} />
                 ) : asArray(audit.data).length === 0 ? (
                   <EmptyState title="暂无安全审计记录" />
-                ) : asArray(audit.data).map((a, i) => (
-                  <div key={i} className="rounded border border-line bg-raised px-3 py-2">
-                    <div className="font-semibold text-ink">{asText(a.action ?? a.event_type)}</div>
-                    <div className="text-[11px] text-ink-tertiary">{asText(a.actor ?? a.username)} · {asText(a.create_time)}</div>
-                  </div>
-                ))}
+                ) : (
+                  <>
+                    {(auditExpanded ? asArray(audit.data) : asArray(audit.data).slice(0, 8)).map((a, i) => (
+                      <div key={i} className="rounded border border-line bg-raised px-3 py-2">
+                        <div className="font-semibold text-ink">{asText(a.action ?? a.event_type)}</div>
+                        <div className="text-[11px] text-ink-tertiary">{asText(a.actor ?? a.username)} · {asText(a.create_time)}</div>
+                      </div>
+                    ))}
+                    {asArray(audit.data).length > 8 ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => setAuditExpanded(prev => !prev)}
+                      >
+                        {auditExpanded ? '收起审计日志' : `展开全部（共 ${asArray(audit.data).length} 条）`}
+                      </Button>
+                    ) : null}
+                  </>
+                )}
               </div>
             </Panel>
           </div>
