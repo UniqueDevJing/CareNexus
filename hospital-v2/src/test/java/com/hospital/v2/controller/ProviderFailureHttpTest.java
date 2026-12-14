@@ -7,9 +7,9 @@ import com.hospital.v2.config.LlmGateway;
 import com.hospital.v2.dao.Db;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -28,7 +28,7 @@ class ProviderFailureHttpTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired Db db;
-    @MockBean LlmGateway gateway;
+    @MockitoBean LlmGateway gateway;
 
     @Test
     void triage_returns_503_and_creates_no_suggestion_when_provider_is_down() throws Exception {
