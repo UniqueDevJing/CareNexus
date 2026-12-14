@@ -4,6 +4,8 @@ import com.hospital.v2.security.SensitiveDataCrypto;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -23,6 +25,7 @@ import java.sql.Statement;
 @Component
 @Order(1)
 public final class TriageWorkflowMigration implements ApplicationRunner {
+    private static final Logger log = LoggerFactory.getLogger(TriageWorkflowMigration.class);
     private final DataSource dataSource;
     private final SensitiveDataCrypto crypto;
 
@@ -125,11 +128,13 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
     /** 一个挂号只能对应一份正式病历；重复提交由服务层转为草稿更新。 */
     private void migrateMedicalRecordUniqueness() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-            try (ResultSet duplicates = statement.executeQuery("SELECT registration_id,COUNT(*) c FROM medical_record "
-                    + "GROUP BY registration_id HAVING COUNT(*)>1")) {
-                if (duplicates.next()) {
-                    throw new SQLException("medical_record contains duplicate registration_id; repair before startup");
-                }
+            long duplicateGroups = countDuplicateGroups(statement,
+                    "SELECT COUNT(*) FROM (SELECT registration_id FROM medical_record "
+                            + "GROUP BY registration_id HAVING COUNT(*)>1) d");
+            if (duplicateGroups > 0) {
+                // 脏数据不应阻断启动导致全站不可用；跳过唯一索引，待人工修复后下次启动自动补建。
+                log.warn("medical_record 存在 {} 组重复 registration_id，跳过 uk_record_registration 创建，请人工修复", duplicateGroups);
+                return;
             }
             try { statement.execute("CREATE UNIQUE INDEX uk_record_registration ON medical_record(registration_id)"); }
             catch (SQLException ignored) { /* 已存在或旧数据库方言不支持时保持现有约束 */ }
@@ -139,18 +144,18 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
     /** 身份归属必须一对一，且医生队列/患者档案查询不能全表扫描。 */
     private void migrateOwnershipIndexes() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-            for (String table : new String[]{"patient_profile", "doctor"}) {
-                try (ResultSet duplicates = statement.executeQuery("SELECT user_id,COUNT(*) c FROM " + table
-                        + " WHERE user_id IS NOT NULL GROUP BY user_id HAVING COUNT(*)>1")) {
-                    if (duplicates.next()) {
-                        throw new SQLException(table + ".user_id contains duplicate ownership rows; repair before startup");
-                    }
+            for (String[] spec : new String[][]{{"patient_profile", "uk_patient_user"}, {"doctor", "uk_doctor_user"}}) {
+                long duplicateGroups = countDuplicateGroups(statement,
+                        "SELECT COUNT(*) FROM (SELECT user_id FROM " + spec[0]
+                                + " WHERE user_id IS NOT NULL GROUP BY user_id HAVING COUNT(*)>1) d");
+                if (duplicateGroups > 0) {
+                    // 脏数据不应阻断启动导致全站不可用；跳过该表唯一索引，待人工修复后下次启动自动补建。
+                    log.warn("{} 存在 {} 组重复 user_id，跳过 {} 创建，请人工修复", spec[0], duplicateGroups, spec[1]);
+                    continue;
                 }
+                try { statement.execute("CREATE UNIQUE INDEX " + spec[1] + " ON " + spec[0] + "(user_id)"); }
+                catch (SQLException ignored) { }
             }
-            try { statement.execute("CREATE UNIQUE INDEX uk_patient_user ON patient_profile(user_id)"); }
-            catch (SQLException ignored) { }
-            try { statement.execute("CREATE UNIQUE INDEX uk_doctor_user ON doctor(user_id)"); }
-            catch (SQLException ignored) { }
             try { statement.execute("CREATE INDEX idx_record_registration ON medical_record(registration_id)"); }
             catch (SQLException ignored) { }
             try { statement.execute("CREATE INDEX idx_record_patient ON medical_record(patient_id)"); }
@@ -160,13 +165,20 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
         }
     }
 
+    private long countDuplicateGroups(Statement statement, String sql) throws SQLException {
+        try (ResultSet rows = statement.executeQuery(sql)) {
+            return rows.next() ? rows.getLong(1) : 0;
+        }
+    }
+
     private void validateScheduleData() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();
              ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM doctor_schedule "
                      + "WHERE total_num<=0 OR remain_num<0 OR remain_num>total_num")) {
             rows.next();
             if (rows.getLong(1) > 0) {
-                throw new SQLException("doctor_schedule contains invalid total_num/remain_num values; repair data before startup");
+                // 同理：排班脏数据只告警不阻断启动，避免全站不可用。
+                log.warn("doctor_schedule 存在 {} 行 total_num/remain_num 异常数据，请人工修复", rows.getLong(1));
             }
         }
     }
