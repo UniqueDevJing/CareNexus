@@ -96,6 +96,9 @@ class P1Batch1AuthzTest {
         assertEquals("unknown", RolePolicy.canonical("superuser"));
         assertTrue(RolePolicy.capabilities("superuser").isEmpty());
         assertEquals("patient", RolePolicy.canonical("patient"));
+        // P1 数据层批起角色有 CHECK 约束，存量未知角色只能来自约束建立前的数据；
+        // 临时摘约束模拟存量行，验证应用层仍 fail-closed。
+        db.update("ALTER TABLE user_account DROP CONSTRAINT IF EXISTS ck_user_role_enum", Map.of());
         db.update("UPDATE user_account SET role='superuser' WHERE username='huimin'", Map.of());
         try {
             String token = access(login("huimin"));
