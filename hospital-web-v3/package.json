@@ -18,7 +18,7 @@
     "smoke": "node scripts/smoke-console.mjs",
     "test:unit": "vitest run --coverage",
     "lint": "biome lint src tests",
-    "format:check": "biome format --changed --since=origin/main src tests",
+    "format:check": "biome format --changed --since=origin/main --no-errors-on-unmatched src tests",
     "format": "biome format --write src tests"
   },
   "dependencies": {
