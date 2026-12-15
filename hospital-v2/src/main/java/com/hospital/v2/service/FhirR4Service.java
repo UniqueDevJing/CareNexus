@@ -3,8 +3,6 @@ package com.hospital.v2.service;
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.dao.Db;
 import com.hospital.v2.security.AuthPrincipal;
-import org.springframework.stereotype.Service;
-
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -12,11 +10,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.stereotype.Service;
 
 /**
- * HL7 FHIR R4 模拟对接与 HIS 防腐层观测服务：
- * 将本地 MySQL 排班、挂号与患者资源映射为标准 HL7 FHIR R4 JSON 资源，
- * 用于在未接入真实医院内网 HIS 前验证协议格式、同步延迟与审计追踪。
+ * HL7 FHIR R4 模拟对接与 HIS 防腐层观测服务： 将本地 MySQL 排班、挂号与患者资源映射为标准 HL7 FHIR R4 JSON 资源， 用于在未接入真实医院内网 HIS
+ * 前验证协议格式、同步延迟与审计追踪。
  */
 @Service
 public class FhirR4Service {
@@ -36,24 +34,69 @@ public class FhirR4Service {
         cs.put("fhirVersion", "4.0.1");
         cs.put("format", List.of("json"));
         cs.put("software", Map.of("name", "CareNexus-HIS-Simulation-Adapter", "version", "1.0.0"));
-        cs.put("implementation", Map.of("description", "模拟三甲医院 HIS / HL7 FHIR R4 排班与预约网关（非真实医院内网）"));
+        cs.put(
+                "implementation",
+                Map.of("description", "模拟三甲医院 HIS / HL7 FHIR R4 排班与预约网关（非真实医院内网）"));
+        cs.put(
+                "rest",
+                List.of(
+                        Map.of(
+                                "mode",
+                                "server",
+                                "resource",
+                                List.of(
+                                        Map.of(
+                                                "type",
+                                                "Slot",
+                                                "interaction",
+                                                List.of(Map.of("code", "search-type")),
+                                                "searchParam",
+                                                List.of(
+                                                        Map.of(
+                                                                "name",
+                                                                "departmentId",
+                                                                "type",
+                                                                "token"))),
+                                        Map.of(
+                                                "type",
+                                                "Appointment",
+                                                "interaction",
+                                                List.of(Map.of("code", "search-type")),
+                                                "searchParam",
+                                                List.of(
+                                                        Map.of(
+                                                                "name",
+                                                                "patientId",
+                                                                "type",
+                                                                "reference"),
+                                                        Map.of("name", "status", "type", "token"),
+                                                        Map.of("name", "from", "type", "date"),
+                                                        Map.of("name", "to", "type", "date"),
+                                                        Map.of(
+                                                                "name", "limit", "type",
+                                                                "number")))))));
         return cs;
     }
 
     public Map<String, Object> slotBundle(Long departmentId) {
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
-        String sql = "SELECT s.id, s.doctor_id, s.department_id, s.work_date, s.period, s.total_num, s.remain_num, s.status, "
-                + "d.name AS doctor_name, dep.name AS department_name "
-                + "FROM doctor_schedule s JOIN doctor d ON d.id=s.doctor_id JOIN department dep ON dep.id=s.department_id "
-                + "WHERE s.work_date>=:today " + (departmentId != null ? "AND s.department_id=:dept " : "")
-                + "ORDER BY s.work_date, s.period, s.id LIMIT 30";
-        Map<String, Object> params = departmentId != null
-                ? Map.of("today", today, "dept", departmentId)
-                : Map.of("today", today);
+        String sql =
+                "SELECT s.id, s.doctor_id, s.department_id, s.work_date, s.period, s.total_num, s.remain_num, s.status, "
+                        + "d.name AS doctor_name, dep.name AS department_name "
+                        + "FROM doctor_schedule s JOIN doctor d ON d.id=s.doctor_id JOIN department dep ON dep.id=s.department_id "
+                        + "WHERE s.work_date>=:today "
+                        + (departmentId != null ? "AND s.department_id=:dept " : "")
+                        + "ORDER BY s.work_date, s.period, s.id LIMIT 30";
+        Map<String, Object> params =
+                departmentId != null
+                        ? Map.of("today", today, "dept", departmentId)
+                        : Map.of("today", today);
         List<Map<String, Object>> rows = db.query(sql, params);
         List<Map<String, Object>> entries = new ArrayList<>();
         for (Map<String, Object> row : rows) {
-            boolean free = ((Number) row.get("status")).intValue() == 1 && ((Number) row.get("remain_num")).intValue() > 0;
+            boolean free =
+                    ((Number) row.get("status")).intValue() == 1
+                            && ((Number) row.get("remain_num")).intValue() > 0;
             String date = String.valueOf(row.get("work_date"));
             boolean am = "AM".equalsIgnoreCase(String.valueOf(row.get("period")));
             Map<String, Object> slot = new LinkedHashMap<>();
@@ -62,57 +105,131 @@ public class FhirR4Service {
             slot.put("status", free ? "free" : "busy");
             slot.put("start", date + (am ? "T08:00:00+08:00" : "T13:30:00+08:00"));
             slot.put("end", date + (am ? "T12:00:00+08:00" : "T18:00:00+08:00"));
-            slot.put("serviceType", List.of(Map.of("text", String.valueOf(row.get("department_name")))));
-            slot.put("schedule", Map.of("reference", "Practitioner/" + row.get("doctor_id"),
-                    "display", String.valueOf(row.get("doctor_name"))));
-            slot.put("comment", "remain=" + row.get("remain_num") + "/total=" + row.get("total_num"));
-            entries.add(Map.of("fullUrl", "urn:carenexus:fhir:Slot:" + row.get("id"), "resource", slot));
+            slot.put(
+                    "serviceType",
+                    List.of(Map.of("text", String.valueOf(row.get("department_name")))));
+            slot.put(
+                    "schedule",
+                    Map.of(
+                            "reference",
+                            "Practitioner/" + row.get("doctor_id"),
+                            "display",
+                            String.valueOf(row.get("doctor_name"))));
+            slot.put(
+                    "comment",
+                    "remain=" + row.get("remain_num") + "/total=" + row.get("total_num"));
+            entries.add(
+                    Map.of(
+                            "fullUrl",
+                            "urn:carenexus:fhir:Slot:" + row.get("id"),
+                            "resource",
+                            slot));
         }
         return bundle("searchset", entries);
     }
 
     public Map<String, Object> appointmentBundle() {
-        List<Map<String, Object>> rows = db.query(
-                "SELECT r.id, r.patient_id, r.doctor_id, r.department_id, r.schedule_id, r.work_date, r.period, r.status, "
-                        + "dep.name AS department_name, doc.name AS doctor_name "
-                        + "FROM registration r LEFT JOIN department dep ON dep.id=r.department_id "
-                        + "LEFT JOIN doctor doc ON doc.id=r.doctor_id ORDER BY r.id DESC LIMIT 20",
-                Map.of());
+        return appointmentBundle(null, null, null, null, 20);
+    }
+
+    public Map<String, Object> appointmentBundle(
+            Long patientId, String status, String from, String to, Integer limit) {
+        StringBuilder sql =
+                new StringBuilder(
+                        "SELECT r.id, r.patient_id, r.doctor_id, r.department_id, r.schedule_id, r.work_date, r.period, r.status, "
+                                + "dep.name AS department_name, doc.name AS doctor_name "
+                                + "FROM registration r LEFT JOIN department dep ON dep.id=r.department_id "
+                                + "LEFT JOIN doctor doc ON doc.id=r.doctor_id WHERE 1=1 ");
+        Map<String, Object> params = new LinkedHashMap<>();
+        if (patientId != null) {
+            sql.append("AND r.patient_id=:patient ");
+            params.put("patient", patientId);
+        }
+        if (status != null && !status.isBlank()) {
+            String normalized = status.trim().toLowerCase(java.util.Locale.ROOT);
+            sql.append("AND r.status=:status ");
+            params.put(
+                    "status",
+                    switch (normalized) {
+                        case "pending" -> "AWAITING_PAYMENT";
+                        case "booked" -> "PAID";
+                        case "fulfilled" -> "DONE";
+                        case "cancelled" -> "CANCELLED";
+                        default -> normalized.toUpperCase(java.util.Locale.ROOT);
+                    });
+        }
+        if (from != null && !from.isBlank()) {
+            LocalDate parsed = parseDate(from, "from");
+            sql.append("AND r.work_date>=:from ");
+            params.put("from", parsed);
+        }
+        if (to != null && !to.isBlank()) {
+            LocalDate parsed = parseDate(to, "to");
+            sql.append("AND r.work_date<=:to ");
+            params.put("to", parsed);
+        }
+        int safeLimit = limit == null ? 20 : Math.max(1, Math.min(limit, 100));
+        sql.append("ORDER BY r.id DESC LIMIT :limit");
+        params.put("limit", safeLimit);
+        List<Map<String, Object>> rows = db.query(sql.toString(), params);
         List<Map<String, Object>> entries = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String rawStatus = String.valueOf(row.get("status"));
-            String fhirStatus = switch (rawStatus) {
-                case "DONE" -> "fulfilled";
-                case "CANCEL", "CANCELLED", "EXPIRED" -> "cancelled";
-                case "AWAITING_PAYMENT" -> "pending";
-                default -> "booked";
-            };
+            String fhirStatus =
+                    switch (rawStatus) {
+                        case "DONE" -> "fulfilled";
+                        case "CANCEL", "CANCELLED", "EXPIRED" -> "cancelled";
+                        case "AWAITING_PAYMENT" -> "pending";
+                        default -> "booked";
+                    };
             Map<String, Object> appt = new LinkedHashMap<>();
             appt.put("resourceType", "Appointment");
             appt.put("id", String.valueOf(row.get("id")));
             appt.put("status", fhirStatus);
-            appt.put("serviceType", List.of(Map.of("text", String.valueOf(row.get("department_name")))));
+            appt.put(
+                    "serviceType",
+                    List.of(Map.of("text", String.valueOf(row.get("department_name")))));
             appt.put("slot", List.of(Map.of("reference", "Slot/" + row.get("schedule_id"))));
-            appt.put("participant", List.of(
-                    Map.of("actor", Map.of("reference", "Patient/" + row.get("patient_id")), "status", "accepted"),
-                    Map.of("actor", Map.of("reference", "Practitioner/" + row.get("doctor_id"),
-                            "display", String.valueOf(row.get("doctor_name"))), "status", "accepted")));
-            entries.add(Map.of("fullUrl", "urn:carenexus:fhir:Appointment:" + row.get("id"), "resource", appt));
+            appt.put(
+                    "participant",
+                    List.of(
+                            Map.of(
+                                    "actor",
+                                    Map.of("reference", "Patient/" + row.get("patient_id")),
+                                    "status",
+                                    "accepted"),
+                            Map.of(
+                                    "actor",
+                                    Map.of(
+                                            "reference",
+                                            "Practitioner/" + row.get("doctor_id"),
+                                            "display",
+                                            String.valueOf(row.get("doctor_name"))),
+                                    "status",
+                                    "accepted")));
+            entries.add(
+                    Map.of(
+                            "fullUrl",
+                            "urn:carenexus:fhir:Appointment:" + row.get("id"),
+                            "resource",
+                            appt));
         }
         return bundle("searchset", entries);
     }
 
     public Map<String, Object> gatewayStatus() {
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
-        Map<String, Object> counts = db.queryOne(
-                "SELECT (SELECT COUNT(*) FROM doctor_schedule WHERE work_date>=:today AND status=1) AS active_slots, "
-                        + "(SELECT COUNT(*) FROM registration WHERE work_date>=:today AND status IN ('AWAITING_PAYMENT','PAID')) AS active_appointments, "
-                        + "(SELECT COUNT(*) FROM payment_record WHERE channel IN ('WECHAT','ALIPAY','MEDICAL_INSURANCE')) AS sandbox_payments",
-                Map.of("today", today));
-        List<Map<String, Object>> recentSyncs = db.query(
-                "SELECT id, operator, action, target, detail, create_time FROM operation_audit "
-                        + "WHERE action IN ('HIS_FHIR_SYNC','SANDBOX_PAY_SUCCESS') ORDER BY id DESC LIMIT 10",
-                Map.of());
+        Map<String, Object> counts =
+                db.queryOne(
+                        "SELECT (SELECT COUNT(*) FROM doctor_schedule WHERE work_date>=:today AND status=1) AS active_slots, "
+                                + "(SELECT COUNT(*) FROM registration WHERE work_date>=:today AND status IN ('AWAITING_PAYMENT','PAID')) AS active_appointments, "
+                                + "(SELECT COUNT(*) FROM payment_record WHERE channel IN ('WECHAT','ALIPAY','MEDICAL_INSURANCE')) AS sandbox_payments",
+                        Map.of("today", today));
+        List<Map<String, Object>> recentSyncs =
+                db.query(
+                        "SELECT id, operator, action, target, detail, create_time FROM operation_audit "
+                                + "WHERE action IN ('HIS_FHIR_SYNC','SANDBOX_PAY_SUCCESS') ORDER BY id DESC LIMIT 10",
+                        Map.of());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("mode", "SIMULATED_HIS_FHIR_R4");
         out.put("fhirVersion", "4.0.1");
@@ -134,12 +251,44 @@ public class FhirR4Service {
         int slotTotal = ((Number) slots.get("total")).intValue();
         int apptTotal = ((Number) appts.get("total")).intValue();
         String op = principal == null ? "ops" : principal.username();
-        db.insert("INSERT INTO operation_audit(operator, action, target, detail) VALUES (:op,:act,:tgt,:det)",
-                Map.of("op", op, "act", "HIS_FHIR_SYNC", "tgt", "fhir:r4:bundle",
-                        "det", "模拟 HIS/FHIR R4 同步完成：Slot=" + slotTotal + "，Appointment=" + apptTotal + "，耗时 " + costMs + " ms"));
-        return Map.of("status", "SYNCED", "fhirVersion", "4.0.1", "syncedSlots", slotTotal,
-                "syncedAppointments", apptTotal, "costMs", costMs,
-                "syncedAt", OffsetDateTime.now(ZoneOffset.ofHours(8)).toString());
+        db.insert(
+                "INSERT INTO operation_audit(operator, action, target, detail) VALUES (:op,:act,:tgt,:det)",
+                Map.of(
+                        "op",
+                        op,
+                        "act",
+                        "HIS_FHIR_SYNC",
+                        "tgt",
+                        "fhir:r4:bundle",
+                        "det",
+                        "模拟 HIS/FHIR R4 同步完成：Slot="
+                                + slotTotal
+                                + "，Appointment="
+                                + apptTotal
+                                + "，耗时 "
+                                + costMs
+                                + " ms"));
+        return Map.of(
+                "status",
+                "SYNCED",
+                "fhirVersion",
+                "4.0.1",
+                "syncedSlots",
+                slotTotal,
+                "syncedAppointments",
+                apptTotal,
+                "costMs",
+                costMs,
+                "syncedAt",
+                OffsetDateTime.now(ZoneOffset.ofHours(8)).toString());
+    }
+
+    private LocalDate parseDate(String value, String field) {
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (RuntimeException e) {
+            throw new BizException("FHIR 查询参数 " + field + " 必须是 YYYY-MM-DD 日期");
+        }
     }
 
     private Map<String, Object> bundle(String type, List<Map<String, Object>> entries) {

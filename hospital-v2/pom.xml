@@ -55,7 +55,7 @@
             <artifactId>jackson-databind</artifactId>
         </dependency>
 
-        <!-- LangChain4j 1.15：AI 对话 + Embedding -->
+        <!-- LangChain4j 1.25：AI 对话 + Embedding -->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-core</artifactId>

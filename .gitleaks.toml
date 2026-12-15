@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "JwtAuthFilter 构造器参数类型被 generic-api-key 误判，仅放行类名本身"
+regexes = [
+  '''com.hospital.v2.dao.Db'''
+]

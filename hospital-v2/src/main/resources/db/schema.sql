@@ -295,8 +295,9 @@ CREATE TABLE registration (
     status         VARCHAR(16)  NOT NULL DEFAULT 'AWAITING_PAYMENT' COMMENT 'AWAITING_PAYMENT|PAID|DONE|CANCELLED|EXPIRED',
     payment_status VARCHAR(16)  NOT NULL DEFAULT 'UNPAID' COMMENT 'UNPAID|PAID|REFUNDED',
     create_time    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    active_key     VARCHAR(128) GENERATED ALWAYS AS (CASE WHEN status IN ('AWAITING_PAYMENT','PAID','CHECKED_IN') THEN CONCAT(patient_id, '-', work_date, '-', period) ELSE NULL END),
     PRIMARY KEY (id),
-    UNIQUE KEY uk_reg_patient_active (patient_id, work_date, period, status)
+    UNIQUE KEY uk_reg_active_slot (active_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 19. 账单、支付流水与余额流水
@@ -412,6 +413,23 @@ CREATE TABLE pharmacy_dispense (
     PRIMARY KEY (id),
     UNIQUE KEY uk_dispense_item (item_id),
     KEY idx_dispense_rx (prescription_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 20.1 检查项目目录（服务端唯一计价来源）
+CREATE TABLE exam_catalog (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    code       VARCHAR(64)  NOT NULL,
+    category   VARCHAR(32)  NOT NULL,
+    name       VARCHAR(128) NOT NULL,
+    fee        DECIMAL(10,2) NOT NULL,
+    specimen   VARCHAR(64),
+    turnaround VARCHAR(64),
+    status     VARCHAR(16)  NOT NULL DEFAULT 'ACTIVE',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_exam_catalog_code (code),
+    KEY idx_exam_catalog_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 21. 药品目录与成分级过敏关系（医生可按 code 选药；服务端统一取价和成分）
