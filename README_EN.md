@@ -4,50 +4,148 @@
 
 ### Multi-Role Clinical AI Triage & Hospital Collaboration System
 
-**[简体中文](README.md)** · **English** · **[Live Demo](http://182.92.240.104/CareNexus/)**
+**LangChain4j 1.25 · Spring Boot 4.2 · Java 21 · React 19 · HL7 FHIR R4 (sandbox)**
+
+An end-to-end outpatient workspace connecting patient pre-triage, evidence-grounded RAG, a structured fact ledger, 7-day slot scheduling & waitlists, a mock HIS / FHIR R4 & payment sandbox, a 3-pane doctor workstation, and post-visit follow-up — with **traceable state, deterministic boundaries, and human-in-the-loop safety**.
+
+<p>
+  <a href="README.md"><strong>简体中文</strong></a>
+  ·
+  <a href="http://182.92.240.104/CareNexus/"><strong>Live Demo (validation · synthetic data) →</strong></a>
+  ·
+  <a href="#quick-start-docker-compose">Quick Start</a>
+  ·
+  <a href="#project-status">Status</a>
+  ·
+  <a href="#local-development">Local Dev</a>
+</p>
 
 <p>
   <img src="https://img.shields.io/github/actions/workflow/status/UniqueDevJing/CareNexus/ci.yml?branch=main&label=CI" alt="CI status">
   <img src="https://img.shields.io/github/actions/workflow/status/UniqueDevJing/CareNexus/deploy-production.yml?branch=main&label=deploy" alt="Deploy status">
   <img src="https://img.shields.io/badge/Java-21-007396" alt="Java 21">
-  <img src="https://img.shields.io/badge/Spring%20Boot-3.5-6db33f" alt="Spring Boot 3.5">
-  <img src="https://img.shields.io/badge/LangChain4j-1.15-1f6feb" alt="LangChain4j 1.15">
+  <img src="https://img.shields.io/badge/Spring%20Boot-4.2-6db33f" alt="Spring Boot 4.2">
+  <img src="https://img.shields.io/badge/LangChain4j-1.25-1f6feb" alt="LangChain4j 1.25">
   <img src="https://img.shields.io/badge/React-19-61dafb" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-7.0-3178c6" alt="TypeScript 7">
+  <img src="https://img.shields.io/badge/Vite-8-646cff" alt="Vite 8">
   <img src="https://img.shields.io/badge/Tailwind%20CSS-v4-06b6d4" alt="Tailwind CSS v4">
   <img src="https://img.shields.io/badge/MySQL-8-4479a1" alt="MySQL 8">
 </p>
 
 </div>
 
-> **Engineering Boundary**: CareNexus is an end-to-end clinical workflow engineering platform using synthetic demo data. Models handle language understanding and structured extraction; permissions, slot locking, cross-allergy checks, and red-flag safety rules are enforced deterministically on the server.
+> **Scope & safety boundary**: CareNexus is an engineering validation project for outpatient triage and clinical collaboration. It runs on synthetic data in an isolated validation environment, **does not replace licensed physicians' clinical judgment**, and never ingests real patient data.
+>
+> **Environment identity**: the public link above is the **validation demo** (synthetic data, public demo accounts, mock top-up, plain HTTP). Real production (`CARENEXUS_ENV=production`) fails fast at startup if demo seeds, mock payment/top-up, mock LLM, demo schedules, insecure cookies, or known local secrets are present.
 
 <div align="center">
-  <img src="docs/assets/carenexus-demo.gif" alt="CareNexus 6-Workstation Demo" width="100%" />
+  <img src="docs/assets/architecture.svg" alt="CareNexus runtime topology and trust boundary" width="1000" />
 </div>
 
----
+## 30-second overview
 
-## Core Architecture
+- **Six roles, six workstations**: Patient, Frontdesk, Triage Nurse, Doctor, Clinical Lead, and Ops Admin.
+- **One traceable journey**: natural-language pre-triage → red-flag rules / nurse review → booking & payment → check-in → doctor encounter with prescription guards → locked EMR & follow-up.
+- **Deterministic boundaries**: models only reason and extract; permissions, slot locking, cross-allergy checks, and red-flag rules are enforced in server-side code.
 
-- **Two-Stage Controlled ReAct Agent (`ReActTriageAgent`)**:
-  - **Stage 1**: Parallel virtual-thread prefetch of Hybrid RAG guidelines, patient profile, and negation-aware symptom fact ledger (`CareCaseFactService`), plus deterministic red-flag short-circuiting.
-  - **Stage 2**: Bounded parallel tool execution (up to 3 read-only tools/turn, 6s timeout) with post-verification of gender/pediatric rules and real slot availability.
-- **Evidence-Grounded RAG (`KnowledgeService` + `AgentEvidenceService`)**:
-  - Reciprocal Rank Fusion (Vector cosine + Bigram keyword) over reviewed clinical documents (`SOURCE_VERIFIED` / `CLINICIAN_APPROVED`).
-  - Real `agent_step` citations, 4-dimension confidence breakdown (`redFlag`, `tool`, `knowledge`, `slot`), and separation between clinical red-flag urgency and system degradation.
-- **SSE Step-by-Step Streaming (`POST /v2/api/patient/chat`)**:
-  - Emits structured `event: step` updates (`memory`, `streaming`) alongside streamed tokens, backed by a 4-second first-token watchdog for deterministic fallback.
-- **6 Role-Isolated Clinical Workstations (React 19 + Tailwind CSS v4 + shadcn/ui + Recharts)**:
-  - **Patient**: 5-phase episode tracker, SSE pre-triage, fact confirmation ledger, slot booking/waitlist, self check-in, billing & records.
-  - **Doctor**: 3-pane outpatient workstation with sticky patient banner, one-click AI pre-triage adoption, 7-section EMR, lab/Rx ordering with cross-allergy guard, and personal schedule control.
-  - **Triage Nurse**: Priority review inbox (`CONFIRM` / `REQUEST_INFO` / `ESCALATE` / `REJECT`), pharmacy dispense verification, and lab result entry.
-  - **Frontdesk**: Daily check-in, rescheduling, cancellation, and elastic quota scheduling.
-  - **Clinical Lead**: Red-flag rules, symptom weight mapping, live RRF search, `.txt`/`.md` guideline upload & review.
-  - **Ops Admin**: Agent waterfall trace, Recharts latency breakdown, Golden Eval regression runner, HIS / HL7 FHIR R4 gateway & audit logs.
+## Project status
 
----
+Measured on `main@751455a` (2026-12-15) from CI runs and local build output; numbers move with commits — quote the commit alongside them.
 
-## One-Command Quick Start (Docker Compose)
+| Area | Current status |
+| --- | --- |
+| **Backend tests** | **222 tests / 43 test classes / 0 failures** (`mvn test`, including isolated MySQL in CI); covers `FOR UPDATE` slot locking, transaction rollback, object-level authorization and safety boundaries |
+| **Frontend tests & build** | **Vitest 9 tests (3 files) passing**; `npm run build` passes (`TOKEN_GUARD:0` across 41 files → domain self-check 13/13 → contract 7/7 → `tsc -b` → Vite); main bundle 458.13 kB / gzip **144.03 kB**, chart chunk gzip 115.58 kB, workstation chunks gzip 3.60–10.55 kB |
+| **E2E & accessibility** | **46 cases** (45 passed + 1 mobile-conditional skip): `console.spec.ts` 5 + `a11y.spec.ts` 18 × desktop / mobile; single-track dark theme, axe WCAG 2.1 AA on **18 workstation tabs + login** |
+| **Coverage gates** | Backend JaCoCo: LINE ≥ 63% / BRANCH ≥ 43%; frontend Vitest: statements ≥ 71% / lines ≥ 81% / branches ≥ 68% / functions ≥ 83% (core helpers & DTO layer, reports archived by CI) |
+| **Code & security gates** | Spotless (ratchet on changed Java), Biome lint + format on changed files, CodeQL (Java + TypeScript), Gitleaks, public-copy README guard |
+| **Knowledge baseline** | **7 guideline sources / 30 evidence summaries**; only `SOURCE_VERIFIED` and `CLINICIAN_APPROVED` entries are retrievable |
+| **Security checks** | 401 / 403 / 405 / 429 covered; object-level ownership checks; sensitive fields encrypted with AES-256-GCM |
+| **Recent changes** | In-memory HNSW vector index with incremental updates · long-list virtualization · DTO Bean Validation on long-tail write endpoints · pagination & N+1 batching · coverage / lint / security gates |
+
+## Demo video & UI
+
+<div align="center">
+  <img src="docs/assets/carenexus-demo.gif" alt="CareNexus 6-workstation demo" width="100%" />
+</div>
+
+Full walkthrough (patient login & pre-triage → progress → doctor 3-pane encounter → nurse review → ops observability): [WebM demo](docs/assets/carenexus-demo.webm) · `https://github.com/UniqueDevJing/CareNexus/raw/main/docs/assets/carenexus-demo.webm`
+
+<details>
+<summary><strong>Workstation screenshots (6)</strong></summary>
+
+| Patient · pre-triage | Patient · progress |
+| --- | --- |
+| <img src="docs/assets/02-patient-pretriage.png" alt="Patient pre-triage" /> | <img src="docs/assets/03-patient-progress.png" alt="Patient progress" /> |
+| **Doctor · 3-pane workbench** | **Triage nurse · risk-first review queue** |
+| <img src="docs/assets/04-doctor-workbench.png" alt="Doctor workbench" /> | <img src="docs/assets/05-nurse-triage.png" alt="Nurse triage queue" /> |
+| **Ops admin · KPI & Agent observability** | **Login portal · single-track dark** |
+| <img src="docs/assets/06-ops-monitor.png" alt="Ops monitor" /> | <img src="docs/assets/01-login-portal.png" alt="Login portal" /> |
+
+</details>
+
+## Core workflow
+
+```mermaid
+flowchart LR
+    A["Natural language / 4-card quick symptoms"] --> B["SSE multi-turn pre-triage"]
+    B --> C{"Red-flag rules & evidence completeness"}
+    C -->|"no red flag & complete"| D["Controlled tools: department / doctor / slots"]
+    C -->|"red flag / low confidence / tool error"| E["Triage nurse review & reassignment"]
+    D --> F["Family member switch & booking/payment countdown"]
+    E -->|"confirmed or follow-up"| F
+    F --> G["Frontdesk verification & check-in"]
+    G --> H["Doctor workbench: queue / structured EMR / evidence"]
+    H --> I["Lab & exam orders + cross-allergy prescription guard"]
+    I --> J["Locked EMR + amendment log + follow-up"]
+    J --> K["Patient narrative: one-line conclusion + 5-phase tracker"]
+```
+
+**Why it is designed this way**
+
+1. **Red-flag safety is not delegated to an LLM**: chest pain, dyspnea, altered consciousness etc. are intercepted first by deterministic server rules.
+2. **Structured fact ledger (`care_case_fact`)**: pre-triage extracts complaint, onset, duration, and pertinent negatives for patient confirmation and EMR draft pre-fill.
+3. **Concurrency & fallback**: `FOR UPDATE` row locks prevent slot overselling; if the recommended doctor is full, same-department alternatives are searched automatically.
+4. **Immutable records**: submitted EMRs are locked read-only; later corrections must go through `/doctor/record/amend` with reason and operator.
+5. **Controlled agent**: `ReActTriageAgent` prefetches RAG guidelines, profile, and facts in parallel; ≤ 3 read-only tools per turn, 6s timeout, 4s first-token watchdog; the state machine owns all writes.
+
+## Roles & demo accounts (validation only)
+
+Demo entry: [http://182.92.240.104/CareNexus/](http://182.92.240.104/CareNexus/) — `CARENEXUS_ENV=validation` + `HOSPITAL_DEMO_MODE=true`, synthetic data, plain HTTP. **Never enter real patient data.**
+
+| Role | Account / password | Entry | Tabs |
+| --- | --- | --- | --- |
+| **Patient (`PATIENT`)** | `patient / 123456` | `/care` | Pre-triage · Visits · Records · Family profiles |
+| **Frontdesk (`RECEPTIONIST`)** | `frontdesk / 123456` | `/frontdesk` | Requests · Schedules |
+| **Triage nurse (`TRIAGE_NURSE`)** | `nurse / 123456` | `/triage` | Review queue · Pharmacy check · Lab results |
+| **Doctor (`DOCTOR`)** | `doctor / 123456` | `/doctor/emr` | Encounter EMR · Orders & Rx · Schedule |
+| **Clinical lead (`CLINICAL_LEAD`)** | `clinical / 123456` | `/clinical/rules` | Evidence sources · Rules & mapping · Quality KPI |
+| **Ops admin (`OPS_ADMIN`)** | `admin / 123456` (`ops` has same role) | `/ops` | Agent runs · Golden Eval · Gateway & audit |
+
+### Demo vs production isolation
+
+| Demo feature | Switch | `CARENEXUS_ENV=production` |
+| --- | --- | --- |
+| Mock top-up & payment sandbox | `HOSPITAL_DEMO_MODE` | Startup fails; endpoints return 403 |
+| Mock HIS sync (FHIR R4 sandbox) | `HOSPITAL_DEMO_MODE` | Write endpoints return 403; read-only FHIR mapping kept |
+| Mock LLM (deterministic offline script) | `LLM_MODE=mock` + `CARENEXUS_ALLOW_MOCK_PROVIDER` | Must use `LLM_MODE=real` with an HTTPS model endpoint |
+| Demo schedule self-healing | `HOSPITAL_SEED_DEMO_SCHEDULES` | Startup fails if enabled |
+| Synthetic seed data & demo accounts | `HOSPITAL_SEED_DEMO_DATA` | Startup fails if enabled; empty DB refuses to start |
+
+Production also requires `AUTH_COOKIE_SECURE=true` behind HTTPS, independently generated JWT/AES/DB/model secrets, and removal of all demo accounts.
+
+## Tech stack
+
+| Layer | Stack |
+| --- | --- |
+| **Frontend (`hospital-web-v3`)** | React 19, TypeScript 7 (strict), Vite 8, Tailwind CSS 4, React Router 7, TanStack Query 5 / Virtual 3, Zustand 5, Radix UI, Lucide, Recharts 3, Sonner; Vitest 5 + Biome 2; three-layer design tokens (`src/console/tokens.css` → `@theme inline`), single-track dark theme |
+| **Backend (`hospital-v2`)** | Java 21, Spring Boot 4.2, Spring Security (JWT + HttpOnly cookie), Spring JDBC, Bean Validation, Actuator |
+| **Agent orchestration** | LangChain4j 1.25, OpenAI-compatible models (real / mock), ToolCenter, SSE streaming, HNSW in-memory vector index + keyword RRF hybrid retrieval |
+| **Data** | MySQL 8 (`mysql` profile; demo vs production separated by `CARENEXUS_ENV`), H2 for local/tests |
+| **Delivery** | Docker Compose, Nginx, GitHub Actions (CI + security scan + auto-deploy to the validation demo server), Playwright + axe-core |
+
+## Quick Start (Docker Compose)
 
 ```bash
 git clone https://github.com/UniqueDevJing/CareNexus.git
@@ -55,23 +153,37 @@ cd CareNexus
 docker compose up --build
 ```
 
-Open `http://localhost:8080/CareNexus/` once healthy (runs with seeded demo data and offline mock LLM by default; set `LLM_MODE=real` and `LLM_API_KEY=...` to connect a real OpenAI-compatible model).
+Open `http://localhost:8080/CareNexus/` (seeded demo data + offline mock LLM by default; set `LLM_MODE=real` and `LLM_API_KEY` to connect a real OpenAI-compatible model). For strict production deployment use [deploy/docker-compose.yml](deploy/docker-compose.yml).
 
-### Demo Accounts (Password: `123456`)
+## Local development
 
-| Role | Username | Workstation |
-| :--- | :--- | :--- |
-| Patient | `patient` | `/care` — Pre-triage, booking, billing, records |
-| Doctor | `doctor` | `/doctor` — 3-pane EMR, labs, Rx, AI Copilot |
-| Triage Nurse | `nurse` | `/triage` — Red-flag escalation, pharmacy, lab results |
-| Frontdesk | `frontdesk` | `/frontdesk` — Check-in, rescheduling, schedules |
-| Clinical Lead | `clinical` | `/clinical/rules` — Guidelines, RRF search, rules |
-| Ops Admin | `ops` | `/ops` — Agent trace, Golden Eval, FHIR R4 |
+```bash
+# Backend (port 18092, H2 by default)
+cd hospital-v2
+mvn test              # 222 tests / 43 classes on main@751455a
+mvn spring-boot:run
 
----
+# Frontend (port 5194)
+cd hospital-web-v3
+npm ci
+npm run dev           # http://127.0.0.1:5194/CareNexus/
 
-## Quality Gates
+# Gates
+npm run guard          # TOKEN_GUARD:0
+npm run test:domain    # evidence self-check 13 + contract 7
+npm run test:unit      # Vitest + coverage gates
+npm run lint           # Biome
+npm run test:e2e       # Playwright (console + a11y)
+```
 
-- **Backend**: `cd hospital-v2 && mvn test`
-- **Frontend**: `cd hospital-web-v3 && npm run build` (`TOKEN_GUARD:0`, domain self-check `13/13`, contract check `7/7`, `tsc -b`, `vite build`)
-- **E2E & Accessibility**: Playwright desktop/mobile regression + `axe-core` WCAG 2.1 AA across light & dark themes in GitHub Actions CI.
+Behind Nginx/Caddy set `HOSPITAL_TRUST_FORWARDED_FOR=true` so login/API rate limits key on the real client IP.
+
+CI: `ci.yml` (public-copy guard, backend tests with JaCoCo + MySQL 8, frontend Biome / token guard / domain checks / Vitest / build / Playwright + axe) and `security.yml` (CodeQL for Java & TypeScript, Gitleaks). `deploy-production.yml` tests, builds, and deploys on `main` with health checks and automatic rollback.
+
+## Docs & boundaries
+
+- [Design system](hospital-web-v3/DESIGN-SYSTEM.md) · [Upgrade plan](docs/CARENEXUS_UPGRADE_PLAN.md) · [Quality gate report](QUALITY_GATE_REPORT.md) · [Test plan & report](TEST_PLAN_AND_REPORT.md) · [Medical knowledge sources](MEDICAL_KNOWLEDGE_SOURCES.md) · [Deployment guide](deploy/部署指南.md)
+- Patients may access only their own and authorized family members' sessions, registrations, bills, and records; doctors only operate on queues and records belonging to themselves or their department.
+- ID numbers, phone numbers, and other sensitive fields are stored encrypted with AES-256-GCM; all conversations and sensitive parameters travel in `POST JSON` bodies, never in URL query strings.
+
+MIT License — see [LICENSE](LICENSE).

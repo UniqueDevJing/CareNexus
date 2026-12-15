@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" width="1000" height="500" role="img" aria-labelledby="cnTitle cnDesc">
+  <title id="cnTitle">CareNexus 运行时拓扑与信任边界</title>
+  <desc id="cnDesc">六端角色工作台通过 Nginx 访问 Spring Boot 医疗状态机与确定性安全边界；后端调用受控 ReAct 智能体，智能体受控连接大模型提供方与循证 RAG 检索，并读写数据与院外系统。</desc>
+  <defs>
+    <linearGradient id="cnBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#111a2e"/>
+    </linearGradient>
+    <marker id="cnAr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="cnArAm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="cnArVi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="cnArGr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#34d399"/>
+    </marker>
+    <style>
+      .cn-t { font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #e2e8f0; }
+      .cn-title { font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-weight: 700; fill: #f1f5f9; }
+      .cn-card { fill: #131e36; stroke: #2b3c5c; stroke-width: 1.2; }
+      .cn-chip { fill: #0f1a2f; stroke: #2b3c5c; stroke-width: 1; }
+      .cn-edge { fill: none; stroke-width: 1.8; stroke-dasharray: 7 8; animation: cnDash 1.4s linear infinite; }
+      .cn-cy { stroke: #38bdf8; }
+      .cn-am { stroke: #f59e0b; }
+      .cn-vi { stroke: #a78bfa; }
+      .cn-gr { stroke: #34d399; }
+      @keyframes cnDash { to { stroke-dashoffset: -30; } }
+      @media (prefers-reduced-motion: reduce) { .cn-edge { animation: none; } }
+    </style>
+  </defs>
+
+  <rect width="1000" height="500" fill="url(#cnBg)"/>
+  <text x="24" y="31" class="cn-title" font-size="17">CareNexus 运行时拓扑与信任边界</text>
+  <text x="976" y="31" text-anchor="end" class="cn-t" font-size="11.5" fill="#94a3b8">模型只做受控推理 · 服务端掌控医疗状态机与数据写入</text>
+
+  <!-- 六端工作台 -->
+  <rect class="cn-card" x="20" y="50" width="218" height="426" rx="14"/>
+  <text x="36" y="78" class="cn-title" font-size="13.5">六端角色工作台</text>
+  <text x="36" y="96" class="cn-t" font-size="9.5" fill="#93a4bf">React 19 · TS 7 · Vite 8 · Tailwind v4</text>
+
+  <rect class="cn-chip" x="32" y="110" width="194" height="48" rx="9"/>
+  <text x="44" y="130" class="cn-title" font-size="11">患者 · /care</text>
+  <text x="44" y="146" class="cn-t" font-size="9" fill="#94a3b8">预问诊 · 挂号 · 随访</text>
+
+  <rect class="cn-chip" x="32" y="166" width="194" height="48" rx="9"/>
+  <text x="44" y="186" class="cn-title" font-size="11">门诊服务台 · /frontdesk</text>
+  <text x="44" y="202" class="cn-t" font-size="9" fill="#94a3b8">核验 · 签到 · 排班</text>
+
+  <rect class="cn-chip" x="32" y="222" width="194" height="48" rx="9"/>
+  <text x="44" y="242" class="cn-title" font-size="11">分流护士 · /triage</text>
+  <text x="44" y="258" class="cn-t" font-size="9" fill="#94a3b8">复核 · 改派 · 发药</text>
+
+  <rect class="cn-chip" x="32" y="278" width="194" height="48" rx="9"/>
+  <text x="44" y="298" class="cn-title" font-size="11">医生 · /doctor/emr</text>
+  <text x="44" y="314" class="cn-t" font-size="9" fill="#94a3b8">病历 · 处方 · 排班</text>
+
+  <rect class="cn-chip" x="32" y="334" width="194" height="48" rx="9"/>
+  <text x="44" y="354" class="cn-title" font-size="11">临床负责人 · /clinical</text>
+  <text x="44" y="370" class="cn-t" font-size="9" fill="#94a3b8">规则 · 知识 · 质量 KPI</text>
+
+  <rect class="cn-chip" x="32" y="390" width="194" height="48" rx="9"/>
+  <text x="44" y="410" class="cn-title" font-size="11">平台运营 · /ops</text>
+  <text x="44" y="426" class="cn-t" font-size="9" fill="#94a3b8">Trace · 评测 · FHIR</text>
+
+  <!-- 后端状态机与安全边界 -->
+  <rect class="cn-card" x="292" y="50" width="286" height="176" rx="14"/>
+  <text x="308" y="78" class="cn-title" font-size="13.5">Spring Boot 4.2 · Java 21</text>
+  <text x="308" y="96" class="cn-t" font-size="9.5" fill="#93a4bf">Nginx 之后：确定性状态机 + 安全边界</text>
+
+  <rect class="cn-chip" x="306" y="110" width="124" height="28" rx="8"/>
+  <text x="315" y="128" class="cn-t" font-size="9">JWT + Cookie 会话</text>
+  <rect class="cn-chip" x="438" y="110" width="124" height="28" rx="8"/>
+  <text x="447" y="128" class="cn-t" font-size="9">角色 / 归属隔离</text>
+  <rect class="cn-chip" x="306" y="146" width="124" height="28" rx="8"/>
+  <text x="315" y="164" class="cn-t" font-size="9">FOR UPDATE 扣号</text>
+  <rect class="cn-chip" x="438" y="146" width="124" height="28" rx="8"/>
+  <text x="447" y="164" class="cn-t" font-size="9">红旗规则拦截</text>
+  <rect class="cn-chip" x="306" y="182" width="124" height="28" rx="8"/>
+  <text x="315" y="200" class="cn-t" font-size="9">过敏交叉拦截</text>
+  <rect class="cn-chip" x="438" y="182" width="124" height="28" rx="8"/>
+  <text x="447" y="200" class="cn-t" font-size="9">401 · 403 · 429 限流</text>
+
+  <!-- 受控智能体 -->
+  <rect class="cn-card" x="292" y="282" width="286" height="194" rx="14"/>
+  <text x="308" y="310" class="cn-title" font-size="13.5">受控 ReAct 智能体</text>
+  <text x="308" y="328" class="cn-t" font-size="9.5" fill="#93a4bf">LangChain4j 1.25 · ToolCenter</text>
+
+  <circle cx="314" cy="349" r="2.5" fill="#38bdf8"/>
+  <text x="324" y="353" class="cn-t" font-size="9.8" fill="#cbd5e1">并行预取 RAG · 档案 · 事实账本</text>
+  <circle cx="314" cy="373" r="2.5" fill="#38bdf8"/>
+  <text x="324" y="377" class="cn-t" font-size="9.8" fill="#cbd5e1">每轮 ≤ 3 个只读工具 · 6s 超时</text>
+  <circle cx="314" cy="397" r="2.5" fill="#38bdf8"/>
+  <text x="324" y="401" class="cn-t" font-size="9.8" fill="#cbd5e1">4 维置信度 · 4s 首 token 看门狗</text>
+  <circle cx="314" cy="421" r="2.5" fill="#38bdf8"/>
+  <text x="324" y="425" class="cn-t" font-size="9.8" fill="#cbd5e1">SSE 事件流：event: step + token</text>
+  <circle cx="314" cy="445" r="2.5" fill="#f59e0b"/>
+  <text x="324" y="449" class="cn-t" font-size="9.8" fill="#fde68a">红旗规则短路优先于模型输出</text>
+
+  <!-- 大模型 -->
+  <rect class="cn-card" x="642" y="50" width="334" height="116" rx="14"/>
+  <text x="658" y="78" class="cn-title" font-size="13.5">大模型提供方（OpenAI 兼容）</text>
+  <text x="658" y="104" class="cn-t" font-size="9.8" fill="#cbd5e1">LLM_MODE=real：HTTPS 真实模型端点</text>
+  <text x="658" y="128" class="cn-t" font-size="9.8" fill="#fde68a">LLM_MODE=mock：确定性离线脚本（仅演示）</text>
+
+  <!-- 循证 RAG -->
+  <rect class="cn-card" x="642" y="200" width="334" height="126" rx="14"/>
+  <text x="658" y="228" class="cn-title" font-size="13.5">循证 RAG 检索</text>
+  <text x="658" y="254" class="cn-t" font-size="9.8" fill="#cbd5e1">HNSW 内存向量索引 + 关键词 RRF 融合</text>
+  <text x="658" y="278" class="cn-t" font-size="9.8" fill="#cbd5e1">7 指南来源 · 30 证据摘要</text>
+  <text x="658" y="302" class="cn-t" font-size="9.8" fill="#c4b5fd">仅 SOURCE_VERIFIED / CLINICIAN_APPROVED 可检索</text>
+
+  <!-- 数据与院外系统 -->
+  <rect class="cn-card" x="642" y="358" width="334" height="118" rx="14"/>
+  <text x="658" y="386" class="cn-title" font-size="13.5">数据与院外系统</text>
+  <text x="658" y="412" class="cn-t" font-size="9.8" fill="#cbd5e1">MySQL 8（mysql profile）/ H2 本地库</text>
+  <text x="658" y="436" class="cn-t" font-size="9.8" fill="#cbd5e1">模拟 HIS / HL7 FHIR R4 沙箱（仅演示）</text>
+  <text x="658" y="460" class="cn-t" font-size="9.8" fill="#6ee7b7">服务端状态机持久化 · 审计留痕</text>
+
+  <!-- 连线 -->
+  <path class="cn-edge cn-cy" d="M238 130 H292" marker-end="url(#cnAr)"/>
+  <text x="265" y="122" text-anchor="middle" class="cn-t" font-size="8.5" fill="#7dd3fc">JSON/SSE</text>
+  <circle r="3" fill="#7dd3fc">
+    <animateMotion dur="2.4s" repeatCount="indefinite" path="M238 130 H292"/>
+  </circle>
+
+  <path class="cn-edge cn-cy" d="M424 226 V282" marker-start="url(#cnAr)" marker-end="url(#cnAr)"/>
+  <text x="434" y="258" class="cn-t" font-size="9" fill="#7dd3fc">ToolCenter 工具调用</text>
+  <circle r="3" fill="#7dd3fc">
+    <animateMotion dur="2.2s" repeatCount="indefinite" path="M424 226 V282"/>
+  </circle>
+
+  <path class="cn-edge cn-am" d="M578 306 H610 V108 H642" marker-end="url(#cnArAm)"/>
+  <text x="616" y="214" class="cn-t" font-size="9" fill="#fbbf24">推理</text>
+  <circle r="3" fill="#fbbf24">
+    <animateMotion dur="3.2s" repeatCount="indefinite" path="M578 306 H610 V108 H642"/>
+  </circle>
+
+  <path class="cn-edge cn-vi" d="M578 348 H596 V263 H642" marker-end="url(#cnArVi)"/>
+  <text x="601" y="368" class="cn-t" font-size="9" fill="#c4b5fd">检索</text>
+  <circle r="3" fill="#c4b5fd">
+    <animateMotion dur="2.8s" repeatCount="indefinite" path="M578 348 H596 V263 H642"/>
+  </circle>
+
+  <path class="cn-edge cn-gr" d="M578 446 L642 417" marker-end="url(#cnArGr)"/>
+  <text x="610" y="454" text-anchor="middle" class="cn-t" font-size="9" fill="#6ee7b7">读写</text>
+  <circle r="3" fill="#6ee7b7">
+    <animateMotion dur="2.6s" repeatCount="indefinite" path="M578 446 L642 417"/>
+  </circle>
+</svg>
