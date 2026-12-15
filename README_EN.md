@@ -59,7 +59,7 @@ Measured on `main@751455a` (2026-12-15) from CI runs and local build output; num
 | **Frontend tests & build** | **Vitest 9 tests (3 files) passing**; `npm run build` passes (`TOKEN_GUARD:0` across 41 files → domain self-check 13/13 → contract 7/7 → `tsc -b` → Vite); main bundle 458.13 kB / gzip **144.03 kB**, chart chunk gzip 115.58 kB, workstation chunks gzip 3.60–10.55 kB |
 | **E2E & accessibility** | **46 cases** (45 passed + 1 mobile-conditional skip): `console.spec.ts` 5 + `a11y.spec.ts` 18 × desktop / mobile; single-track dark theme, axe WCAG 2.1 AA on **18 workstation tabs + login** |
 | **Coverage gates** | Backend JaCoCo: LINE ≥ 63% / BRANCH ≥ 43%; frontend Vitest: statements ≥ 71% / lines ≥ 81% / branches ≥ 68% / functions ≥ 83% (core helpers & DTO layer, reports archived by CI) |
-| **Code & security gates** | Spotless (ratchet on changed Java), Biome lint + format on changed files, CodeQL (Java + TypeScript), Gitleaks, public-copy README guard |
+| **Code & security gates** | Spotless (ratchet on changed Java), Biome lint + format on changed files, CodeQL (Java + TypeScript), Gitleaks, SonarCloud Code Analysis, public-copy README guard |
 | **Knowledge baseline** | **7 guideline sources / 30 evidence summaries**; only `SOURCE_VERIFIED` and `CLINICIAN_APPROVED` entries are retrievable |
 | **Security checks** | 401 / 403 / 405 / 429 covered; object-level ownership checks; sensitive fields encrypted with AES-256-GCM |
 | **Recent changes** | In-memory HNSW vector index with incremental updates · long-list virtualization · DTO Bean Validation on long-tail write endpoints · pagination & N+1 batching · coverage / lint / security gates |
@@ -178,7 +178,7 @@ npm run test:e2e       # Playwright (console + a11y)
 
 Behind Nginx/Caddy set `HOSPITAL_TRUST_FORWARDED_FOR=true` so login/API rate limits key on the real client IP.
 
-CI: `ci.yml` (public-copy guard, backend tests with JaCoCo + MySQL 8, frontend Biome / token guard / domain checks / Vitest / build / Playwright + axe) and `security.yml` (CodeQL for Java & TypeScript, Gitleaks). `deploy-production.yml` tests, builds, and deploys on `main` with health checks and automatic rollback.
+CI: `ci.yml` (public-copy guard, backend tests with JaCoCo + MySQL 8, frontend Biome / token guard / domain checks / Vitest / build / Playwright + axe) and `security.yml` (CodeQL for Java & TypeScript, Gitleaks), plus SonarCloud Code Analysis via the GitHub App. `deploy-production.yml` tests, builds, and deploys on `main` with health checks and automatic rollback.
 
 ## Docs & boundaries
 

@@ -59,7 +59,7 @@
 | **前端单测与构建** | **Vitest 9 用例（3 文件）通过**；`npm run build` 全链路通过（`TOKEN_GUARD:0` 41 文件零硬编码 → 领域自检 13/13 → 契约 7/7 → `tsc -b` → Vite）；主包 458.13 kB / gzip **144.03 kB**，图表 chunk gzip 115.58 kB，角色工作站 chunk gzip 3.60–10.55 kB |
 | **E2E 与无障碍** | **46 用例**（45 通过 + 1 个移动端条件跳过）：`console.spec.ts` 5 + `a11y.spec.ts` 18，× desktop / mobile；全站单轨暗色，axe WCAG 2.1 AA 覆盖 **18 个工作面 + 登录页** |
 | **覆盖率门禁** | 后端 JaCoCo：LINE ≥ 63% / BRANCH ≥ 43%；前端 Vitest：语句 ≥ 71% / 行 ≥ 81% / 分支 ≥ 68% / 函数 ≥ 83%（核心工具与 DTO，报告随 CI 归档） |
-| **代码与安全门禁** | Spotless（Java 变更 ratchet）、Biome lint + 变更文件格式检查、CodeQL（Java + TypeScript）、Gitleaks 密钥扫描、README 公开文案守卫 |
+| **代码与安全门禁** | Spotless（Java 变更 ratchet）、Biome lint + 变更文件格式检查、CodeQL（Java + TypeScript）、Gitleaks 密钥扫描、SonarCloud Code Analysis、README 公开文案守卫 |
 | **循证知识基线** | **7 指南来源 / 30 证据摘要**；仅 `SOURCE_VERIFIED` 与 `CLINICIAN_APPROVED` 状态条目可进入检索 |
 | **安全防线校验** | 401 / 403 / 405 / 429 全覆盖；对象级归属校验；敏感字段 AES-256-GCM 加密落库 |
 | **近期演进** | 内存 HNSW 向量索引（增量更新）· 长列表虚拟化 · 长尾写接口 DTO Bean Validation · 分页与 N+1 批量化 · 覆盖率 / lint / 安全扫描门禁 |
@@ -240,7 +240,7 @@ node scripts/seed-demo-data.mjs --bulk   # 再加 10 个演示患者，让候诊
 
 - 部署在 Nginx / Caddy 之后时设置 `HOSPITAL_TRUST_FORWARDED_FOR=true`，登录与接口限流才会按真实客户端 IP（`X-Forwarded-For`）统计。
 - `ci.yml`：Public copy guard（公开文案守卫）+ Backend tests（Spotless → `mvn test` + JaCoCo 门禁 → package）+ React frontend build（Biome lint / format → `guard` → `test:domain` → `test:unit` → `build` → Playwright E2E + axe）。
-- `security.yml`：CodeQL（Java、TypeScript）+ Gitleaks，PR、main 推送与每周定时执行。
+- `security.yml`：CodeQL（Java、TypeScript）+ Gitleaks，PR、main 推送与每周定时执行；SonarCloud 通过 GitHub App 提供代码质量检查。
 - `deploy-production.yml`：main 推送后先跑测试、构建与浏览器回归，再 SSH 发布；健康检查、`index.html` 逐字节比对或静态资源校验失败会自动回滚。
 
 ---
