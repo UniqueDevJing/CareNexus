@@ -1,5 +1,6 @@
 package com.hospital.v2.security;
 
+import com.hospital.v2.dao.Db;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,9 +15,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
     private final TokenService jwtVerifier;
-    private final com.hospital.v2.dao.Db db;
+    private final Db db;
 
-    public JwtAuthFilter(TokenService jwtVerifier, com.hospital.v2.dao.Db db) {
+    public JwtAuthFilter(TokenService jwtVerifier, Db db) {
         this.jwtVerifier = jwtVerifier;
         this.db = db;
     }
