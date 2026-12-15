@@ -310,14 +310,23 @@ public class FrontdeskController {
             @RequestParam @Positive(message = "挂号单编号无效") long registrationId,
             @RequestParam @Positive(message = "目标排班编号无效") long targetScheduleId,
             @AuthenticationPrincipal AuthPrincipal principal) {
+        // 锁顺序统一为 bill -> registration -> target schedule，避免与支付/退费/取消并发死锁。
+        Map<String, Object> bill =
+                db.queryOne(
+                        "SELECT id, status, amount FROM bill WHERE bill_type='REGISTRATION' AND source_id=:registration FOR UPDATE",
+                        Map.of("registration", registrationId));
         Map<String, Object> reg =
                 db.queryOne(
-                        "SELECT id, patient_id, schedule_id, department_id, work_date, period, status FROM registration WHERE id=:id FOR UPDATE",
+                        "SELECT id, patient_id, schedule_id, suggestion_id, department_id, work_date, period, status FROM registration WHERE id=:id FOR UPDATE",
                         Map.of("id", registrationId));
         if (reg == null) throw new BizException("挂号单不存在");
         String status = String.valueOf(reg.get("status"));
         if (!List.of("AWAITING_PAYMENT", "PAID").contains(status)) {
             throw new BizException("仅待支付或已预约待签到状态可改约");
+        }
+        if (reg.get("schedule_id") != null
+                && ((Number) reg.get("schedule_id")).longValue() == targetScheduleId) {
+            throw new BizException("目标排班与当前排班相同，无需改约");
         }
         Map<String, Object> target =
                 db.queryOne(
@@ -329,6 +338,43 @@ public class FrontdeskController {
                 || !ScheduleAvailabilityPolicy.isBookable(
                         target.get("work_date"), target.get("period"))) {
             throw new BizException("目标排班已停诊、满号或已过截止时间");
+        }
+        if (!String.valueOf(reg.get("department_id"))
+                .equals(String.valueOf(target.get("department_id")))) {
+            throw new BizException("改约仅支持同科室换号，跨科室请先退号后重新分诊挂号");
+        }
+        Map<String, Object> duplicate =
+                db.queryOne(
+                        "SELECT id FROM registration WHERE patient_id=:patient AND work_date=:wd AND period=:p "
+                                + "AND id<>:id AND status IN ('AWAITING_PAYMENT','PAID','CHECKED_IN') LIMIT 1",
+                        Map.of(
+                                "patient", reg.get("patient_id"),
+                                "wd", target.get("work_date"),
+                                "p", target.get("period"),
+                                "id", registrationId));
+        if (duplicate != null) throw new BizException("该患者在同一就诊时段已有有效预约，不能重复改约");
+        Map<String, Object> targetDoctor =
+                db.queryOne(
+                        "SELECT registration_fee FROM doctor WHERE id=:id",
+                        Map.of("id", target.get("doctor_id")));
+        java.math.BigDecimal targetFee =
+                targetDoctor == null || targetDoctor.get("registration_fee") == null
+                        ? new java.math.BigDecimal("30.00")
+                        : new java.math.BigDecimal(
+                                String.valueOf(targetDoctor.get("registration_fee")));
+        if (bill != null) {
+            String billStatus = String.valueOf(bill.get("status"));
+            if ("UNPAID".equals(billStatus)) {
+                db.update(
+                        "UPDATE bill SET amount=:amount WHERE id=:id AND status='UNPAID'",
+                        Map.of("amount", targetFee, "id", bill.get("id")));
+            } else if ("PAID".equals(billStatus)) {
+                java.math.BigDecimal currentFee =
+                        new java.math.BigDecimal(String.valueOf(bill.get("amount")));
+                if (currentFee.compareTo(targetFee) != 0) {
+                    throw new BizException("目标医生挂号费与原号不同，请先退号后重新挂号");
+                }
+            }
         }
         int dec =
                 db.update(
@@ -360,6 +406,14 @@ public class FrontdeskController {
                         target.get("period"),
                         "id",
                         registrationId));
+        if (reg.get("suggestion_id") instanceof Number suggestionId) {
+            db.update(
+                    "UPDATE triage_suggestion SET department_id=:dept, doctor_id=:doc WHERE id=:id",
+                    Map.of(
+                            "dept", target.get("department_id"),
+                            "doc", target.get("doctor_id"),
+                            "id", suggestionId.longValue()));
+        }
         db.insert(
                 "INSERT INTO operation_audit(operator, action, target, detail) VALUES (:op,:act,:tgt,:det)",
                 Map.of(
@@ -389,7 +443,8 @@ public class FrontdeskController {
             @AuthenticationPrincipal AuthPrincipal principal) {
         Map<String, Object> row =
                 db.queryOne(
-                        "SELECT r.id, r.patient_id, r.payment_status, r.status, e.id episode_id, e.status episode_status "
+                        "SELECT r.id, r.patient_id, r.payment_status, r.status, r.work_date, r.period, "
+                                + "e.id episode_id, e.status episode_status "
                                 + "FROM registration r JOIN triage_suggestion s ON s.id=r.suggestion_id "
                                 + "JOIN pre_triage_session ps ON ps.id=s.session_id "
                                 + "JOIN care_episode e ON e.id=ps.episode_id "
@@ -423,6 +478,9 @@ public class FrontdeskController {
         }
         if (!"PAID".equals(registrationStatus)) {
             throw new BizException("当前预约状态不可补签：" + registrationStatus);
+        }
+        if (!ScheduleAvailabilityPolicy.isCheckInOpen(row.get("work_date"), row.get("period"))) {
+            throw new BizException("服务台补签仅限预约当日且在该时段结束前办理，请改约或退号后重新预约");
         }
         episodes.advance(
                 episodeId,
@@ -472,7 +530,7 @@ public class FrontdeskController {
                         Map.of("registration", registrationId));
         Map<String, Object> row =
                 db.queryOne(
-                        "SELECT id, schedule_id, status FROM registration WHERE id=:id FOR UPDATE",
+                        "SELECT id, schedule_id, suggestion_id, status FROM registration WHERE id=:id FOR UPDATE",
                         Map.of("id", registrationId));
         if (row == null) throw new BizException("预约申请不存在");
         String status = String.valueOf(row.get("status"));
@@ -505,6 +563,12 @@ public class FrontdeskController {
                     "UPDATE bill SET status='CANCELLED' WHERE id=:id AND status='UNPAID'",
                     Map.of("id", bill.get("id")));
             billStatus = "CANCELLED";
+        }
+        if (row.get("suggestion_id") instanceof Number suggestionId) {
+            db.update(
+                    "UPDATE triage_suggestion SET registered=0, status='CONFIRMED' "
+                            + "WHERE id=:id AND status='REGISTERED'",
+                    Map.of("id", suggestionId.longValue()));
         }
         if (row.get("schedule_id") != null) {
             Map<String, Object> schedInfo =

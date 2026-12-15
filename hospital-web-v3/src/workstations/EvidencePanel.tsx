@@ -12,6 +12,7 @@ import {
   XCircle
 } from 'lucide-react'
 import type { EvidenceStep, EvidenceView, ViewScope } from '../app/evidence/types'
+import { canSee } from '../app/evidence/roleScope'
 import { AiBadge, Badge, Panel, PanelHeader } from '../components/ui/primitives'
 import { cn } from '../lib/cn'
 import { msLabel, prettyJson, text } from '../console/format'
@@ -65,7 +66,7 @@ export function ConfidenceMatrix({ view }: { view: EvidenceView }) {
 
 function StepRow({ step, scope }: { step: EvidenceStep; scope: ViewScope }) {
   const [open, setOpen] = useState(false)
-  const canInspect = scope !== 'PATIENT' && Boolean(step.detail || step.citation)
+  const canInspect = canSee(scope, 'citation') && Boolean(step.detail || step.citation)
 
   return (
     <div className="rounded border border-line bg-surface">
@@ -191,7 +192,7 @@ export function EvidencePanel({
           </div>
         ) : null}
 
-        {citations && citations.length > 0 && scope !== 'PATIENT' ? (
+        {citations && citations.length > 0 && canSee(scope, 'citation') ? (
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-tertiary">
               <BookOpen className="h-3 w-3 text-signal" />

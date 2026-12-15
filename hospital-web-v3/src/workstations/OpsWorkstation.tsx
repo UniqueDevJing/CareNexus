@@ -26,8 +26,8 @@ import { EvidencePanel } from './EvidencePanel'
 import { VirtualList } from '../components/ui/VirtualList'
 import { cn } from '../lib/cn'
 
-export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
-  const canRunEval = user.isAdmin === true
+export function OpsWorkstation({ user }: { user: { capabilities?: string[] } }) {
+  const canRunEval = user.capabilities?.includes('ops.eval.run') === true
   const { tab, setTab } = useRouteTab('/ops', 'traces')
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
   const [evalJobId, setEvalJobId] = useState<string | null>(null)
