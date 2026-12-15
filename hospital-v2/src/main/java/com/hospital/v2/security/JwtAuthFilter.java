@@ -13,11 +13,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
-    private final TokenService tokens;
+    private final TokenService jwtVerifier;
     private final com.hospital.v2.dao.Db db;
 
-    public JwtAuthFilter(TokenService tokens, com.hospital.v2.dao.Db db) {
-        this.tokens = tokens;
+    public JwtAuthFilter(TokenService jwtVerifier, com.hospital.v2.dao.Db db) {
+        this.jwtVerifier = jwtVerifier;
         this.db = db;
     }
 
@@ -30,7 +30,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : cookieToken(req);
         if (token != null && !token.isBlank()) {
             try {
-                AuthPrincipal raw = tokens.verify(token);
+                AuthPrincipal raw = jwtVerifier.verify(token);
                 var row =
                         db.queryOne(
                                 "SELECT token_version, must_change_password FROM user_account WHERE id=:id",
@@ -40,7 +40,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         row.get("token_version") instanceof Number n
                                 ? n.intValue()
                                 : Integer.parseInt(String.valueOf(row.get("token_version")));
-                AuthPrincipal p = tokens.verify(token, version);
+                AuthPrincipal p = jwtVerifier.verify(token, version);
                 if (isMustChangePassword(row.get("must_change_password"))
                         && !isPasswordChangeAllowed(req)) {
                     writePasswordChangeRequired(res);

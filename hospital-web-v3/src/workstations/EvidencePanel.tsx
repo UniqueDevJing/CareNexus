@@ -1,38 +1,19 @@
 import { useState } from 'react'
-import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  Cpu,
-  ShieldAlert,
-  Sparkles,
-  XCircle
-} from 'lucide-react'
+import { AlertTriangle, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Clock, Cpu, ShieldAlert, Sparkles, XCircle } from 'lucide-react'
 import type { EvidenceStep, EvidenceView, ViewScope } from '../app/evidence/types'
 import { canSee } from '../app/evidence/roleScope'
 import { AiBadge, Badge, Panel, PanelHeader } from '../components/ui/primitives'
 import { cn } from '../lib/cn'
 import { msLabel, prettyJson, text } from '../console/format'
 
-export function LiveTracePill({
-  steps,
-  active
-}: {
-  steps: Array<{ phase: string; label: string }>
-  active: boolean
-}) {
+export function LiveTracePill({ steps, active }: { steps: Array<{ phase: string; label: string }>; active: boolean }) {
   if (!active && steps.length === 0) return null
   const latest = steps[steps.length - 1]
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-agent-line bg-agent-wash/70 px-3 py-1.5 text-[11px] text-agent">
       <Sparkles className={cn('h-3.5 w-3.5 shrink-0', active && 'animate-pulse')} />
       <span className="font-medium">{latest?.label ?? 'Agent 正在并行核验…'}</span>
-      {steps.length > 1 ? (
-        <span className="text-ink-tertiary">（已完成 {steps.length} 个核验步骤）</span>
-      ) : null}
+      {steps.length > 1 ? <span className="text-ink-tertiary">（已完成 {steps.length} 个核验步骤）</span> : null}
     </div>
   )
 }
@@ -51,9 +32,7 @@ export function ConfidenceMatrix({ view }: { view: EvidenceView }) {
           key={d.key}
           className={cn(
             'flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-[11px]',
-            d.ok
-              ? 'border-verified-line bg-verified-wash text-verified'
-              : 'border-line bg-raised text-ink-tertiary'
+            d.ok ? 'border-verified-line bg-verified-wash text-verified' : 'border-line bg-raised text-ink-tertiary'
           )}
         >
           {d.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <XCircle className="h-3.5 w-3.5 shrink-0 opacity-60" />}
@@ -88,13 +67,9 @@ function StepRow({ step, scope }: { step: EvidenceStep; scope: ViewScope }) {
           <span className="truncate text-[11px] text-ink-tertiary">{step.summary}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Badge tone={step.status === 'FAILED' ? 'critical' : 'verified'}>
-            {step.status === 'FAILED' ? '异常' : '已核验'}
-          </Badge>
+          <Badge tone={step.status === 'FAILED' ? 'critical' : 'verified'}>{step.status === 'FAILED' ? '异常' : '已核验'}</Badge>
           <span className="text-[11px] text-ink-faint tabular-nums">{msLabel(step.costMs)}</span>
-          {canInspect ? (
-            open ? <ChevronDown className="h-3.5 w-3.5 text-ink-tertiary" /> : <ChevronRight className="h-3.5 w-3.5 text-ink-tertiary" />
-          ) : null}
+          {canInspect ? open ? <ChevronDown className="h-3.5 w-3.5 text-ink-tertiary" /> : <ChevronRight className="h-3.5 w-3.5 text-ink-tertiary" /> : null}
         </div>
       </button>
 
@@ -168,14 +143,10 @@ export function EvidencePanel({
       <div className="space-y-3 p-4">
         <div className="rounded-md border border-agent-line bg-agent-wash/40 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-ink">
-              推荐科室：{view.departmentName || '待进一步确认'}
-            </div>
+            <div className="text-xs font-semibold text-ink">推荐科室：{view.departmentName || '待进一步确认'}</div>
             {view.canRegister ? <Badge tone="verified">号源可预约</Badge> : null}
           </div>
-          {view.nextAction ? (
-            <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{view.nextAction}</p>
-          ) : null}
+          {view.nextAction ? <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{view.nextAction}</p> : null}
         </div>
 
         <ConfidenceMatrix view={view} />
@@ -208,9 +179,7 @@ export function EvidencePanel({
                       {c.sectionRef ? <Badge tone="neutral">{c.sectionRef}</Badge> : null}
                     </div>
                   </div>
-                  {c.excerpt ? (
-                    <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{c.excerpt}</p>
-                  ) : null}
+                  {c.excerpt ? <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{c.excerpt}</p> : null}
                 </div>
               ))}
             </div>

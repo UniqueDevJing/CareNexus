@@ -654,21 +654,12 @@ export function DoctorWorkstation() {
                             </option>
                           ))}
                         </Select>
-                        <Button
-                          variant="primary"
-                          disabled={isDone || !examForm.itemCode}
-                          onClick={() => orderExam.mutate()}
-                          loading={orderExam.isPending}
-                        >
+                        <Button variant="primary" disabled={isDone || !examForm.itemCode} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
                           开立检查
                         </Button>
                       </div>
-                      {examCatalog.isPending ? (
-                        <p className="text-[11px] text-ink-tertiary">检查目录加载中…</p>
-                      ) : null}
-                      {examCatalog.isError ? (
-                        <ErrorState title="检查目录加载失败" onRetry={() => void examCatalog.refetch()} />
-                      ) : null}
+                      {examCatalog.isPending ? <p className="text-[11px] text-ink-tertiary">检查目录加载中…</p> : null}
+                      {examCatalog.isError ? <ErrorState title="检查目录加载失败" onRetry={() => void examCatalog.refetch()} /> : null}
                       <p className="text-[11px] text-ink-tertiary">费用以医院检查目录为准，由服务端统一计价。</p>
                       {examOrders.isError ? <ErrorState title="检查单加载失败" onRetry={() => void examOrders.refetch()} /> : null}
                       {asArray(examOrders.data).map((ex, i) => (
