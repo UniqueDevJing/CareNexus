@@ -11,11 +11,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 医学知识库混合 RAG： 1) 内存向量快照热缓存（避免每次请求全表解析 JSON 数组）； 2) 文档自动语义分块切片（400 字窗口 + 50 字重叠）； 3) 向量余弦 +
- * 医学关键词匹配度 RRF 混合检索。
+ * 医学知识库混合 RAG： 1) 进程内 HNSW 向量索引 + 关键词倒排索引（启动重建、文档变更增量更新， 不再每次全量扫描）； 2) 文档自动语义分块切片（400 字窗口 + 50
+ * 字重叠）； 3) 向量近邻 + 医学关键词匹配度 RRF 混合检索，向量不可用时纯关键词回退。 仅 SOURCE_VERIFIED/CLINICIAN_APPROVED 且
+ * authority_level 非 UNVERIFIED 的片段进入索引。
  */
 @Service
 public class KnowledgeService {
@@ -28,15 +32,28 @@ public class KnowledgeService {
 
     private final Db db;
     private final EmbeddingGateway embed;
+
+    /** 小规模语料直接精确扫描，保证召回；超过后走 HNSW 近似检索。 */
+    private static final int EXACT_SCAN_LIMIT = 256;
+
     private final HospitalProps props;
-    private volatile List<CachedSegment> indexCache;
+    private volatile IndexState indexState;
 
     private record CachedSegment(
             long id,
+            long docId,
             long baseId,
             Map<String, Object> metadata,
             float[] vector,
-            String contentLower) {}
+            String contentLower,
+            Set<String> terms) {}
+
+    /** 可增量维护的索引状态：片段表 + HNSW 向量索引 + 关键词倒排。 */
+    private static final class IndexState {
+        final Map<Long, CachedSegment> segments = new ConcurrentHashMap<>();
+        final HnswVectorIndex vectors = new HnswVectorIndex();
+        final Map<String, Set<Long>> keywordIndex = new ConcurrentHashMap<>();
+    }
 
     public KnowledgeService(Db db, EmbeddingGateway embed, HospitalProps props) {
         this.db = db;
@@ -45,7 +62,116 @@ public class KnowledgeService {
     }
 
     public void invalidateCache() {
-        this.indexCache = null;
+        this.indexState = null;
+    }
+
+    /** 启动/全量重建索引（H2/MySQL 同一 SQL，仅加载可进入临床检索的片段）。 */
+    public synchronized void rebuildIndex() {
+        IndexState built = new IndexState();
+        for (Map<String, Object> row : db.query(eligibleSql(null), Map.of())) {
+            addToIndex(built, toSegment(row));
+        }
+        this.indexState = built;
+    }
+
+    private IndexState ensureIndex() {
+        IndexState current = this.indexState;
+        if (current != null) return current;
+        synchronized (this) {
+            if (this.indexState == null) rebuildIndex();
+            return this.indexState;
+        }
+    }
+
+    private static String eligibleSql(String docFilter) {
+        return "SELECT s.id, s.doc_id, s.base_id, s.content, s.embedding, s.section_ref, s.page_ref, "
+                + "s.citation_key, s.safety_note, d.title source_title, d.source_type, d.authority_level, "
+                + "d.source_organization, d.source_url, d.source_doi, d.source_version, d.source_published_at, "
+                + "d.jurisdiction, d.population, d.evidence_grade, d.review_status, d.review_note, d.license_note "
+                + "FROM knowledge_segment s JOIN knowledge_doc d ON d.id=s.doc_id "
+                + "WHERE s.vector_status='READY' AND d.status='READY' "
+                + "AND d.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED') "
+                + "AND d.authority_level <> 'UNVERIFIED'"
+                + (docFilter == null ? "" : " AND s.doc_id=:doc_id");
+    }
+
+    private CachedSegment toSegment(Map<String, Object> row) {
+        float[] vec = EmbeddingGateway.fromJson((String) row.get("embedding"));
+        Map<String, Object> meta = new LinkedHashMap<>(row);
+        meta.remove("embedding");
+        String lower =
+                String.valueOf(row.getOrDefault("content", "")).toLowerCase()
+                        + " "
+                        + String.valueOf(row.getOrDefault("source_title", "")).toLowerCase();
+        return new CachedSegment(
+                ((Number) row.get("id")).longValue(),
+                ((Number) row.get("doc_id")).longValue(),
+                ((Number) row.get("base_id")).longValue(),
+                meta,
+                vec,
+                lower,
+                Set.copyOf(extractTerms(lower)));
+    }
+
+    private void addToIndex(IndexState state, CachedSegment segment) {
+        removeFromIndex(state, segment.id());
+        state.segments.put(segment.id(), segment);
+        state.vectors.add(segment.id(), segment.vector());
+        for (String term : segment.terms()) {
+            state.keywordIndex
+                    .computeIfAbsent(term, t -> ConcurrentHashMap.newKeySet())
+                    .add(segment.id());
+        }
+    }
+
+    private void removeFromIndex(IndexState state, long segmentId) {
+        CachedSegment old = state.segments.remove(segmentId);
+        if (old == null) return;
+        state.vectors.remove(segmentId);
+        for (String term : old.terms()) {
+            Set<Long> ids = state.keywordIndex.get(term);
+            if (ids != null) ids.remove(segmentId);
+        }
+    }
+
+    /**
+     * 文档级增量更新：先移除该文档旧片段，再按当前审核状态重新判定是否入索引 （退回/退休/UNVERIFIED 自然落出）。索引尚未构建时不触发全量加载，
+     * 留待启动重建或首次检索。事务内变更延迟到提交后执行，回滚不污染索引。
+     */
+    void refreshDocIndex(long docId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            refreshDocIndexNow(docId);
+                        }
+                    });
+            return;
+        }
+        refreshDocIndexNow(docId);
+    }
+
+    private void refreshDocIndexNow(long docId) {
+        IndexState state = this.indexState;
+        if (state == null) return;
+        synchronized (state) {
+            List<Long> stale =
+                    state.segments.values().stream()
+                            .filter(seg -> seg.docId() == docId)
+                            .map(CachedSegment::id)
+                            .toList();
+            stale.forEach(id -> removeFromIndex(state, id));
+            for (Map<String, Object> row : db.query(eligibleSql("doc"), Map.of("doc_id", docId))) {
+                addToIndex(state, toSegment(row));
+            }
+        }
+    }
+
+    /** 当前索引片段数（测试与运维观测）。 */
+    int indexedSegmentCount() {
+        IndexState state = this.indexState;
+        return state == null ? 0 : state.segments.size();
     }
 
     public List<Map<String, Object>> listBases() {
@@ -164,7 +290,7 @@ public class KnowledgeService {
                         "knowledge_doc:" + docId,
                         "detail",
                         current + " -> " + reviewStatus));
-        invalidateCache();
+        refreshDocIndex(docId);
         return db.queryOne("SELECT * FROM knowledge_doc WHERE id=:id", Map.of("id", docId));
     }
 
@@ -219,7 +345,7 @@ public class KnowledgeService {
                             s);
             embedSegment(segId, chunks.get(i));
         }
-        invalidateCache();
+        refreshDocIndex(docId);
         return docId;
     }
 
@@ -251,97 +377,120 @@ public class KnowledgeService {
     public void embedPending() {
         List<Map<String, Object>> pending =
                 db.query(
-                        "SELECT id, content FROM knowledge_segment WHERE vector_status='PENDING'",
+                        "SELECT id, doc_id, content FROM knowledge_segment WHERE vector_status='PENDING'",
                         Map.of());
         if (pending.isEmpty()) return;
+        Set<Long> docIds = new java.util.HashSet<>();
         for (Map<String, Object> row : pending) {
             embedSegment(((Number) row.get("id")).longValue(), (String) row.get("content"));
+            docIds.add(((Number) row.get("doc_id")).longValue());
         }
-        invalidateCache();
+        docIds.forEach(this::refreshDocIndex);
     }
 
-    private List<CachedSegment> loadOrGetCache() {
-        List<CachedSegment> current = this.indexCache;
-        if (current != null) return current;
-        synchronized (this) {
-            if (this.indexCache != null) return this.indexCache;
-            String sql =
-                    "SELECT s.id, s.doc_id, s.base_id, s.content, s.embedding, s.section_ref, s.page_ref, "
-                            + "s.citation_key, s.safety_note, d.title source_title, d.source_type, d.authority_level, "
-                            + "d.source_organization, d.source_url, d.source_doi, d.source_version, d.source_published_at, "
-                            + "d.jurisdiction, d.population, d.evidence_grade, d.review_status, d.review_note, d.license_note "
-                            + "FROM knowledge_segment s JOIN knowledge_doc d ON d.id=s.doc_id "
-                            + "WHERE s.vector_status='READY' AND d.status='READY' "
-                            + "AND d.review_status IN ('SOURCE_VERIFIED','CLINICIAN_APPROVED') "
-                            + "AND d.authority_level <> 'UNVERIFIED'";
-            List<Map<String, Object>> rows = db.query(sql, Map.of());
-            List<CachedSegment> built = new ArrayList<>(rows.size());
-            for (Map<String, Object> r : rows) {
-                float[] vec = EmbeddingGateway.fromJson((String) r.get("embedding"));
-                Map<String, Object> meta = new LinkedHashMap<>(r);
-                meta.remove("embedding");
-                long id = ((Number) r.get("id")).longValue();
-                long baseId = ((Number) r.get("base_id")).longValue();
-                String lower =
-                        String.valueOf(r.getOrDefault("content", "")).toLowerCase()
-                                + " "
-                                + String.valueOf(r.getOrDefault("source_title", "")).toLowerCase();
-                built.add(new CachedSegment(id, baseId, meta, vec, lower));
-            }
-            this.indexCache = List.copyOf(built);
-            return this.indexCache;
-        }
-    }
-
-    /** 混合检索：热缓存向量余弦相似度 + 医学词元精确匹配度 RRF 融合。 */
+    /** 混合检索：HNSW 向量近邻候选 + 倒排关键词候选，候选集内精确打分后 RRF 融合。 小语料精确扫描保召回；向量不可用（远程 embedding 失败）时纯关键词回退。 */
     public List<Map<String, Object>> retrieve(String query, Long baseId, int topK) {
-        List<CachedSegment> all = loadOrGetCache();
-        List<CachedSegment> cands =
-                baseId == null ? all : all.stream().filter(s -> s.baseId() == baseId).toList();
-        if (cands.isEmpty()) return List.of();
+        IndexState state = ensureIndex();
+        if (state.segments.isEmpty()) return List.of();
 
         float[] q = embed.embedOrNull(query == null ? "" : query);
         int requestedK = topK <= 0 ? props.getRag().getTopK() : topK;
-        int k = Math.min(Math.max(requestedK, 1), Math.min(MAX_RETRIEVE_TOP_K, cands.size()));
-
+        int k = Math.min(Math.max(requestedK, 1), MAX_RETRIEVE_TOP_K);
         List<String> terms = extractTerms(query);
-        record Scored(CachedSegment seg, double vecSim, double kwScore) {}
-        List<Scored> scored = new ArrayList<>(cands.size());
-        for (CachedSegment c : cands) {
-            double sim = q == null ? 0.0 : EmbeddingGateway.cosine(q, c.vector());
-            double kw = keywordScore(c.contentLower(), terms);
-            scored.add(new Scored(c, sim, kw));
+        int candidateLimit = Math.max(k * 8, 64);
+
+        // 向量候选：小语料全量精确，大语料 HNSW 近邻（baseId 过滤只作用于结果集）。
+        List<HnswVectorIndex.Hit> vectorHits = List.of();
+        if (q != null) {
+            if (state.segments.size() <= EXACT_SCAN_LIMIT) {
+                vectorHits =
+                        state.segments.values().stream()
+                                .filter(seg -> baseId == null || seg.baseId() == baseId)
+                                .map(
+                                        seg ->
+                                                new HnswVectorIndex.Hit(
+                                                        seg.id(),
+                                                        EmbeddingGateway.cosine(q, seg.vector())))
+                                .sorted(
+                                        Comparator.comparingDouble(HnswVectorIndex.Hit::score)
+                                                .reversed())
+                                .limit(candidateLimit)
+                                .toList();
+            } else {
+                vectorHits =
+                        state.vectors.search(
+                                q,
+                                candidateLimit,
+                                id -> {
+                                    CachedSegment seg = state.segments.get(id);
+                                    return seg != null
+                                            && (baseId == null || seg.baseId() == baseId);
+                                });
+            }
         }
 
-        // RRF 融合：仅当向量可用时纳入向量排名，否则纯关键词检索兜底
+        // 关键词候选：倒排索引取并集，不再扫描全部片段正文。
+        Set<Long> keywordIds = new java.util.HashSet<>();
+        for (String term : terms) {
+            Set<Long> ids = state.keywordIndex.get(term);
+            if (ids != null) keywordIds.addAll(ids);
+        }
+
+        record Scored(CachedSegment seg, double vecSim, double kwScore) {}
+        Map<Long, Scored> scoredById = new HashMap<>();
+        for (HnswVectorIndex.Hit hit : vectorHits) {
+            CachedSegment seg = state.segments.get(hit.id());
+            if (seg != null) {
+                scoredById.put(
+                        seg.id(),
+                        new Scored(seg, hit.score(), keywordScore(seg.contentLower(), terms)));
+            }
+        }
+        for (Long id : keywordIds) {
+            if (scoredById.containsKey(id)) continue;
+            CachedSegment seg = state.segments.get(id);
+            if (seg == null || (baseId != null && seg.baseId() != baseId)) continue;
+            double sim = q == null ? 0.0 : EmbeddingGateway.cosine(q, seg.vector());
+            scoredById.put(id, new Scored(seg, sim, keywordScore(seg.contentLower(), terms)));
+        }
+        if (scoredById.isEmpty()) return List.of();
+        List<Scored> scored = new ArrayList<>(scoredById.values());
+
+        // RRF 融合：向量排名与关键词排名（仅 kw>0）各贡献一份。
         Map<Long, Double> rrf = new HashMap<>();
         if (q != null) {
-            List<Scored> byVec = new ArrayList<>(scored);
-            byVec.sort((a, b) -> Double.compare(b.vecSim(), a.vecSim()));
+            Set<Long> vectorIds = new java.util.HashSet<>();
+            vectorHits.forEach(h -> vectorIds.add(h.id()));
+            List<Scored> byVec =
+                    scored.stream()
+                            .filter(sc -> vectorIds.contains(sc.seg().id()))
+                            .sorted(Comparator.comparingDouble(Scored::vecSim).reversed())
+                            .toList();
             for (int i = 0; i < byVec.size(); i++) {
                 rrf.merge(byVec.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);
             }
         }
-        List<Scored> byKw = new ArrayList<>(scored);
-        byKw.sort((a, b) -> Double.compare(b.kwScore(), a.kwScore()));
+        List<Scored> byKw =
+                scored.stream()
+                        .filter(sc -> sc.kwScore() > 0)
+                        .sorted(Comparator.comparingDouble(Scored::kwScore).reversed())
+                        .toList();
         for (int i = 0; i < byKw.size(); i++) {
-            if (byKw.get(i).kwScore() > 0) {
-                rrf.merge(byKw.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);
-            }
+            rrf.merge(byKw.get(i).seg().id(), 1.0 / (60.0 + i + 1), Double::sum);
         }
 
         scored.sort(
-                Comparator.comparingDouble((Scored s) -> rrf.getOrDefault(s.seg().id(), 0.0))
+                Comparator.comparingDouble((Scored sc) -> rrf.getOrDefault(sc.seg().id(), 0.0))
                         .thenComparingDouble(Scored::vecSim)
                         .reversed());
 
         List<Map<String, Object>> out = new ArrayList<>();
         double th = props.getRag().getScoreThreshold();
-        for (Scored s : scored) {
+        for (Scored sc : scored) {
             if (out.size() >= k) break;
-            if (s.vecSim() >= th || s.kwScore() > 0) {
-                Map<String, Object> item = new LinkedHashMap<>(s.seg().metadata());
-                item.put("score", Math.round(s.vecSim() * 1000.0) / 1000.0);
+            if (sc.vecSim() >= th || sc.kwScore() > 0) {
+                Map<String, Object> item = new LinkedHashMap<>(sc.seg().metadata());
+                item.put("score", Math.round(sc.vecSim() * 1000.0) / 1000.0);
                 item.put("clinical_use", "DECISION_SUPPORT_ONLY");
                 item.put("source_notice", "来源摘要不能替代医生诊断、检查或处方；遇到危险信号应立即线下就医。");
                 out.add(item);
