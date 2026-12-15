@@ -104,6 +104,13 @@ function Protected() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
+  const handleLogout = async () => {
+    await api.post('/auth/logout').catch(() => {})
+    queryClient.clear()
+    setUser(null)
+    navigate('/login', { replace: true })
+  }
+
   const me = useQuery({
     queryKey: ['auth-me'],
     enabled: Boolean(user),
@@ -170,13 +177,6 @@ function Protected() {
   }
   if (user.mustChangePassword) {
     return <ChangePasswordGate user={user} onDone={setUser} onLogout={() => void handleLogout()} />
-  }
-
-  const handleLogout = async () => {
-    await api.post('/auth/logout').catch(() => {})
-    queryClient.clear()
-    setUser(null)
-    navigate('/login', { replace: true })
   }
 
   return <SignedIn user={user} onLogout={handleLogout} />

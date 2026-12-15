@@ -41,17 +41,3 @@ export function useAgentEvidence(runId: string | null | undefined, role: Role) {
 
 /** 该角色能不能取证据——UI 用它决定要不要渲染证据区，而不是等请求失败。 */
 export const canFetchEvidence = (role: Role) => Boolean(EVIDENCE_BASE[role])
-
-/** 演示数据源：仅在 URL ?demo=1 时使用，并在 UI 上标注"演示数据"。 */
-export function useDemoEvidence(role: Role) {
-  const scope = scopeOf(role)
-  return useQuery({
-    queryKey: ['agent-evidence-demo', scope],
-    queryFn: async () => {
-      const { mockRun } = await import('../../app/evidence/mockEvidence')
-      return mockRun
-    },
-    select: raw => normalizeRun(raw, scope),
-    staleTime: Infinity
-  })
-}

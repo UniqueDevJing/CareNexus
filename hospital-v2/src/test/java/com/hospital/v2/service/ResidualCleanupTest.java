@@ -1,16 +1,15 @@
 package com.hospital.v2.service;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.hospital.v2.common.BizException;
 import com.hospital.v2.dao.Db;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-
 import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 /** 阶段三补齐：范围外残余问题的回归门禁。 */
 @SpringBootTest
@@ -24,47 +23,103 @@ class ResidualCleanupTest {
 
     private long paidRegistration(long daysAhead) {
         LocalDate date = LocalDate.now().plusDays(daysAhead);
-        return db.insert("INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) "
-                + "VALUES(1,1,1,1,:date,'AM','PAID','PAID')", Map.of("date", date));
+        return db.insert(
+                "INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) "
+                        + "VALUES(1,1,1,1,:date,'AM','PAID','PAID')",
+                Map.of("date", date));
     }
 
     @Test
-    void examFeeMustBePositive() {
+    void examPricingComesFromServerCatalog() {
         long reg = paidRegistration(61);
-        assertThrows(BizException.class, () -> orders.createExam(Map.of(
-                "registrationId", reg, "patientId", 1L, "itemName", "血常规",
-                "itemCode", "LAB", "fee", "0.00"), 1L), "0 元检查单不得开立");
-        assertThrows(BizException.class, () -> orders.createExam(Map.of(
-                "registrationId", reg, "patientId", 1L, "itemName", "血常规",
-                "itemCode", "LAB"), 1L), "费用缺失不得开立");
+        assertThrows(
+                BizException.class,
+                () ->
+                        orders.createExam(
+                                Map.of(
+                                        "registrationId",
+                                        reg,
+                                        "patientId",
+                                        1L,
+                                        "itemName",
+                                        "血常规",
+                                        "itemCode",
+                                        "UNKNOWN_ITEM",
+                                        "fee",
+                                        "0.01"),
+                                1L),
+                "目录外检查项目不得开立");
+        assertThrows(
+                BizException.class,
+                () ->
+                        orders.createExam(
+                                Map.of(
+                                        "registrationId",
+                                        reg,
+                                        "patientId",
+                                        1L,
+                                        "itemName",
+                                        "血常规",
+                                        "fee",
+                                        "5.00"),
+                                1L),
+                "缺少目录编码不得开立");
+        Map<String, Object> exam =
+                orders.createExam(
+                        Map.of(
+                                "registrationId",
+                                reg,
+                                "patientId",
+                                1L,
+                                "itemName",
+                                "篡改名称",
+                                "itemCode",
+                                "CBC",
+                                "fee",
+                                "0.01"),
+                        1L);
+        assertEquals(
+                new java.math.BigDecimal("20.00"),
+                new java.math.BigDecimal(String.valueOf(exam.get("fee"))),
+                "检查费用必须取目录价");
+        assertEquals("血常规", String.valueOf(exam.get("item_name")), "检查名称必须取目录名称");
     }
 
     @Test
     void recordSubmitRequiresDiagnosisAndTreatment() {
         long reg = paidRegistration(62);
-        long recordId = db.insert("INSERT INTO medical_record(registration_id,patient_id,doctor_id,diagnosis,treatment,status) "
-                + "VALUES(:reg,1,1,'','  ','DRAFT')", Map.of("reg", reg));
+        long recordId =
+                db.insert(
+                        "INSERT INTO medical_record(registration_id,patient_id,doctor_id,diagnosis,treatment,status) "
+                                + "VALUES(:reg,1,1,'','  ','DRAFT')",
+                        Map.of("reg", reg));
         BizException e = assertThrows(BizException.class, () -> records.submit(recordId, reg));
         assertTrue(e.getMessage().contains("诊断"), e.getMessage());
-        assertEquals("DRAFT", db.queryOne("SELECT status FROM medical_record WHERE id=:id",
-                Map.of("id", recordId)).get("status"), "校验失败不得归档");
+        assertEquals(
+                "DRAFT",
+                db.queryOne(
+                                "SELECT status FROM medical_record WHERE id=:id",
+                                Map.of("id", recordId))
+                        .get("status"),
+                "校验失败不得归档");
     }
 
     private long suggestion(int redFlag, long dept) {
-        return db.insert("INSERT INTO triage_suggestion(run_id,patient_id,department_id,doctor_id,confidence,red_flag,status) "
-                + "VALUES(1,1,:dept,1,0.90,:red,'CONFIRMED')", Map.of("dept", dept, "red", redFlag));
+        return db.insert(
+                "INSERT INTO triage_suggestion(run_id,patient_id,department_id,doctor_id,confidence,red_flag,status) "
+                        + "VALUES(1,1,:dept,1,0.90,:red,'CONFIRMED')",
+                Map.of("dept", dept, "red", redFlag));
     }
 
     @Test
     void redFlagCannotWaitlistOrRegisterOrdinaryDepartment() {
         long red = suggestion(1, 1L);
         String date = LocalDate.now().plusDays(3).toString();
-        assertThrows(BizException.class,
-                () -> waitlist.join(1L, red, 1L, 1L, date, "AM"),
-                "红旗不得候补普通门诊");
-        assertThrows(BizException.class, () -> registrations.register(red, 1L),
-                "红旗不得挂普通门诊");
-        assertThrows(BizException.class,
+        assertThrows(
+                BizException.class, () -> waitlist.join(1L, red, 1L, 1L, date, "AM"), "红旗不得候补普通门诊");
+        assertThrows(BizException.class, () -> registrations.register(red, 1L), "红旗不得挂普通门诊");
+        assertThrows(
+                BizException.class,
                 () -> waitlist.join(1L, null, 1L, 1L, date, "AM"),
                 "候补必须绑定已确认分诊建议");
     }
@@ -80,10 +135,10 @@ class ResidualCleanupTest {
 
     @Test
     void missingHistoryRendersAsNotRecordedInPrompts() throws Exception {
-        for (Class<?> type : new Class<?>[]{PreTriageService.class, ReActTriageAgent.class}) {
+        for (Class<?> type : new Class<?>[] {PreTriageService.class, ReActTriageAgent.class}) {
             Method m = type.getDeclaredMethod("recordedOrNot", Object.class);
             m.setAccessible(true);
-            assertEquals("未记录", m.invoke(null, new Object[]{null}));
+            assertEquals("未记录", m.invoke(null, new Object[] {null}));
             assertEquals("未记录", m.invoke(null, "  "));
             assertEquals("未记录", m.invoke(null, "—"));
             assertEquals("青霉素过敏", m.invoke(null, "青霉素过敏"));

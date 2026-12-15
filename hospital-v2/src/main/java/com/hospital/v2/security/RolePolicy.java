@@ -21,13 +21,44 @@ public final class RolePolicy {
     }
 
     public static List<String> capabilities(String raw) {
+        String normalized = normalize(raw);
+        if ("admin".equals(normalized)) {
+            return List.of(
+                    "ops.overview.read",
+                    "ops.runs.read",
+                    "ops.audit.read",
+                    "ops.access.read",
+                    "ops.eval.run");
+        }
+        if ("ops_admin".equals(normalized)) {
+            return List.of(
+                    "ops.overview.read", "ops.runs.read", "ops.audit.read", "ops.access.read");
+        }
         return switch (canonical(raw)) {
-            case "patient" -> List.of("patient.care.read", "patient.care.write", "patient.facts.confirm", "patient.booking.request");
-            case "receptionist" -> List.of("frontdesk.requests.read", "frontdesk.schedule.read", "frontdesk.registration.update");
-            case "triage_nurse" -> List.of("triage.queue.read", "triage.case.read", "triage.case.resolve");
-            case "doctor" -> List.of("doctor.queue.read", "doctor.case.read", "doctor.record.write", "doctor.case.close");
-            case "clinical_lead" -> List.of("clinical.rules.read", "clinical.evidence.review", "clinical.quality.read");
-            case "ops_admin" -> List.of("ops.overview.read", "ops.runs.read", "ops.audit.read", "ops.access.read");
+            case "patient" ->
+                    List.of(
+                            "patient.care.read",
+                            "patient.care.write",
+                            "patient.facts.confirm",
+                            "patient.booking.request");
+            case "receptionist" ->
+                    List.of(
+                            "frontdesk.requests.read",
+                            "frontdesk.schedule.read",
+                            "frontdesk.registration.update");
+            case "triage_nurse" ->
+                    List.of("triage.queue.read", "triage.case.read", "triage.case.resolve");
+            case "doctor" ->
+                    List.of(
+                            "doctor.queue.read",
+                            "doctor.case.read",
+                            "doctor.record.write",
+                            "doctor.case.close");
+            case "clinical_lead" ->
+                    List.of(
+                            "clinical.rules.read",
+                            "clinical.evidence.review",
+                            "clinical.quality.read");
             default -> List.of();
         };
     }
