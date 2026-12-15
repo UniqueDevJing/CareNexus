@@ -7,8 +7,23 @@ import { api } from '../lib/api'
 import { asArray, asBoolean, asNumber, asObject, asRawText, asText, humanStatus, type Row } from '../lib/types'
 import { useRouteTab } from '../app/useRouteTab'
 import { useAgentEvidence } from '../domain/evidence/useAgentEvidence'
-import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, LoadingState, MetricTile, Panel, PanelHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  MetricTile,
+  Panel,
+  PanelHeader,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger
+} from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
+import { VirtualList } from '../components/ui/VirtualList'
 import { cn } from '../lib/cn'
 
 export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
@@ -274,7 +289,11 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
               {!evalJobId ? (
                 <EmptyState title="尚未触发本次评测" description="点击右上角“运行基准评测”，系统会在后台真实执行 16 个标准用例并回传指标" />
               ) : evalJob.isError ? (
-                <ErrorState title="评测进度加载失败" description="评测任务状态未能同步，当前进度未知（不是 0）。请重试查询。" onRetry={() => void evalJob.refetch()} />
+                <ErrorState
+                  title="评测进度加载失败"
+                  description="评测任务状态未能同步，当前进度未知（不是 0）。请重试查询。"
+                  onRetry={() => void evalJob.refetch()}
+                />
               ) : (
                 <>
                   {/* 进度条：让长耗时任务有可见反馈，而不是按钮转圈后没下文 */}
@@ -293,10 +312,7 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
                     >
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-inset">
                         <div
-                          className={cn(
-                            'h-full rounded-full transition-all',
-                            evalStatus === 'FAILED' ? 'bg-critical' : 'bg-signal'
-                          )}
+                          className={cn('h-full rounded-full transition-all', evalStatus === 'FAILED' ? 'bg-critical' : 'bg-signal')}
                           style={{ width: `${progressPercent}%` }}
                         />
                       </div>
@@ -382,7 +398,11 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
                 {gateway.isLoading ? (
                   <LoadingState />
                 ) : gateway.isError ? (
-                  <ErrorState title="网关状态加载失败" description="HIS / FHIR 网关状态未知，请重试；不要据此判断网关可用。" onRetry={() => void gateway.refetch()} />
+                  <ErrorState
+                    title="网关状态加载失败"
+                    description="HIS / FHIR 网关状态未知，请重试；不要据此判断网关可用。"
+                    onRetry={() => void gateway.refetch()}
+                  />
                 ) : (
                   <pre className="overflow-auto rounded border border-line bg-inset p-3 font-mono text-[11px] text-ink-secondary">
                     {JSON.stringify(gateway.data ?? {}, null, 2)}
@@ -408,19 +428,22 @@ export function OpsWorkstation({ user }: { user: { isAdmin?: boolean } }) {
                   <EmptyState title="暂无安全审计记录" />
                 ) : (
                   <>
-                    {(auditExpanded ? asArray(audit.data) : asArray(audit.data).slice(0, 8)).map((a, i) => (
-                      <div key={i} className="rounded border border-line bg-raised px-3 py-2">
-                        <div className="font-semibold text-ink">{asText(a.action ?? a.event_type)}</div>
-                        <div className="text-[11px] text-ink-tertiary">{asText(a.actor ?? a.username)} · {asText(a.create_time)}</div>
-                      </div>
-                    ))}
+                    <VirtualList
+                      items={auditExpanded ? asArray(audit.data) : asArray(audit.data).slice(0, 8)}
+                      estimateSize={56}
+                      ariaLabel="安全审计日志"
+                      getKey={(_a, i) => i}
+                      renderItem={a => (
+                        <div className="rounded border border-line bg-raised px-3 py-2">
+                          <div className="font-semibold text-ink">{asText(a.action ?? a.event_type)}</div>
+                          <div className="text-[11px] text-ink-tertiary">
+                            {asText(a.actor ?? a.username)} · {asText(a.create_time)}
+                          </div>
+                        </div>
+                      )}
+                    />
                     {asArray(audit.data).length > 8 ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="w-full"
-                        onClick={() => setAuditExpanded(prev => !prev)}
-                      >
+                      <Button variant="ghost" size="sm" className="w-full" onClick={() => setAuditExpanded(prev => !prev)}>
                         {auditExpanded ? '收起审计日志' : `展开全部（共 ${asArray(audit.data).length} 条）`}
                       </Button>
                     ) : null}
