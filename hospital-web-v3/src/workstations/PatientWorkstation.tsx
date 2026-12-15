@@ -27,6 +27,7 @@ import {
   TabsTrigger
 } from '../components/ui/primitives'
 import { EvidencePanel, LiveTracePill } from './EvidencePanel'
+import { VirtualList } from '../components/ui/VirtualList'
 import { cn } from '../lib/cn'
 
 const SYMPTOM_PRESETS = [
@@ -852,56 +853,62 @@ export function PatientWorkstation() {
                 ) : regRows.length === 0 ? (
                   <EmptyState title="暂无挂号记录" />
                 ) : (
-                  regRows.map(r => {
-                    const rid = asNumber(r.id)
-                    const st = asText(r.status)
-                    // 挂号单关联的挂号费账单：bill_type=REGISTRATION 且 source_id=挂号单号
-                    const unpaidBill = billRows.find(
-                      b => asText(b.bill_type) === 'REGISTRATION' && asNumber(b.source_id) === rid && asText(b.status) === 'UNPAID'
-                    )
-                    const awaitingPay = st === 'AWAITING_PAYMENT' || asText(r.payment_status) === 'UNPAID'
-                    return (
-                      <div key={rid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3">
-                        <div>
-                          <div className="text-xs font-semibold text-ink">
-                            {asText(r.department_name)} · {asText(r.doctor_name)}
+                  <VirtualList
+                    items={regRows}
+                    estimateSize={72}
+                    ariaLabel="我的预约挂号单列表"
+                    getKey={r => asNumber(r.id)}
+                    renderItem={r => {
+                      const rid = asNumber(r.id)
+                      const st = asText(r.status)
+                      // 挂号单关联的挂号费账单：bill_type=REGISTRATION 且 source_id=挂号单号
+                      const unpaidBill = billRows.find(
+                        b => asText(b.bill_type) === 'REGISTRATION' && asNumber(b.source_id) === rid && asText(b.status) === 'UNPAID'
+                      )
+                      const awaitingPay = st === 'AWAITING_PAYMENT' || asText(r.payment_status) === 'UNPAID'
+                      return (
+                        <div key={rid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3">
+                          <div>
+                            <div className="text-xs font-semibold text-ink">
+                              {asText(r.department_name)} · {asText(r.doctor_name)}
+                            </div>
+                            <div className="text-[11px] text-ink-tertiary tabular-nums">
+                              {asText(r.work_date)} {asText(r.period)} · 单号 #{asText(r.id)}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-ink-tertiary tabular-nums">
-                            {asText(r.work_date)} {asText(r.period)} · 单号 #{asText(r.id)}
+                          <div className="flex items-center gap-2">
+                            <Badge tone={st === 'CHECKED_IN' || st === 'DONE' ? 'verified' : 'signal'}>{humanStatus(st)}</Badge>
+                            {awaitingPay ? (
+                              <Button
+                                size="xs"
+                                variant="primary"
+                                loading={payBill.isPending}
+                                onClick={() => {
+                                  if (!unpaidBill) {
+                                    toast.error('挂号费账单尚未生成，请稍后刷新重试')
+                                    return
+                                  }
+                                  payBill.mutate(asNumber(unpaidBill.id))
+                                }}
+                              >
+                                去缴费
+                              </Button>
+                            ) : null}
+                            {st === 'PAID' || st === 'BOOKED' ? (
+                              <Button size="xs" variant="primary" loading={checkInReg.isPending} onClick={() => checkInReg.mutate(rid)}>
+                                到院签到
+                              </Button>
+                            ) : null}
+                            {st === 'PAID' || st === 'BOOKED' || st === 'AWAITING_PAYMENT' ? (
+                              <Button size="xs" loading={cancelReg.isPending} onClick={() => setPendingCancel(r)}>
+                                退号
+                              </Button>
+                            ) : null}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Badge tone={st === 'CHECKED_IN' || st === 'DONE' ? 'verified' : 'signal'}>{humanStatus(st)}</Badge>
-                          {awaitingPay ? (
-                            <Button
-                              size="xs"
-                              variant="primary"
-                              loading={payBill.isPending}
-                              onClick={() => {
-                                if (!unpaidBill) {
-                                  toast.error('挂号费账单尚未生成，请稍后刷新重试')
-                                  return
-                                }
-                                payBill.mutate(asNumber(unpaidBill.id))
-                              }}
-                            >
-                              去缴费
-                            </Button>
-                          ) : null}
-                          {st === 'PAID' || st === 'BOOKED' ? (
-                            <Button size="xs" variant="primary" loading={checkInReg.isPending} onClick={() => checkInReg.mutate(rid)}>
-                              到院签到
-                            </Button>
-                          ) : null}
-                          {st === 'PAID' || st === 'BOOKED' || st === 'AWAITING_PAYMENT' ? (
-                            <Button size="xs" loading={cancelReg.isPending} onClick={() => setPendingCancel(r)}>
-                              退号
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    )
-                  })
+                      )
+                    }}
+                  />
                 )}
                 {registrations.hasNextPage && (
                   <Button variant="ghost" disabled={registrations.isFetchingNextPage} onClick={() => void registrations.fetchNextPage()}>
@@ -944,34 +951,40 @@ export function PatientWorkstation() {
                 ) : billRows.length === 0 ? (
                   <EmptyState title="暂无待缴或已缴账单" />
                 ) : (
-                  billRows.map(b => {
-                    const bid = asNumber(b.id)
-                    const st = asText(b.status)
-                    return (
-                      <div key={bid} className="flex items-center justify-between rounded border border-line bg-raised p-3">
-                        <div>
-                          <div className="text-xs font-semibold text-ink">{asText(b.title ?? b.bill_type, '门诊费用')}</div>
-                          <div className="text-[11px] text-ink-tertiary tabular-nums">
-                            金额 ¥{asText(b.amount)} · {clockTime(asText(b.create_time))}
+                  <VirtualList
+                    items={billRows}
+                    estimateSize={72}
+                    ariaLabel="院内账单列表"
+                    getKey={b => asNumber(b.id)}
+                    renderItem={b => {
+                      const bid = asNumber(b.id)
+                      const st = asText(b.status)
+                      return (
+                        <div key={bid} className="flex items-center justify-between rounded border border-line bg-raised p-3">
+                          <div>
+                            <div className="text-xs font-semibold text-ink">{asText(b.title ?? b.bill_type, '门诊费用')}</div>
+                            <div className="text-[11px] text-ink-tertiary tabular-nums">
+                              金额 ¥{asText(b.amount)} · {clockTime(asText(b.create_time))}
+                            </div>
+                            {st === 'UNPAID' && asNumber(b.payment_window_minutes) > 0 ? (
+                              <div className="text-[10px] text-caution">请在 {asText(b.payment_window_minutes)} 分钟内完成缴费</div>
+                            ) : null}
+                            {b.refund_simulated === true ? <div className="text-[10px] text-caution">模拟退款（演示环境，不产生真实资金）</div> : null}
+                            {b.refund_pending_external === true ? (
+                              <div className="text-[10px] text-caution">外部渠道退款待处理，尚未到账，请勿视为已退款</div>
+                            ) : null}
                           </div>
-                          {st === 'UNPAID' && asNumber(b.payment_window_minutes) > 0 ? (
-                            <div className="text-[10px] text-caution">请在 {asText(b.payment_window_minutes)} 分钟内完成缴费</div>
-                          ) : null}
-                          {b.refund_simulated === true ? <div className="text-[10px] text-caution">模拟退款（演示环境，不产生真实资金）</div> : null}
-                          {b.refund_pending_external === true ? (
-                            <div className="text-[10px] text-caution">外部渠道退款待处理，尚未到账，请勿视为已退款</div>
-                          ) : null}
+                          {st === 'UNPAID' ? (
+                            <Button size="xs" variant="primary" onClick={() => payBill.mutate(bid)} loading={payBill.isPending}>
+                              立即缴费
+                            </Button>
+                          ) : (
+                            <Badge tone="verified">{humanStatus(st)}</Badge>
+                          )}
                         </div>
-                        {st === 'UNPAID' ? (
-                          <Button size="xs" variant="primary" onClick={() => payBill.mutate(bid)} loading={payBill.isPending}>
-                            立即缴费
-                          </Button>
-                        ) : (
-                          <Badge tone="verified">{humanStatus(st)}</Badge>
-                        )}
-                      </div>
-                    )
-                  })
+                      )
+                    }}
+                  />
                 )}
                 {bills.hasNextPage && (
                   <Button variant="ghost" disabled={bills.isFetchingNextPage} onClick={() => void bills.fetchNextPage()}>
@@ -993,13 +1006,19 @@ export function PatientWorkstation() {
                 ) : recordRows.length === 0 ? (
                   <EmptyState title="暂无病历" />
                 ) : (
-                  recordRows.map((rec, i) => (
-                    <div key={i} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
-                      <div className="font-semibold text-ink">{asText(rec.diagnosis, '门诊接诊')}</div>
-                      <div className="text-ink-secondary">主诉：{asText(rec.chief_complaint)}</div>
-                      <div className="text-ink-tertiary">医嘱：{asText(rec.treatment)}</div>
-                    </div>
-                  ))
+                  <VirtualList
+                    items={recordRows}
+                    estimateSize={88}
+                    ariaLabel="门诊病历记录列表"
+                    getKey={(rec, i) => asNumber(rec.id) || i}
+                    renderItem={rec => (
+                      <div className="rounded border border-line bg-raised p-3 text-xs space-y-1">
+                        <div className="font-semibold text-ink">{asText(rec.diagnosis, '门诊接诊')}</div>
+                        <div className="text-ink-secondary">主诉：{asText(rec.chief_complaint)}</div>
+                        <div className="text-ink-tertiary">医嘱：{asText(rec.treatment)}</div>
+                      </div>
+                    )}
+                  />
                 )}
                 {records.hasNextPage && (
                   <Button variant="ghost" disabled={records.isFetchingNextPage} onClick={() => void records.fetchNextPage()}>
