@@ -2,6 +2,7 @@ import { mockRun } from './mockEvidence'
 import { deriveFailure } from './failure'
 import { normalizeRun } from './normalize'
 import { relativeTime, waitingText } from './authenticity'
+import { canSee } from './roleScope'
 import type { AgentRunDTO } from './types'
 
 const results: Array<[string, boolean]> = []
@@ -11,11 +12,24 @@ const patient = normalizeRun(mockRun, 'PATIENT')
 const clinical = normalizeRun(mockRun, 'CLINICAL')
 const ops = normalizeRun(mockRun, 'OPS')
 
-check('PATIENT 视图无工具 detail', patient.steps.every(step => step.detail === undefined))
+check(
+  'PATIENT 视图无工具 detail',
+  patient.steps.every(step => step.detail === undefined)
+)
 check('PATIENT 视图剥离疾病名', !JSON.stringify(patient).includes('溃疡'))
-check('CLINICAL 视图有原始结果', clinical.steps.some(step => Boolean(step.detail)))
-check('OPS 视图有原始结果', ops.steps.some(step => Boolean(step.detail)))
-check('失败步骤在 PATIENT 视图被过滤', patient.steps.every(step => step.status !== 'FAILED'))
+check(
+  'CLINICAL 视图有原始结果',
+  clinical.steps.some(step => Boolean(step.detail))
+)
+check(
+  'OPS 视图有原始结果',
+  ops.steps.some(step => Boolean(step.detail))
+)
+check(
+  '失败步骤在 PATIENT 视图被过滤',
+  patient.steps.every(step => step.status !== 'FAILED')
+)
+check('PATIENT 可见引用且不可见工具 detail', canSee('PATIENT', 'citation') && !canSee('PATIENT', 'toolDetail'))
 
 const degraded: AgentRunDTO = { ...mockRun, degraded: true, canRegister: true }
 check('DEGRADED 优先于 canRegister', deriveFailure(degraded).kind === 'DEGRADED')

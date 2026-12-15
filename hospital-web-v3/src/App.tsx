@@ -104,6 +104,13 @@ function Protected() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
+  const handleLogout = async () => {
+    await api.post('/auth/logout').catch(() => {})
+    queryClient.clear()
+    setUser(null)
+    navigate('/login', { replace: true })
+  }
+
   const me = useQuery({
     queryKey: ['auth-me'],
     enabled: Boolean(user),
@@ -163,20 +170,15 @@ function Protected() {
         <Panel className="w-full max-w-md space-y-4 p-8">
           <h1 className="text-lg font-semibold">账号角色未授权</h1>
           <p className="text-sm text-muted">当前账号角色不在系统授权范围内，无法进入任何工作台。请联系管理员核对角色配置。</p>
-          <Button variant="primary" onClick={() => void handleLogout()}>退出登录</Button>
+          <Button variant="primary" onClick={() => void handleLogout()}>
+            退出登录
+          </Button>
         </Panel>
       </div>
     )
   }
   if (user.mustChangePassword) {
     return <ChangePasswordGate user={user} onDone={setUser} onLogout={() => void handleLogout()} />
-  }
-
-  const handleLogout = async () => {
-    await api.post('/auth/logout').catch(() => {})
-    queryClient.clear()
-    setUser(null)
-    navigate('/login', { replace: true })
   }
 
   return <SignedIn user={user} onLogout={handleLogout} />
@@ -204,28 +206,64 @@ function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
   }))
 
   return (
-    <WorkstationShell
-      user={user}
-      nav={nav}
-      commands={commands}
-      onLogout={onLogout}
-      careToggle={user.role === 'patient' ? care : undefined}
-    >
+    <WorkstationShell user={user} nav={nav} commands={commands} onLogout={onLogout} careToggle={user.role === 'patient' ? care : undefined}>
       <ErrorBoundary>
         <Suspense fallback={<LoadingState />}>
           <Routes>
             <Route path="/doctor" element={<Navigate to="/doctor/emr" replace />} />
-            <Route path="/doctor/:tab" element={<Gate user={user} role="doctor"><DoctorWorkstation /></Gate>} />
+            <Route
+              path="/doctor/:tab"
+              element={
+                <Gate user={user} role="doctor">
+                  <DoctorWorkstation />
+                </Gate>
+              }
+            />
             <Route path="/frontdesk" element={<Navigate to="/frontdesk/requests" replace />} />
-            <Route path="/frontdesk/:tab" element={<Gate user={user} role="receptionist"><FrontdeskWorkstation /></Gate>} />
+            <Route
+              path="/frontdesk/:tab"
+              element={
+                <Gate user={user} role="receptionist">
+                  <FrontdeskWorkstation />
+                </Gate>
+              }
+            />
             <Route path="/triage" element={<Navigate to="/triage/inbox" replace />} />
-            <Route path="/triage/:tab" element={<Gate user={user} role="triage_nurse"><NurseWorkstation /></Gate>} />
+            <Route
+              path="/triage/:tab"
+              element={
+                <Gate user={user} role="triage_nurse">
+                  <NurseWorkstation />
+                </Gate>
+              }
+            />
             <Route path="/care" element={<Navigate to="/care/triage" replace />} />
-            <Route path="/care/:tab" element={<Gate user={user} role="patient"><PatientWorkstation /></Gate>} />
+            <Route
+              path="/care/:tab"
+              element={
+                <Gate user={user} role="patient">
+                  <PatientWorkstation />
+                </Gate>
+              }
+            />
             <Route path="/ops" element={<Navigate to="/ops/traces" replace />} />
-            <Route path="/ops/:tab" element={<Gate user={user} role="ops_admin"><OpsWorkstation user={user} /></Gate>} />
+            <Route
+              path="/ops/:tab"
+              element={
+                <Gate user={user} role="ops_admin">
+                  <OpsWorkstation user={user} />
+                </Gate>
+              }
+            />
             <Route path="/clinical" element={<Navigate to="/clinical/evidence" replace />} />
-            <Route path="/clinical/:tab" element={<Gate user={user} role="clinical_lead"><GovernanceWorkstation /></Gate>} />
+            <Route
+              path="/clinical/:tab"
+              element={
+                <Gate user={user} role="clinical_lead">
+                  <GovernanceWorkstation />
+                </Gate>
+              }
+            />
 
             {/* 旧深链继续可用，避免历史书签落到 404 */}
             <Route path="/doctor/queue" element={<Navigate to="/doctor/emr" replace />} />
@@ -242,7 +280,6 @@ function SignedIn({ user, onLogout }: { user: User; onLogout: () => void }) {
 function Gate({ user, role, children }: { user: User; role: Role; children: ReactNode }) {
   return user.role === role ? <>{children}</> : <Navigate to={workspaceFor(user.role).nav[0].path} replace />
 }
-
 
 /** 临时密码首次登录强制改密：改密完成前不进入工作台。 */
 function ChangePasswordGate({ user, onDone, onLogout }: { user: User; onDone: (u: User) => void; onLogout: () => void }) {
@@ -272,9 +309,15 @@ function ChangePasswordGate({ user, onDone, onLogout }: { user: User; onDone: (u
         <Field label="新密码（8-72 位）" required>
           <Input type="password" value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password" />
         </Field>
-        {error ? <p className="text-sm text-critical" role="alert">{error}</p> : null}
+        {error ? (
+          <p className="text-sm text-critical" role="alert">
+            {error}
+          </p>
+        ) : null}
         <div className="flex gap-2">
-          <Button variant="primary" loading={busy} disabled={!current || next.length < 8} onClick={() => void submit()}>修改密码</Button>
+          <Button variant="primary" loading={busy} disabled={!current || next.length < 8} onClick={() => void submit()}>
+            修改密码
+          </Button>
           <Button onClick={onLogout}>退出登录</Button>
         </div>
       </Panel>

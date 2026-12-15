@@ -58,7 +58,7 @@ export function DoctorWorkstation() {
     treatment: ''
   })
   const [amendText, setAmendText] = useState('')
-  const [examForm, setExamForm] = useState({ itemType: '', itemName: '', clinicalNote: '', fee: '' })
+  const [examForm, setExamForm] = useState({ itemCode: '', clinicalNote: '' })
   const [drugQuery, setDrugQuery] = useState('')
   const [debouncedDrugQuery, setDebouncedDrugQuery] = useState('')
   useEffect(() => {
@@ -126,6 +126,11 @@ export function DoctorWorkstation() {
     queryKey: ['doctor-rx', selectedRegId],
     enabled: Boolean(selectedRegId) && centerTab === 'orders',
     queryFn: () => api.get<Row[]>('/doctor/prescriptions', { registrationId: selectedRegId })
+  })
+
+  const examCatalog = useQuery({
+    queryKey: ['doctor-exam-catalog'],
+    queryFn: () => api.get<Row[]>('/doctor/exam-catalog')
   })
 
   const drugs = useQuery({
@@ -247,16 +252,15 @@ export function DoctorWorkstation() {
 
   const orderExam = useMutation({
     mutationFn: () => {
-      // 医嘱不得预填：项目/类型/费用必须由医生显式填写，费用须 >0，避免 0 元单不进护士队列
-      if (!examForm.itemType || !examForm.itemName.trim()) throw new Error('请选择检查类型并填写检查项目')
-      const fee = Number(examForm.fee)
-      if (!Number.isFinite(fee) || fee <= 0) throw new Error('检查费用必填且必须大于 0')
+      // 费用由服务端检查目录统一计价，页面只提交目录编码
+      if (!examForm.itemCode) throw new Error('请选择检查目录项目')
+      const item = asArray(examCatalog.data).find(row => asText(row.code) === examForm.itemCode)
+      if (!item) throw new Error('检查目录中不存在或已停用该项目')
       return api.post('/doctor/exam-orders', {
         registrationId: selectedRegId,
         patientId,
-        itemName: examForm.itemName,
-        itemCode: examForm.itemType,
-        fee
+        itemCode: examForm.itemCode,
+        itemName: asText(item.name)
       })
     },
     onSuccess: () => {
@@ -280,7 +284,6 @@ export function DoctorWorkstation() {
             drugCode: asText(selectedDrug.code),
             drugName: asText(selectedDrug.name),
             quantity: Number(rxForm.qty),
-            unitPrice: asNumber(selectedDrug.price),
             dosage: rxForm.dosage,
             frequency: rxForm.frequency,
             days: Number(rxForm.days)
@@ -637,48 +640,27 @@ export function DoctorWorkstation() {
                         <ClipboardList className="h-3.5 w-3.5 text-signal" />
                         开立检查 / 检验申请
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-5">
-                        <Select aria-label="检查类型" value={examForm.itemType} onChange={e => setExamForm(f => ({ ...f, itemType: e.target.value }))}>
-                          <option value="">请选择类型</option>
-                          <option value="LAB">检验 (LAB)</option>
-                          <option value="IMAGING">影像 (IMAGING)</option>
-                          <option value="ECG">心电/功能</option>
-                        </Select>
-                        <Input
-                          aria-label="检查项目名称"
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <Select
+                          aria-label="检查目录项目"
                           className="sm:col-span-2"
-                          value={examForm.itemName}
-                          onChange={e => setExamForm(f => ({ ...f, itemName: e.target.value }))}
-                          placeholder="检查项目名称"
-                        />
-                        <Input
-                          value={examForm.fee}
-                          onChange={e => setExamForm(f => ({ ...f, fee: e.target.value }))}
-                          placeholder="费用（必填，>0）"
-                          aria-label="检查费用"
-                          inputMode="decimal"
-                        />
-                        <Button
-                          variant="primary"
-                          disabled={isDone || !examForm.itemType || !examForm.itemName.trim() || !(Number(examForm.fee) > 0)}
-                          onClick={() => orderExam.mutate()}
-                          loading={orderExam.isPending}
+                          value={examForm.itemCode}
+                          onChange={e => setExamForm(f => ({ ...f, itemCode: e.target.value }))}
                         >
+                          <option value="">请选择检查目录项目</option>
+                          {asArray(examCatalog.data).map(row => (
+                            <option key={asText(row.code)} value={asText(row.code)}>
+                              {asText(row.name)}（{asText(row.code)}，¥{asNumber(row.fee).toFixed(2)}）
+                            </option>
+                          ))}
+                        </Select>
+                        <Button variant="primary" disabled={isDone || !examForm.itemCode} onClick={() => orderExam.mutate()} loading={orderExam.isPending}>
                           开立检查
                         </Button>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-tertiary">
-                        <span>快捷填入（仍需医生确认费用）：</span>
-                        {[
-                          { itemType: 'LAB', itemName: '血常规 + CRP' },
-                          { itemType: 'LAB', itemName: '生化全套' },
-                          { itemType: 'ECG', itemName: '心电图' }
-                        ].map(q => (
-                          <Button key={q.itemName} size="xs" onClick={() => setExamForm(f => ({ ...f, ...q }))}>
-                            {q.itemName}
-                          </Button>
-                        ))}
-                      </div>
+                      {examCatalog.isPending ? <p className="text-[11px] text-ink-tertiary">检查目录加载中…</p> : null}
+                      {examCatalog.isError ? <ErrorState title="检查目录加载失败" onRetry={() => void examCatalog.refetch()} /> : null}
+                      <p className="text-[11px] text-ink-tertiary">费用以医院检查目录为准，由服务端统一计价。</p>
                       {examOrders.isError ? <ErrorState title="检查单加载失败" onRetry={() => void examOrders.refetch()} /> : null}
                       {asArray(examOrders.data).map((ex, i) => (
                         <div key={i} className="flex items-center justify-between rounded bg-surface px-2.5 py-1.5 text-xs border border-line">

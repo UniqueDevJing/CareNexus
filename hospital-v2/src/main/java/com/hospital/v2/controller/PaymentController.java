@@ -41,7 +41,8 @@ public class PaymentController {
     @GetMapping("/bills/{billId}")
     public Result<?> detail(
             @PathVariable long billId, @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.ok(payments.getBillDetail(billId, currentUser.patientId(principal, null)));
+        return Result.ok(
+                payments.getBillDetail(billId, currentUser.billPatientId(principal, billId)));
     }
 
     @GetMapping("/balance")
