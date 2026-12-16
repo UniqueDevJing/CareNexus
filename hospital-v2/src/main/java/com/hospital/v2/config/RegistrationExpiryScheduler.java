@@ -34,7 +34,8 @@ public class RegistrationExpiryScheduler {
         List<Map<String, Object>> rows =
                 db.query(
                         "SELECT id FROM registration "
-                                + "WHERE status='AWAITING_PAYMENT' AND payment_status='UNPAID' AND create_time<:cutoff",
+                                + "WHERE status='AWAITING_PAYMENT' AND payment_status='UNPAID' "
+                                + "AND COALESCE(payment_started_at, create_time)<:cutoff",
                         Map.of("cutoff", cutoff));
         for (Map<String, Object> row : rows) {
             long id = ((Number) row.get("id")).longValue();

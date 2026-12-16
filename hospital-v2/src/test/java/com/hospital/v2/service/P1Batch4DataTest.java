@@ -26,13 +26,13 @@ class P1Batch4DataTest {
                 (Number)
                         db.queryOne("SELECT COUNT(*) AS c FROM schema_migration", Map.of())
                                 .get("c");
-        assertEquals(5, count.intValue(), "五条迁移应全部记录");
+        assertEquals(7, count.intValue(), "七条迁移应全部记录");
         migrations.run(null); // 二次启动幂等：不重复执行、不报错
         Number after =
                 (Number)
                         db.queryOne("SELECT COUNT(*) AS c FROM schema_migration", Map.of())
                                 .get("c");
-        assertEquals(5, after.intValue());
+        assertEquals(7, after.intValue());
     }
 
     @Test
@@ -81,6 +81,34 @@ class P1Batch4DataTest {
         db.update("UPDATE registration SET status='CANCELLED' WHERE id=:id", Map.of("id", second));
         long third = db.insert(insert, withStatus(base, "AWAITING_PAYMENT"));
         assertTrue(third > 0);
+    }
+
+    @Test
+    void activeWaitlistUniqueAcrossStatusesButTerminalRowsCoexist() {
+        LocalDate date = LocalDate.now().plusDays(31);
+        String insert =
+                "INSERT INTO schedule_waitlist (patient_id, department_id, work_date, period, priority, status) "
+                        + "VALUES (1, 1, :d, 'AM', 1, :status)";
+        long first = db.insert(insert, Map.of("d", date, "status", "WAITING"));
+        assertThrows(
+                Exception.class,
+                () -> db.insert(insert, Map.of("d", date, "status", "WAITING")),
+                "同一患者同一科室同时段不得有两条活动候补");
+        assertThrows(
+                Exception.class,
+                () -> db.insert(insert, Map.of("d", date, "status", "PROMOTED")),
+                "WAITING 与 PROMOTED 同属活动状态，不得并存");
+        db.update(
+                "UPDATE schedule_waitlist SET status='CANCELLED' WHERE id=:id",
+                Map.of("id", first));
+        // 终态可多行共存，且不阻塞重新登记活动候补。
+        long cancelledAgain = db.insert(insert, Map.of("d", date, "status", "CANCELLED"));
+        long second = db.insert(insert, Map.of("d", date, "status", "PROMOTED"));
+        assertTrue(cancelledAgain > 0 && second > 0);
+        db.update(
+                "UPDATE schedule_waitlist SET status='CANCELLED' WHERE id=:id",
+                Map.of("id", second));
+        assertTrue(db.insert(insert, Map.of("d", date, "status", "WAITING")) > 0);
     }
 
     @Test

@@ -285,14 +285,16 @@ public class PaymentService {
         if (!"REGISTRATION".equals(String.valueOf(bill.get("bill_type")))) return;
         Map<String, Object> registration =
                 db.queryOne(
-                        "SELECT id, status, create_time FROM registration WHERE id=:id AND patient_id=:patient"
+                        "SELECT id, status, create_time, payment_started_at FROM registration WHERE id=:id AND patient_id=:patient"
                                 + (lock ? " FOR UPDATE" : ""),
                         Map.of("id", bill.get("source_id"), "patient", patientId));
         if (registration == null) throw new BizException("关联挂号不存在，无法支付");
         if (!"AWAITING_PAYMENT".equals(String.valueOf(registration.get("status")))) {
             throw new BizException("该预约已取消、过期或已完成，不能继续支付");
         }
-        LocalDateTime deadline = window.deadlineFrom(registration.get("create_time"));
+        LocalDateTime deadline =
+                window.deadlineFrom(
+                        registration.get("payment_started_at"), registration.get("create_time"));
         if (deadline == null || window.now().isAfter(deadline)) {
             throw new BizException("挂号支付窗口已超时，请返回重新预约");
         }
@@ -640,6 +642,7 @@ public class PaymentService {
         p.put("patient", patientId);
         String sql =
                 "SELECT b.*, r.work_date, r.period, r.create_time registration_create_time, "
+                        + "r.payment_started_at registration_payment_started_at, "
                         + "dep.name department_name, doc.name doctor_name "
                         + "FROM bill b LEFT JOIN registration r ON r.id=b.source_id AND b.bill_type='REGISTRATION' "
                         + "LEFT JOIN department dep ON dep.id=r.department_id LEFT JOIN doctor doc ON doc.id=r.doctor_id "
@@ -696,7 +699,8 @@ public class PaymentService {
     public Map<String, Object> getBillDetail(long billId, long patientId) {
         Map<String, Object> bill =
                 db.queryOne(
-                        "SELECT b.*, r.create_time registration_create_time FROM bill b "
+                        "SELECT b.*, r.create_time registration_create_time, "
+                                + "r.payment_started_at registration_payment_started_at FROM bill b "
                                 + "LEFT JOIN registration r ON r.id=b.source_id AND b.bill_type='REGISTRATION' "
                                 + "WHERE b.id=:id AND b.patient_id=:patient",
                         Map.of("id", billId, "patient", patientId));
@@ -716,12 +720,15 @@ public class PaymentService {
     /** 只有未支付的挂号账单存在截止时刻；已支付、已退费、已作废的账单不再倒计时。 */
     private void attachPaymentDeadline(Map<String, Object> bill) {
         Object registrationCreatedAt = bill.remove("registration_create_time");
+        Object registrationPaymentStartedAt = bill.remove("registration_payment_started_at");
         boolean registration = "REGISTRATION".equals(String.valueOf(bill.get("bill_type")));
         boolean unpaid = "UNPAID".equals(String.valueOf(bill.get("status")));
         bill.put("payment_window_minutes", window.minutes());
         bill.put(
                 "payment_deadline",
-                registration && unpaid ? window.deadlineFrom(registrationCreatedAt) : null);
+                registration && unpaid
+                        ? window.deadlineFrom(registrationPaymentStartedAt, registrationCreatedAt)
+                        : null);
     }
 
     public Map<String, Object> getBalance(long patientId) {

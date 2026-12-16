@@ -128,7 +128,7 @@ Demo entry: [http://182.92.240.104/CareNexus/](http://182.92.240.104/CareNexus/)
 | Demo feature | Switch | `CARENEXUS_ENV=production` |
 | --- | --- | --- |
 | Mock top-up & payment sandbox | `HOSPITAL_DEMO_MODE` | Startup fails; endpoints return 403 |
-| Mock HIS sync (FHIR R4 sandbox) | `HOSPITAL_DEMO_MODE` | Write endpoints return 403; read-only FHIR mapping kept |
+| Mock HIS sync (FHIR R4 sandbox) | `HOSPITAL_DEMO_MODE` | Write endpoints return 403; read-only FHIR mapping kept. Appointment search without `from`/`to` defaults to ±30 days around today, max 20 rows |
 | Mock LLM (deterministic offline script) | `LLM_MODE=mock` + `CARENEXUS_ALLOW_MOCK_PROVIDER` | Must use `LLM_MODE=real` with an HTTPS model endpoint |
 | Demo schedule self-healing | `HOSPITAL_SEED_DEMO_SCHEDULES` | Startup fails if enabled |
 | Synthetic seed data & demo accounts | `HOSPITAL_SEED_DEMO_DATA` | Startup fails if enabled; empty DB refuses to start |

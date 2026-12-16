@@ -568,7 +568,7 @@ public class AdminController {
         return Result.ok();
     }
 
-    /** 排班一键顺延：把某医生从指定日期起的排班整体复制顺延 N 天（重复的跳过）。 */
+    /** 排班一键顺延：把某医生从指定日期起的排班整体复制顺延 N 天（已有开放排班跳过，软删排班复活）。 */
     @PostMapping("/schedules/postpone")
     @org.springframework.transaction.annotation.Transactional
     public Result<?> schedulePostpone(
@@ -591,33 +591,61 @@ public class AdminController {
                                 + "WHERE doctor_id=:doc AND work_date>=:from AND status=1",
                         Map.of("doc", doctorId, "from", from));
         int created = 0;
+        int revived = 0;
+        int skipped = 0;
         for (Map<String, Object> r : rows) {
             String nd =
                     java.time.LocalDate.parse(String.valueOf(r.get("work_date")))
                             .plusDays(days)
                             .toString();
-            Map<String, Object> dup =
+            Map<String, Object> existing =
                     db.queryOne(
-                            "SELECT COUNT(*) c FROM doctor_schedule WHERE doctor_id=:doc AND work_date=:d AND period=:p",
+                            "SELECT id, status FROM doctor_schedule "
+                                    + "WHERE doctor_id=:doc AND work_date=:d AND period=:p FOR UPDATE",
                             Map.of("doc", doctorId, "d", nd, "p", r.get("period")));
-            if (dup != null && ((Number) dup.get("c")).intValue() > 0) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("doc", doctorId);
             m.put("dept", r.get("department_id"));
             m.put("d", nd);
             m.put("p", r.get("period"));
             m.put("t", r.get("total_num"));
-            db.insert(
-                    "INSERT INTO doctor_schedule (doctor_id, department_id, work_date, period, total_num, remain_num, status) "
-                            + "VALUES (:doc,:dept,:d,:p,:t,:t,1)",
-                    m);
-            created++;
+            if (existing != null) {
+                if (((Number) existing.get("status")).intValue() == 1) {
+                    skipped++;
+                    continue;
+                }
+                m.put("id", existing.get("id"));
+                db.update(
+                        "UPDATE doctor_schedule SET department_id=:dept, total_num=:t, remain_num=:t, status=1 "
+                                + "WHERE id=:id AND status=0",
+                        m);
+                revived++;
+                continue;
+            }
+            try {
+                db.insert(
+                        "INSERT INTO doctor_schedule (doctor_id, department_id, work_date, period, total_num, remain_num, status) "
+                                + "VALUES (:doc,:dept,:d,:p,:t,:t,1)",
+                        m);
+                created++;
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                skipped++;
+            }
         }
         audit(
                 "SCHEDULE_POSTPONE",
                 "doctor:" + doctorId,
-                "from=" + from + " days=" + days + " created=" + created);
-        return Result.ok(Map.of("created", created));
+                "from="
+                        + from
+                        + " days="
+                        + days
+                        + " created="
+                        + created
+                        + " revived="
+                        + revived
+                        + " skipped="
+                        + skipped);
+        return Result.ok(Map.of("created", created, "revived", revived, "skipped", skipped));
     }
 
     @PostMapping("/schedules/delete")
