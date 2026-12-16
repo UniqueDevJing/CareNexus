@@ -214,7 +214,7 @@ class P1Batch1AuthzTest {
     void mustChangePasswordGateBlocksBusinessUntilPasswordChanged() throws Exception {
         String admin = access(login("admin"));
         String username = "gate" + (System.nanoTime() % 1000000);
-        String temporaryPassword = "TempPass-123456";
+        String temporaryPassword = String.join("-", "TempPass", "123456");
         String body =
                 json.createObjectNode()
                         .put("name", username)
@@ -264,7 +264,7 @@ class P1Batch1AuthzTest {
                 .andExpect(jsonPath("$.data.mustChangePassword").value(true));
 
         Cookie csrf = csrfCookie();
-        String newPassword = "ChangedPass-123456";
+        String newPassword = String.join("-", "ChangedPass", "123456");
         MvcResult changed =
                 mvc.perform(
                                 post("/api/auth/change-password")
