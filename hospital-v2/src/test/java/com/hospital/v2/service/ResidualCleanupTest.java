@@ -6,6 +6,7 @@ import com.hospital.v2.common.BizException;
 import com.hospital.v2.dao.Db;
 import java.lang.reflect.Method;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -131,6 +132,51 @@ class ResidualCleanupTest {
         assertEquals(403, e.getCode());
         assertEquals("CapabilityStatement", fhir.capabilityStatement().get("resourceType"));
         assertEquals("Bundle", fhir.slotBundle(null).get("resourceType"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Long> appointmentIds(Map<String, Object> bundle) {
+        List<Map<String, Object>> entries = (List<Map<String, Object>>) bundle.get("entry");
+        return entries.stream()
+                .map(
+                        entry -> {
+                            Map<String, Object> resource =
+                                    (Map<String, Object>) entry.get("resource");
+                            return Long.valueOf(String.valueOf(resource.get("id")));
+                        })
+                .toList();
+    }
+
+    @Test
+    void fhirAppointmentSearchDefaultsToBoundedWindow() {
+        LocalDate today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE);
+        long oldId =
+                db.insert(
+                        "INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) "
+                                + "VALUES(1,1,1,1,:date,'AM','CANCELLED','UNPAID')",
+                        Map.of("date", today.minusDays(120)));
+        long recentId =
+                db.insert(
+                        "INSERT INTO registration(patient_id,department_id,doctor_id,schedule_id,work_date,period,status,payment_status) "
+                                + "VALUES(1,1,1,1,:date,'PM','CANCELLED','UNPAID')",
+                        Map.of("date", today.plusDays(5)));
+        List<Long> defaultIds = appointmentIds(fhir.appointmentBundle());
+        assertFalse(defaultIds.contains(oldId), "无 from/to 时默认时间窗不应返回 120 天前的预约");
+        assertTrue(defaultIds.contains(recentId), "默认时间窗应保留近日预约");
+        assertTrue(
+                appointmentIds(
+                                fhir.appointmentBundle(
+                                        null,
+                                        null,
+                                        today.minusDays(130).toString(),
+                                        today.minusDays(110).toString(),
+                                        50))
+                        .contains(oldId),
+                "显式 from/to 仍可查询历史时间窗");
+        Map<String, Object> capability = fhir.capabilityStatement();
+        assertTrue(
+                String.valueOf(capability.get("description")).contains("30"),
+                "CapabilityStatement 应说明默认时间窗");
     }
 
     @Test

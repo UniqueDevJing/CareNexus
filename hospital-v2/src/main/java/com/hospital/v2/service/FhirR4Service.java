@@ -38,6 +38,10 @@ public class FhirR4Service {
                 "implementation",
                 Map.of("description", "模拟三甲医院 HIS / HL7 FHIR R4 排班与预约网关（非真实医院内网）"));
         cs.put(
+                "description",
+                "只读模拟映射。Appointment 未提供 from/to 时默认仅返回就诊日期在今日前后 30 天内、最多 20 条记录；"
+                        + "可用 patientId/status/from/to 过滤，limit 上限 100。");
+        cs.put(
                 "rest",
                 List.of(
                         Map.of(
@@ -158,12 +162,20 @@ public class FhirR4Service {
                         default -> normalized.toUpperCase(java.util.Locale.ROOT);
                     });
         }
-        if (from != null && !from.isBlank()) {
+        boolean hasFrom = from != null && !from.isBlank();
+        boolean hasTo = to != null && !to.isBlank();
+        if (!hasFrom && !hasTo) {
+            LocalDate today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE);
+            sql.append("AND r.work_date BETWEEN :defaultFrom AND :defaultTo ");
+            params.put("defaultFrom", today.minusDays(30));
+            params.put("defaultTo", today.plusDays(30));
+        }
+        if (hasFrom) {
             LocalDate parsed = parseDate(from, "from");
             sql.append("AND r.work_date>=:from ");
             params.put("from", parsed);
         }
-        if (to != null && !to.isBlank()) {
+        if (hasTo) {
             LocalDate parsed = parseDate(to, "to");
             sql.append("AND r.work_date<=:to ");
             params.put("to", parsed);

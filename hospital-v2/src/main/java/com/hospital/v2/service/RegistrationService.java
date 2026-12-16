@@ -41,7 +41,7 @@ public class RegistrationService {
         String today = LocalDate.now(ScheduleAvailabilityPolicy.HOSPITAL_ZONE).toString();
         List<Map<String, Object>> slots =
                 db.query(
-                        "SELECT s.id, s.work_date, s.period, s.remain_num, s.doctor_id, d.name AS doctor_name "
+                        "SELECT s.id, s.work_date, s.period, s.total_num, s.remain_num, s.doctor_id, d.name AS doctor_name "
                                 + "FROM doctor_schedule s LEFT JOIN doctor d ON d.id=s.doctor_id "
                                 + "WHERE s.doctor_id=:doc AND s.status=1 AND s.remain_num>0 AND s.work_date>=:today "
                                 + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
@@ -53,7 +53,7 @@ public class RegistrationService {
         if (bookable.isEmpty() && sug.get("department_id") != null) {
             List<Map<String, Object>> deptSlots =
                     db.query(
-                            "SELECT s.id, s.work_date, s.period, s.remain_num, s.doctor_id, d.name AS doctor_name "
+                            "SELECT s.id, s.work_date, s.period, s.total_num, s.remain_num, s.doctor_id, d.name AS doctor_name "
                                     + "FROM doctor_schedule s JOIN doctor d ON d.id=s.doctor_id "
                                     + "WHERE d.department_id=:dept AND s.status=1 AND s.remain_num>0 AND s.work_date>=:today "
                                     + "AND NOT EXISTS (SELECT 1 FROM registration r WHERE r.patient_id=:patient "
@@ -87,8 +87,8 @@ public class RegistrationService {
         List<Map<String, Object>> ranked =
                 preferences.rank(bookable.stream().limit(12).toList(), conversation);
         for (Map<String, Object> row : ranked) {
-            int total = row.get("total_num") instanceof Number n ? n.intValue() : 20;
-            int remain = row.get("remain_num") instanceof Number n ? n.intValue() : 0;
+            int total = ((Number) row.get("total_num")).intValue();
+            int remain = ((Number) row.get("remain_num")).intValue();
             row.put(
                     "time_slots",
                     ScheduleAvailabilityPolicy.splitTimeWindows(row.get("period"), total, remain));
@@ -234,13 +234,15 @@ public class RegistrationService {
         out.put("bill_id", billId);
         out.put("payment_status", "UNPAID");
         out.put("payment_window_minutes", window.minutes());
+        Map<String, Object> timing =
+                db.queryOne(
+                        "SELECT create_time, payment_started_at FROM registration WHERE id=:id",
+                        Map.of("id", regId));
         out.put(
                 "payment_deadline",
                 window.deadlineFrom(
-                        db.queryOne(
-                                        "SELECT create_time FROM registration WHERE id=:id",
-                                        Map.of("id", regId))
-                                .get("create_time")));
+                        timing == null ? null : timing.get("payment_started_at"),
+                        timing == null ? null : timing.get("create_time")));
         return out;
     }
 
@@ -296,7 +298,10 @@ public class RegistrationService {
             row.put("payment_window_minutes", window.minutes());
             row.put(
                     "payment_deadline",
-                    awaiting ? window.deadlineFrom(row.get("create_time")) : null);
+                    awaiting
+                            ? window.deadlineFrom(
+                                    row.get("payment_started_at"), row.get("create_time"))
+                            : null);
         }
         long total =
                 Pagination.total(

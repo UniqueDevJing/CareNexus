@@ -23,7 +23,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>方案选择：自研轻量迁移而非 Flyway。现有库由 schema.sql + 多个幂等 ApplicationRunner 初始化器共同维护，Flyway baseline
  * 接管需要先对存量 MySQL 做基线标记、且其校验和机制会与初始化器继续改 schema 的现状冲突； 离线构建环境引入新依赖也有成本。这里用 schema_migration 记录表 +
- * 代码内版本化步骤实现同等语义：每步幂等、成功才记录、失败不阻断启动 但记录告警且下次启动重试（配合 deploy/precheck-data.sql 预检后修复脏数据）。
+ * 代码内版本化步骤实现同等语义：每步幂等、成功才记录；失败时记录告警且下次启动重试，其中 mysql profile 对任何迁移失败
+ * fail-closed（抛异常拒绝启动），避免生产库约束缺失仍带病上线；非 mysql profile 仅告警，便于本地修复。配合 deploy/precheck-data.sql
+ * 预检并修复脏数据。
  *
  * <p>新环境：schema.sql/data.sql 建表灌种子后本运行器补齐约束，与存量升级走同一路径。
  */
@@ -66,7 +68,13 @@ public final class SchemaMigrationRunner implements ApplicationRunner {
                         new Migration(
                                 "20261216.01",
                                 "挂号唯一口径收敛为患者+日期+时段",
-                                this::registrationActiveUniquenessByPatientSlot));
+                                this::registrationActiveUniquenessByPatientSlot),
+                        new Migration(
+                                "20261216.02",
+                                "候补活动唯一性（患者+科室+日期+时段）",
+                                this::waitlistActiveUniqueness),
+                        new Migration(
+                                "20261216.03", "挂号支付窗口独立计时起点", this::registrationPaymentStart));
         try (Connection c = dataSource.getConnection()) {
             ensureMigrationTable(c);
             List<String> failures = new ArrayList<>();
@@ -269,6 +277,87 @@ public final class SchemaMigrationRunner implements ApplicationRunner {
             }
         }
         registrationActiveUniqueness(c);
+    }
+
+    // ---------- 20261216.02 候补活动唯一性：同一患者同一科室同一天同一时段仅一条活动候补 ----------
+    private void waitlistActiveUniqueness(Connection c) throws Exception {
+        if (!tableExists(c, "schedule_waitlist")) return;
+        // 存量重复先确定性去重：同组优先保留 PROMOTED，其次保留最早登记行，其余取消。
+        java.util.Map<String, List<long[]>> groups = new java.util.LinkedHashMap<>();
+        try (Statement st = c.createStatement();
+                ResultSet rs =
+                        st.executeQuery(
+                                "SELECT id, patient_id, department_id, work_date, period, status "
+                                        + "FROM schedule_waitlist WHERE status IN ('WAITING','PROMOTED') ORDER BY id ASC")) {
+            while (rs.next()) {
+                String key =
+                        rs.getLong(2)
+                                + "-"
+                                + rs.getLong(3)
+                                + "-"
+                                + rs.getString(4)
+                                + "-"
+                                + rs.getString(5);
+                boolean promoted = "PROMOTED".equalsIgnoreCase(rs.getString(6));
+                groups.computeIfAbsent(key, ignored -> new ArrayList<>())
+                        .add(new long[] {rs.getLong(1), promoted ? 0L : 1L});
+            }
+        }
+        int cancelled = 0;
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        "UPDATE schedule_waitlist SET status='CANCELLED', update_time=CURRENT_TIMESTAMP, note=? "
+                                + "WHERE id=? AND status IN ('WAITING','PROMOTED')")) {
+            for (List<long[]> group : groups.values()) {
+                if (group.size() <= 1) continue;
+                group.sort(
+                        (a, b) ->
+                                a[1] != b[1] ? Long.compare(a[1], b[1]) : Long.compare(a[0], b[0]));
+                for (int i = 1; i < group.size(); i++) {
+                    ps.setString(1, "迁移去重：同一时段存在重复活动候补，已自动取消多余记录");
+                    ps.setLong(2, group.get(i)[0]);
+                    cancelled += ps.executeUpdate();
+                }
+            }
+        }
+        if (!columnExists(c, "schedule_waitlist", "active_key")) {
+            String expr =
+                    "CASE WHEN status IN ('WAITING','PROMOTED') "
+                            + "THEN CONCAT(patient_id, '-', department_id, '-', work_date, '-', period) ELSE NULL END";
+            try (Statement st = c.createStatement()) {
+                st.execute(
+                        "ALTER TABLE schedule_waitlist ADD COLUMN active_key VARCHAR(128) "
+                                + "GENERATED ALWAYS AS ("
+                                + expr
+                                + ")");
+            }
+        }
+        if (!indexExists(c, "schedule_waitlist", "uk_waitlist_active_slot")) {
+            try (Statement st = c.createStatement()) {
+                st.execute(
+                        "CREATE UNIQUE INDEX uk_waitlist_active_slot ON schedule_waitlist(active_key)");
+            }
+        }
+        if (cancelled > 0) {
+            log.info(
+                    "schedule_waitlist: {} duplicate active rows cancelled before unique index",
+                    cancelled);
+        }
+    }
+
+    // ---------- 20261216.03 挂号支付窗口计时起点：改约可重置而不改写挂号创建时间 ----------
+    private void registrationPaymentStart(Connection c) throws Exception {
+        if (!tableExists(c, "registration")) return;
+        if (!columnExists(c, "registration", "payment_started_at")) {
+            try (Statement st = c.createStatement()) {
+                st.execute(
+                        "ALTER TABLE registration ADD COLUMN payment_started_at DATETIME DEFAULT NULL");
+            }
+        }
+        try (Statement st = c.createStatement()) {
+            st.execute(
+                    "UPDATE registration SET payment_started_at=create_time WHERE payment_started_at IS NULL");
+        }
     }
 
     // ---------- 基础设施 ----------

@@ -391,8 +391,12 @@ public class FrontdeskController {
                     reg.get("work_date"),
                     reg.get("period"));
         }
+        String paymentReset =
+                "AWAITING_PAYMENT".equals(status) ? ", payment_started_at=CURRENT_TIMESTAMP" : "";
         db.update(
-                "UPDATE registration SET department_id=:dept, doctor_id=:doc, schedule_id=:sid, work_date=:wd, period=:p WHERE id=:id",
+                "UPDATE registration SET department_id=:dept, doctor_id=:doc, schedule_id=:sid, work_date=:wd, period=:p"
+                        + paymentReset
+                        + " WHERE id=:id",
                 Map.of(
                         "dept",
                         target.get("department_id"),
