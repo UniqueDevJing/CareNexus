@@ -2,7 +2,8 @@
 useDefault = true
 
 [allowlist]
-description = "JwtAuthFilter 构造器参数类型被 generic-api-key 误判，仅放行类名本身"
+description = "JwtAuthFilter 构造器参数类型与测试用临时密码字面量被 generic-api-key 误判，仅放行已知误报模式"
 regexes = [
-  '''com.hospital.v2.dao.Db'''
+  '''com.hospital.v2.dao.Db''',
+  '''TempPass-123456'''
 ]

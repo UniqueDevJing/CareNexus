@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,11 +66,16 @@ public class WaitlistService {
         params.put("date", workDate);
         params.put("period", period.toUpperCase());
         params.put("priority", priority);
-        long id =
-                db.insert(
-                        "INSERT INTO schedule_waitlist(patient_id, suggestion_id, department_id, doctor_id, work_date, period, priority, status, note) "
-                                + "VALUES (:patient, :suggestion, :dept, :doctor, :date, :period, :priority, 'WAITING', '已登记候补，有退号或加号时自动顺位通知')",
-                        params);
+        long id;
+        try {
+            id =
+                    db.insert(
+                            "INSERT INTO schedule_waitlist(patient_id, suggestion_id, department_id, doctor_id, work_date, period, priority, status, note) "
+                                    + "VALUES (:patient, :suggestion, :dept, :doctor, :date, :period, :priority, 'WAITING', '已登记候补，有退号或加号时自动顺位通知')",
+                            params);
+        } catch (DuplicateKeyException e) {
+            throw new BizException("您已在该时段候补队列中，请勿重复登记");
+        }
         Map<String, Object> row =
                 db.queryOne(
                         "SELECT w.*, dep.name AS department_name, doc.name AS doctor_name "

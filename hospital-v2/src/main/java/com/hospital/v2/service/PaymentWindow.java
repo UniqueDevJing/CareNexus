@@ -37,6 +37,12 @@ public class PaymentWindow {
         return created == null ? null : created.plusMinutes(minutes);
     }
 
+    /** 支付窗口优先从改约等场景重置的计时起点算起，缺省回退到挂号创建时间。 */
+    public LocalDateTime deadlineFrom(Object paymentStartedAt, Object createdAt) {
+        Object basis = paymentStartedAt == null ? createdAt : paymentStartedAt;
+        return deadlineFrom(basis);
+    }
+
     public static LocalDateTime toLocalDateTime(Object value) {
         if (value instanceof LocalDateTime dateTime) return dateTime;
         if (value instanceof java.sql.Timestamp timestamp) return timestamp.toLocalDateTime();

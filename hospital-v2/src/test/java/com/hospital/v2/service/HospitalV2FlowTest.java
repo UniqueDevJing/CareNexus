@@ -615,6 +615,51 @@ class HospitalV2FlowTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void available_slots_split_uses_actual_total_quota() {
+        LocalDate date = LocalDate.now().plusDays(777);
+        long sessionId = preTriage.startSession(1L);
+        long doctorId =
+                db.insert(
+                        "INSERT INTO doctor(name,department_id,title,specialty,good_at) "
+                                + "VALUES(:name,4,'主治医师','测试专科','号源配额')",
+                        Map.of("name", "配额测试医生" + (System.nanoTime() % 1000000)));
+        long runId =
+                db.insert(
+                        "INSERT INTO agent_run(session_id,patient_id,status) VALUES(:session,:patient,'DONE')",
+                        Map.of("session", sessionId, "patient", 1L));
+        long suggestionId =
+                db.insert(
+                        "INSERT INTO triage_suggestion(run_id,session_id,patient_id,department_id,doctor_id,confidence,red_flag,reason,status) "
+                                + "VALUES(:run,:session,:patient,4,:doctor,0.9,0,'号源配额测试','CONFIRMED')",
+                        Map.of(
+                                "run", runId, "session", sessionId, "patient", 1L, "doctor",
+                                doctorId));
+        long scheduleId =
+                db.insert(
+                        "INSERT INTO doctor_schedule(doctor_id,department_id,work_date,period,total_num,remain_num,status) "
+                                + "VALUES(:doctor,4,:date,'AM',7,5,1)",
+                        Map.of("doctor", doctorId, "date", date));
+        Map<String, Object> row =
+                registration.availableSlots(suggestionId, 1L).stream()
+                        .filter(item -> ((Number) item.get("id")).longValue() == scheduleId)
+                        .findFirst()
+                        .orElseThrow();
+        List<Map<String, Object>> windows = (List<Map<String, Object>>) row.get("time_slots");
+        assertEquals(
+                7,
+                windows.stream().mapToInt(w -> ((Number) w.get("total")).intValue()).sum(),
+                "分时段总配额应等于排班真实 total_num，而不是固定 20");
+        assertEquals(
+                5,
+                windows.stream().mapToInt(w -> ((Number) w.get("remain")).intValue()).sum(),
+                "分时段余号之和应等于排班真实 remain_num");
+        assertTrue(
+                windows.stream().allMatch(w -> ((Number) w.get("remain")).intValue() >= 0),
+                "余号不得为负");
+    }
+
+    @Test
     void nurse_question_waits_for_patient_then_reopens_queue() {
         long sid = preTriage.startSession(1L);
         TriageResult r = agent.triage(sid, 1L, "咳嗽一周，信息需要人工核对");

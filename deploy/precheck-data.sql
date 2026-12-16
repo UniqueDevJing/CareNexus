@@ -1,6 +1,6 @@
 -- CareNexus P1 数据层批上线前脏数据预检（只读，MySQL 8 / H2 均可执行）
 -- 用法：部署前在目标库执行，逐项确认 count 为 0；非 0 时先修复数据再部署，
--- 否则对应约束迁移会失败告警并在下次启动重试（不阻断启动，但约束不生效）。
+-- 否则对应约束迁移会失败：mysql profile 下 fail-closed 拒绝启动，其他 profile 告警并在下次启动重试。
 
 -- 1. 负余额 / 负金额（CHECK 非负）
 SELECT 'patient_profile.balance<0' AS item, COUNT(*) AS cnt FROM patient_profile WHERE balance < 0
@@ -16,11 +16,17 @@ SELECT 'user_account.role 非法' AS item, COUNT(*) AS cnt FROM user_account
 WHERE role NOT IN ('admin','ops_admin','nurse','triage_nurse','receptionist','frontdesk',
                    'clinical','clinical_lead','doctor','patient');
 
--- 3. 重复活动挂号（同患者+医生+日期+时段多张活动单，活动唯一键会建失败）
+-- 3. 重复活动挂号/候补（同一患者同一时段多张活动单，活动唯一键会建失败）
 SELECT patient_id, doctor_id, work_date, period, COUNT(*) AS cnt
 FROM registration
 WHERE status IN ('AWAITING_PAYMENT','PAID','CHECKED_IN')
 GROUP BY patient_id, doctor_id, work_date, period
+HAVING COUNT(*) > 1;
+
+SELECT patient_id, department_id, work_date, period, COUNT(*) AS cnt
+FROM schedule_waitlist
+WHERE status IN ('WAITING','PROMOTED')
+GROUP BY patient_id, department_id, work_date, period
 HAVING COUNT(*) > 1;
 
 -- 4. 孤儿外键（节选关键表；其余外键同理，迁移日志会逐项点名）
