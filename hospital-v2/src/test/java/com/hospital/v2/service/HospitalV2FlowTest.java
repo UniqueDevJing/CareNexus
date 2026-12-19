@@ -105,7 +105,7 @@ class HospitalV2FlowTest {
         long sid = preTriage.startSession(1L);
         String reply = preTriage.generateReply(sid, "胸闷三天，反复出现，没有发热和呼吸困难，想预约门诊");
 
-        assertTrue(reply.contains("点击右侧「开始风险分流」"));
+        assertTrue(reply.contains("点击「生成分诊与号源建议」"));
         assertFalse(reply.contains("正在为您匹配"), "聊天接口没有调用分诊时不能声称已开始匹配");
         assertFalse(reply.contains("以前有没有类似"), "已满足事实门槛时不能继续返回追问");
     }

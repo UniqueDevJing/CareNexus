@@ -60,6 +60,7 @@ const FACT_LABELS: Record<string, string> = {
   associated_symptom: '伴随症状',
   location: '部位',
   onset: '起病方式',
+  onset_time: '起病时间',
   medication_history: '用药史',
   allergy_history: '过敏史'
 }
@@ -681,7 +682,11 @@ export function PatientWorkstation() {
               </Panel>
 
               {/* GenUI 卡片：分流结果与可约号源 */}
-              {suggestion ? (
+              {suggestion &&
+              (asNumber(suggestion.id) > 0 ||
+                asRawText(suggestion.department_name ?? suggestion.departmentName) ||
+                asRawText(suggestion.reason) ||
+                asRawText(suggestion.status)) ? (
                 <Panel>
                   <PanelHeader
                     title={
