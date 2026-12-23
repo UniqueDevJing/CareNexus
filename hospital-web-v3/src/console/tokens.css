@@ -27,16 +27,16 @@
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  /* ---- 原始层 · 中性（冷灰蓝，非纯黑） ---- */
-  --raw-ink-000: #080a0e;
-  --raw-ink-050: #0e1116;
-  --raw-ink-100: #12161c;
-  --raw-ink-150: #171d25;
-  --raw-ink-200: #1b212a;
-  --raw-ink-250: #222933;
-  --raw-ink-300: #2a323c;
-  --raw-ink-350: #39424e;
-  --raw-ink-400: #4d5866;
+  /* ---- 原始层 · 中性（冷灰蓝，拉开 4 档景深但保持 WCAG AA 对比） ---- */
+  --raw-ink-000: #06080c;
+  --raw-ink-050: #0b0e14;
+  --raw-ink-100: #10151c;
+  --raw-ink-150: #151c26;
+  --raw-ink-200: #1c2430;
+  --raw-ink-250: #242e3d;
+  --raw-ink-300: #2c3747;
+  --raw-ink-350: #3c485a;
+  --raw-ink-400: #506076;
 
   --raw-gray-300: #7d8b9c;
   --raw-gray-350: #93a1b2;
@@ -128,10 +128,10 @@ html[data-theme="dark"] {
 
   --scrim: rgba(4, 6, 10, 0.72);
 
-  /* 暗色下浮层靠描边与背景差分层，阴影只做最后一道退晕 */
-  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.55), 0 16px 40px rgba(0, 0, 0, 0.48);
-  --shadow-card: none;
-  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  /* 暗色下浮层靠描边与背景差分层，卡片带 1px 顶部微高光提升硬件精致感 */
+  --shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.58), 0 18px 44px rgba(0, 0, 0, 0.52);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 
   /* 登录卡：唯一允许重投影的容器——它悬在氛围层之上，需要真正「浮起来」 */
   --shadow-auth:
@@ -310,9 +310,77 @@ html[data-theme="dark"] {
   50% { opacity: 0.62; }
 }
 
+/* ---- 微动效与状态反馈原语：快、克制、零花哨，遵循 prefers-reduced-motion ---- */
+.cx-fade-up {
+  animation: cx-fade-up var(--dur-3) var(--ease-out) both;
+}
+
+@keyframes cx-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cx-pulse-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cx-pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: var(--r-full);
+  background: currentColor;
+  opacity: 0.35;
+  animation: cx-pulse-ring 1.6s var(--ease-in-out) infinite;
+}
+
+@keyframes cx-pulse-ring {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.cx-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface-inset) 25%,
+    var(--surface-raised) 50%,
+    var(--surface-inset) 75%
+  );
+  background-size: 200% 100%;
+  animation: cx-shimmer 1.4s ease-in-out infinite;
+  border-radius: var(--r-md);
+}
+
+@keyframes cx-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cx-aurora { animation: none; }
   .cx-auth-glow { animation: none; opacity: 0.42; }
+  .cx-fade-up { animation: none; }
+  .cx-pulse-dot::after { animation: none; opacity: 0; }
+  .cx-skeleton { animation: none; }
 }
 
 /* =============================================================================
