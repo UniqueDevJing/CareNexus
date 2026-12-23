@@ -203,7 +203,7 @@ export function FrontdeskWorkstation() {
                 <ErrorState title="医师名单加载失败" description="医师名单未能加载，暂不能新增排班。" onRetry={() => void doctors.refetch()} />
               </div>
             ) : null}
-            <div className="grid gap-2 p-4 sm:grid-cols-5">
+            <div className="grid grid-cols-1 gap-2 p-4 sm:grid-cols-2 lg:grid-cols-5">
               <Select aria-label="排班医师" disabled={doctors.isLoading || doctors.isError} value={newSched.doctorId} onChange={e => setNewSched(s => ({ ...s, doctorId: e.target.value }))}>
                 <option value="">选择医师…</option>
                 {asArray(doctors.data).map(d => (
@@ -264,9 +264,9 @@ export function FrontdeskWorkstation() {
                 ) : asArray(load.data).length === 0 ? (
                   <EmptyState title="暂无号源饱和度数据" />
                 ) : asArray(load.data).map((l, idx) => (
-                  <div key={idx} className="flex items-center justify-between rounded border border-line bg-raised px-3 py-2">
+                  <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised px-3 py-2">
                     <span className="font-medium text-ink">{asText(l.department_name ?? l.name)}</span>
-                    <Badge tone="signal">余 {asText(l.remain_quota)} / {asText(l.total_quota)}</Badge>
+                    <Badge tone="signal" className="tabular-nums">余 {asText(l.remain_quota)} / {asText(l.total_quota)}</Badge>
                   </div>
                 ))}
               </div>
