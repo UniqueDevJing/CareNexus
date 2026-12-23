@@ -102,7 +102,7 @@ function StepRow({ step, scope }: { step: EvidenceStep; scope: ViewScope }) {
         disabled={!canInspect}
         onClick={() => canInspect && setOpen(v => !v)}
         className={cn(
-          'flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs',
+          'flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors',
           canInspect ? 'hover:bg-hover cursor-pointer' : 'cursor-default'
         )}
       >
@@ -158,7 +158,7 @@ export function EvidencePanel({
     <Panel>
       <PanelHeader
         title={
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <span>{title}</span>
             <AiBadge label={`Run #${view.runId}`} />
             {view.redFlag ? (
