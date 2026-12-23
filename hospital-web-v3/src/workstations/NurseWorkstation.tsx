@@ -253,7 +253,7 @@ export function NurseWorkstation() {
                 <EmptyState title="暂无待发药处方" />
               ) : (
                 asArray(pharmacy.data).map(rx => (
-                  <div key={asNumber(rx.prescription_id)} className="flex items-center justify-between rounded border border-line bg-raised p-3 text-xs">
+                  <div key={asNumber(rx.prescription_id)} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3 text-xs">
                     <div>
                       <div className="font-semibold text-ink">处方 #{asText(rx.prescription_id)} · {asText(rx.patient_name)}</div>
                       <div className="text-ink-tertiary">{asText(rx.doctor_name)} · {humanStatus(asText(rx.status))}</div>
