@@ -1,0 +1,7 @@
+# Verified false positives / synthetic local demo & unit-test placeholders (zero real secrets)
+5039e117dc138c7a16abf90c6454ba8d5006fa70:hospital-v2/src/main/java/com/hospital/v2/config/ProductionConfigValidator.java:generic-api-key:22
+5039e117dc138c7a16abf90c6454ba8d5006fa70:hospital-v2/src/test/java/com/hospital/v2/config/ProductionConfigValidatorTest.java:generic-api-key:10
+14c30631af85691b7f414e0c6c1b856383f27cc4:hospital-web-v3/src/domain/evidence/flags.ts:generic-api-key:3
+9280a97cbc753c4b00ad541fc62c3a04123efd88:hospital-v2/src/test/java/com/hospital/v2/config/ProductionConfigValidatorTest.java:generic-api-key:9
+9280a97cbc753c4b00ad541fc62c3a04123efd88:deploy/docker-compose.validation.yml:generic-api-key:33
+9280a97cbc753c4b00ad541fc62c3a04123efd88:deploy/docker-compose.validation.yml:generic-api-key:34
