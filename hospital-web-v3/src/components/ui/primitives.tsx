@@ -308,7 +308,7 @@ export function EmptyState({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-line-strong bg-raised/60 px-6 py-10 text-center">
+    <div className="cx-fade-up flex flex-col items-center justify-center rounded-md border border-dashed border-line-strong bg-raised/60 px-6 py-10 text-center">
       {icon ? <div className="mb-2.5 text-ink-faint">{icon}</div> : null}
       <div className="text-xs font-semibold text-ink-secondary">{title}</div>
       {description ? <p className="mt-1 max-w-sm text-[11px] leading-relaxed text-ink-tertiary">{description}</p> : null}
@@ -392,9 +392,16 @@ export function ConfirmDialog({
 
 export function LoadingState({ label = '正在同步临床数据…' }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-10 text-xs text-ink-tertiary">
-      <Loader2 className="h-4 w-4 animate-spin text-signal" />
-      <span>{label}</span>
+    <div role="status" aria-live="polite" className="cx-fade-up space-y-3 py-6">
+      <div className="flex items-center justify-center gap-2 text-xs text-ink-tertiary">
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-signal" aria-hidden="true" />
+        <span>{label}</span>
+      </div>
+      <div className="mx-auto max-w-md space-y-2 px-4">
+        <SkeletonBlock className="h-3.5 w-3/4" />
+        <SkeletonBlock className="h-3.5 w-full" />
+        <SkeletonBlock className="h-3.5 w-5/6" />
+      </div>
     </div>
   )
 }
