@@ -45,6 +45,18 @@
 
   html[data-care="large"] {
     font-size: 17px;
+    line-height: 1.6;
+  }
+
+  html[data-care="large"] button,
+  html[data-care="large"] input,
+  html[data-care="large"] select {
+    min-height: 42px;
+  }
+
+  html[data-care="large"] :focus-visible {
+    outline: 2px solid var(--signal-strong);
+    outline-offset: 2px;
   }
 
   body {
