@@ -104,6 +104,22 @@ export function DoctorWorkstation() {
     }
   }, [regList, selectedRegId])
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || regList.length < 2) return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+      const key = e.key.toLowerCase()
+      if (key !== 'j' && key !== 'k') return
+      const idx = regList.findIndex(r => asNumber(r.registration_id) === selectedRegId)
+      const next = key === 'j' ? (idx + 1) % regList.length : (idx - 1 + regList.length) % regList.length
+      setSelectedRegId(asNumber(regList[next].registration_id))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [regList, selectedRegId])
+
   const activeReg = regList.find(r => asNumber(r.registration_id) === selectedRegId) ?? null
   // 后端叫 agent_run_id，不叫 run_id
   const activeRunId = activeReg ? asNumber(activeReg.agent_run_id) : 0
@@ -401,6 +417,15 @@ export function DoctorWorkstation() {
                   <Stethoscope className="h-3.5 w-3.5 text-signal" />
                   {regs.isError ? '今日接诊队列（加载失败）' : `今日接诊队列（${regList.length}）`}
                 </span>
+              }
+              action={
+                regList.length > 1 ? (
+                  <span className="hidden items-center gap-1 text-[10px] text-ink-tertiary sm:inline-flex" title="按 J / K 快速切换接诊患者">
+                    <kbd className="rounded border border-line bg-inset px-1 py-0.5 font-mono">J</kbd>
+                    <span>/</span>
+                    <kbd className="rounded border border-line bg-inset px-1 py-0.5 font-mono">K</kbd>
+                  </span>
+                ) : null
               }
             />
             <div className="space-y-2 p-3">
