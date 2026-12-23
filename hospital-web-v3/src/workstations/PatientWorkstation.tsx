@@ -613,7 +613,7 @@ export function PatientWorkstation() {
                             key={p.label}
                             type="button"
                             onClick={() => sendMessage(p.text)}
-                            className="rounded border border-line bg-surface p-2.5 text-left transition-colors hover:border-signal hover:bg-signal-wash/30 cursor-pointer"
+                            className="cx-fade-up rounded-md border border-line bg-surface p-2.5 text-left transition-all duration-150 hover:border-signal hover:bg-signal-wash/40 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal cursor-pointer"
                           >
                             <div className="text-xs font-semibold text-signal">{p.label}</div>
                             <div className="mt-0.5 text-[11px] text-ink-tertiary">{p.text}</div>
@@ -628,7 +628,7 @@ export function PatientWorkstation() {
                       <div
                         key={idx}
                         className={cn(
-                          'flex flex-col gap-1 rounded-md border px-3 py-2 text-xs leading-relaxed',
+                          'cx-fade-up flex flex-col gap-1 rounded-md border px-3 py-2 text-xs leading-relaxed',
                           m.role === 'user' ? 'ml-8 border-signal-line bg-signal-wash/50 text-ink' : 'mr-8 border-agent-line bg-surface text-ink'
                         )}
                       >
@@ -640,7 +640,7 @@ export function PatientWorkstation() {
                       </div>
                     ))}
                     {streamingText ? (
-                      <div className="mr-8 rounded-md border border-agent-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
+                      <div className="cx-fade-up mr-8 rounded-md border border-agent-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
                         <div className="mb-1 flex items-center justify-between text-[10px] text-agent">
                           <span className="font-semibold">CareNexus 导诊助手</span>
                           <span>流式生成中…</span>
@@ -687,7 +687,7 @@ export function PatientWorkstation() {
                 asRawText(suggestion.department_name ?? suggestion.departmentName) ||
                 asRawText(suggestion.reason) ||
                 asRawText(suggestion.status)) ? (
-                <Panel>
+                <Panel className="cx-fade-up">
                   <PanelHeader
                     title={
                       <span className="flex items-center gap-2">

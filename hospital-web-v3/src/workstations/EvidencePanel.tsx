@@ -7,13 +7,61 @@ import { cn } from '../lib/cn'
 import { msLabel, prettyJson, text } from '../console/format'
 
 export function LiveTracePill({ steps, active }: { steps: Array<{ phase: string; label: string }>; active: boolean }) {
+  const [expanded, setExpanded] = useState(true)
   if (!active && steps.length === 0) return null
   const latest = steps[steps.length - 1]
+  const canToggle = steps.length > 1
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-agent-line bg-agent-wash/70 px-3 py-1.5 text-[11px] text-agent">
-      <Sparkles className={cn('h-3.5 w-3.5 shrink-0', active && 'animate-pulse')} />
-      <span className="font-medium">{latest?.label ?? 'Agent 正在并行核验…'}</span>
-      {steps.length > 1 ? <span className="text-ink-tertiary">（已完成 {steps.length} 个核验步骤）</span> : null}
+    <div className="cx-fade-up overflow-hidden rounded-md border border-agent-line bg-agent-wash/60 text-[11px]">
+      <button
+        type="button"
+        onClick={() => canToggle && setExpanded(prev => !prev)}
+        aria-expanded={canToggle ? expanded : undefined}
+        className={cn(
+          'flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-agent transition-colors',
+          canToggle ? 'cursor-pointer hover:bg-agent-wash' : 'cursor-default'
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          {active ? (
+            <span className="cx-pulse-dot h-2 w-2 shrink-0 rounded-full bg-agent text-agent" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-verified" aria-hidden="true" />
+          )}
+          <span className="truncate font-medium">
+            {latest?.label ?? 'Agent 正在并行核验…'}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 text-ink-tertiary tabular-nums">
+          <span>{active ? `步骤 ${steps.length || 1}` : `已完成 ${steps.length} 步`}</span>
+          {canToggle ? (
+            expanded ? (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            )
+          ) : null}
+        </span>
+      </button>
+      {canToggle && expanded ? (
+        <ol className="space-y-1.5 border-t border-agent-line/60 bg-surface/50 px-3 py-2.5">
+          {steps.map((s, idx) => {
+            const isCurrent = active && idx === steps.length - 1
+            return (
+              <li key={`${s.phase}-${idx}`} className="flex items-center gap-2 text-[11px]">
+                {isCurrent ? (
+                  <span className="cx-pulse-dot h-1.5 w-1.5 shrink-0 rounded-full bg-agent text-agent" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-verified" aria-hidden="true" />
+                )}
+                <span className={cn(isCurrent ? 'font-medium text-ink' : 'text-ink-secondary')}>
+                  {s.label}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      ) : null}
     </div>
   )
 }
