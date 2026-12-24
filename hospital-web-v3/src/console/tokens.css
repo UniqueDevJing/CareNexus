@@ -134,19 +134,14 @@ html[data-theme="dark"] {
   --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 
   /* 登录卡：唯一允许重投影的容器——它悬在氛围层之上，需要真正「浮起来」 */
-  --shadow-auth:
-    0 1px 0 rgba(255, 255, 255, 0.05) inset,
-    0 18px 40px rgba(3, 5, 9, 0.55),
-    0 48px 96px rgba(3, 5, 9, 0.45);
+  --shadow-auth: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 18px 40px rgba(3, 5, 9, 0.55), 0 48px 96px rgba(3, 5, 9, 0.45);
 }
 
 /* ---- 尺度层 · 字体 ---- */
 :root {
   /* 院内系统一律系统字体：不引入展示型字族，不为品牌感牺牲字形一致性 */
-  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono",
-    "Courier New", monospace;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* 临床密度：正文 12.5，表单 12.5，标签 11 */
   --fs-micro: 10.5px;
@@ -194,12 +189,12 @@ html[data-theme="dark"] {
   --h-ctl-sm: 22px;
   --h-ctl: 26px;
   --h-ctl-lg: 30px;
-  --h-row: 26px;      /* 表格行 */
-  --h-bar: 40px;      /* 应用条 */
-  --h-tabs: 28px;     /* 活动标签条 */
-  --h-banner: 52px;   /* 患者上下文条 */
-  --h-status: 22px;   /* 底部状态栏 */
-  --h-dock: 40px;     /* 底部动作条 */
+  --h-row: 26px; /* 表格行 */
+  --h-bar: 40px; /* 应用条 */
+  --h-tabs: 28px; /* 活动标签条 */
+  --h-banner: 52px; /* 患者上下文条 */
+  --h-status: 22px; /* 底部状态栏 */
+  --h-dock: 40px; /* 底部动作条 */
 
   /* ---- 尺度层 · 动效：快而短，不做缓动表演 ---- */
   --dur-1: 80ms;
@@ -209,7 +204,7 @@ html[data-theme="dark"] {
   --ease-in-out: ease;
 
   /* ---- 布局 ---- */
-  --w-spine: 268px;   /* 左侧患者队列 */
+  --w-spine: 268px; /* 左侧患者队列 */
   --w-outline: 200px; /* 右侧辅助面板 */
   --w-spine-rail: 44px;
   --w-reading: 78ch;
@@ -237,8 +232,7 @@ html[data-theme="dark"] {
   inset: 0;
   z-index: -1;
   background-image:
-    radial-gradient(circle at 18% 12%, var(--signal-wash) 0%, transparent 42%),
-    radial-gradient(circle at 84% 78%, var(--agent-wash) 0%, transparent 46%),
+    radial-gradient(circle at 18% 12%, var(--signal-wash) 0%, transparent 42%), radial-gradient(circle at 84% 78%, var(--agent-wash) 0%, transparent 46%),
     radial-gradient(circle at 52% 50%, var(--surface-inset) 0%, transparent 60%);
   opacity: 0.9;
   pointer-events: none;
@@ -266,19 +260,20 @@ html[data-theme="dark"] {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(42% 46% at 20% 24%,
-      color-mix(in srgb, var(--signal) 22%, transparent) 0%, transparent 64%),
-    radial-gradient(38% 42% at 82% 76%,
-      color-mix(in srgb, var(--agent) 11%, transparent) 0%, transparent 66%),
-    radial-gradient(50% 52% at 52% 52%,
-      color-mix(in srgb, var(--surface-inset) 70%, transparent) 0%, transparent 74%);
+    radial-gradient(42% 46% at 20% 24%, color-mix(in srgb, var(--signal) 22%, transparent) 0%, transparent 64%),
+    radial-gradient(38% 42% at 82% 76%, color-mix(in srgb, var(--agent) 11%, transparent) 0%, transparent 66%),
+    radial-gradient(50% 52% at 52% 52%, color-mix(in srgb, var(--surface-inset) 70%, transparent) 0%, transparent 74%);
   animation: cx-drift 28s var(--ease-in-out) infinite alternate;
   will-change: transform;
 }
 
 @keyframes cx-drift {
-  0%   { transform: translate3d(-2%, -1.5%, 0) scale(1); }
-  100% { transform: translate3d(2.5%, 2%, 0) scale(1.06); }
+  0% {
+    transform: translate3d(-2%, -1.5%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(2.5%, 2%, 0) scale(1.06);
+  }
 }
 
 /* 暗角：把视线收到卡片上，同时压掉四角的点阵噪声 */
@@ -287,8 +282,7 @@ html[data-theme="dark"] {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(118% 92% at 50% 44%,
-    transparent 42%, var(--canvas-gutter) 100%);
+  background: radial-gradient(118% 92% at 50% 44%, transparent 42%, var(--canvas-gutter) 100%);
   opacity: 0.92;
 }
 
@@ -297,17 +291,20 @@ html[data-theme="dark"] {
   position: absolute;
   inset: -1px;
   border-radius: 1.5rem;
-  background:
-    linear-gradient(180deg, var(--signal-line) 0%, transparent 26%),
-    linear-gradient(0deg, var(--agent-line) 0%, transparent 22%);
+  background: linear-gradient(180deg, var(--signal-line) 0%, transparent 26%), linear-gradient(0deg, var(--agent-line) 0%, transparent 22%);
   opacity: 0.5;
   animation: cx-glow 8s var(--ease-in-out) infinite;
   pointer-events: none;
 }
 
 @keyframes cx-glow {
-  0%, 100% { opacity: 0.34; }
-  50% { opacity: 0.62; }
+  0%,
+  100% {
+    opacity: 0.34;
+  }
+  50% {
+    opacity: 0.62;
+  }
 }
 
 /* ---- 微动效与状态反馈原语：快、克制、零花哨，遵循 prefers-reduced-motion ---- */
@@ -359,74 +356,73 @@ html[data-theme="dark"] {
 }
 
 .cx-skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--surface-inset) 25%,
-    var(--surface-raised) 50%,
-    var(--surface-inset) 75%
-  );
+  background: linear-gradient(90deg, var(--surface-inset) 25%, var(--surface-raised) 50%, var(--surface-inset) 75%);
   background-size: 200% 100%;
   animation: cx-shimmer 1.4s ease-in-out infinite;
   border-radius: var(--r-md);
 }
 
 @keyframes cx-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 /* ---- 患者端专属方案三：纯白 · 青柠 · 暮紫（完整作用于患者端壳层与工作台，不影响登录页及医护/运营 5 端） ---- */
 .cx-patient-friendly {
   color-scheme: light;
-  --canvas: #FAFBF9;
-  --canvas-gutter: #F2F5F0;
-  --surface: #FFFFFF;
-  --surface-raised: #F2F5F0;
-  --surface-hover: #E9EFE6;
-  --surface-inset: #F4F7F2;
-  --surface-head: #F7F9F5;
-  --line: #E4EAE1;
-  --line-strong: #CFD9CA;
-  --line-vivid: #B5C4AD;
+  --canvas: #fafbf9;
+  --canvas-gutter: #f2f5f0;
+  --surface: #ffffff;
+  --surface-raised: #f2f5f0;
+  --surface-hover: #e9efe6;
+  --surface-inset: #f4f7f2;
+  --surface-head: #f7f9f5;
+  --line: #e4eae1;
+  --line-strong: #cfd9ca;
+  --line-vivid: #b5c4ad;
 
-  --chrome: #FFFFFF;
-  --chrome-line: #E4EAE1;
+  --chrome: #ffffff;
+  --chrome-line: #e4eae1;
   --chrome-ink: #141813;
 
   --ink: #141813;
-  --ink-secondary: #434B41;
+  --ink-secondary: #434b41;
   --ink-tertiary: #556052;
   --ink-faint: #556052;
-  --ink-inverse: #FFFFFF;
+  --ink-inverse: #ffffff;
 
   /* 暮紫（主色 · 患者气泡 · 按钮 · 进度环） */
-  --signal: #4B33C8;
-  --signal-strong: #3B25AD;
-  --signal-edge: #5D44DC;
-  --signal-wash: #F1EFFE;
-  --signal-line: #D2CBFA;
-  --on-signal: #FFFFFF;
+  --signal: #4b33c8;
+  --signal-strong: #3b25ad;
+  --signal-edge: #5d44dc;
+  --signal-wash: #f1effe;
+  --signal-line: #d2cbfa;
+  --on-signal: #ffffff;
 
   /* 青柠（AI 导诊助手气泡 · 核验亮点 · 徽标） */
-  --agent: #2E6F06;
-  --agent-wash: #F3FCE6;
-  --agent-line: #C7E89E;
+  --agent: #2e6f06;
+  --agent-wash: #f3fce6;
+  --agent-line: #c7e89e;
 
   /* 临床语义状态（全部实测通过 WCAG 2.1 AA） */
-  --verified: #1A2E05;
-  --verified-wash: #A3E635;
-  --verified-line: #84CC16;
+  --verified: #1a2e05;
+  --verified-wash: #a3e635;
+  --verified-line: #84cc16;
 
-  --critical: #B91C1C;
-  --critical-wash: #FFF1F2;
-  --critical-line: #FECDD3;
+  --critical: #b91c1c;
+  --critical-wash: #fff1f2;
+  --critical-line: #fecdd3;
 
-  --caution: #92400E;
-  --caution-wash: #FFFBEB;
-  --caution-line: #FDE68A;
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
 
   --shadow-card: 0 4px 20px rgba(20, 24, 19, 0.05), 0 1px 2px rgba(20, 24, 19, 0.03);
-  --shadow-pop: 0 12px 34px rgba(75, 51, 200, 0.10), 0 2px 6px rgba(20, 24, 19, 0.05);
+  --shadow-pop: 0 12px 34px rgba(75, 51, 200, 0.1), 0 2px 6px rgba(20, 24, 19, 0.05);
 }
 
 .cx-patient-friendly .cx-chat-backdrop::before {
@@ -467,7 +463,7 @@ html[data-theme="dark"] {
 
 /* ---- 患者端 · 品牌渐变补充（不改现有配色） ---- */
 .cx-patient-friendly {
-  --brand-gradient: linear-gradient(135deg, #4B33C8 0%, #7C3AED 100%);
+  --brand-gradient: linear-gradient(135deg, #4b33c8 0%, #7c3aed 100%);
   --role-aura:
     radial-gradient(45% 40% at 8% 4%, rgba(75, 51, 200, 0.055) 0%, transparent 70%),
     radial-gradient(40% 36% at 94% 92%, rgba(163, 230, 53, 0.12) 0%, transparent 70%);
@@ -476,54 +472,54 @@ html[data-theme="dark"] {
 /* ---- 医生工作站 · 云朵白 × 渐变蓝紫 + 淡紫 ---- */
 .cx-role-doctor {
   color-scheme: light;
-  --canvas: #F6F7FC;
-  --canvas-gutter: #EEF0FA;
-  --surface: #FFFFFF;
-  --surface-raised: #F2F3FC;
-  --surface-hover: #E9ECFA;
-  --surface-inset: #EFF1FB;
-  --surface-head: #F2F3FC;
+  --canvas: #f6f7fc;
+  --canvas-gutter: #eef0fa;
+  --surface: #ffffff;
+  --surface-raised: #f2f3fc;
+  --surface-hover: #e9ecfa;
+  --surface-inset: #eff1fb;
+  --surface-head: #f2f3fc;
 
-  --chrome: #FFFFFF;
-  --chrome-line: #E0E4F2;
-  --chrome-ink: #171A2B;
+  --chrome: #ffffff;
+  --chrome-line: #e0e4f2;
+  --chrome-ink: #171a2b;
 
-  --line: #DFE3F0;
-  --line-strong: #C4CBE2;
-  --line-vivid: #9BA6CC;
+  --line: #dfe3f0;
+  --line-strong: #c4cbe2;
+  --line-vivid: #9ba6cc;
 
-  --ink: #171A2B;
-  --ink-secondary: #3B425C;
-  --ink-tertiary: #535B74;
-  --ink-faint: #5B6478;
-  --ink-inverse: #FFFFFF;
+  --ink: #171a2b;
+  --ink-secondary: #3b425c;
+  --ink-tertiary: #535b74;
+  --ink-faint: #5b6478;
+  --ink-inverse: #ffffff;
 
-  --signal: #4338CA;
-  --signal-strong: #3730A3;
-  --signal-edge: #6366F1;
-  --signal-wash: #EEF0FF;
-  --signal-line: #C7D2FE;
-  --on-signal: #FFFFFF;
+  --signal: #4338ca;
+  --signal-strong: #3730a3;
+  --signal-edge: #6366f1;
+  --signal-wash: #eef0ff;
+  --signal-line: #c7d2fe;
+  --on-signal: #ffffff;
 
-  --agent: #6D28D9;
-  --agent-wash: #F3EEFF;
-  --agent-line: #DDD6FE;
+  --agent: #6d28d9;
+  --agent-wash: #f3eeff;
+  --agent-line: #ddd6fe;
 
-  --verified: #15803D;
-  --verified-wash: #F0FDF4;
-  --verified-line: #BBF7D0;
+  --verified: #15803d;
+  --verified-wash: #f0fdf4;
+  --verified-line: #bbf7d0;
 
-  --critical: #B91C1C;
-  --critical-wash: #FFF1F2;
-  --critical-line: #FECDD3;
+  --critical: #b91c1c;
+  --critical-wash: #fff1f2;
+  --critical-line: #fecdd3;
 
-  --caution: #92400E;
-  --caution-wash: #FFFBEB;
-  --caution-line: #FDE68A;
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
 
   --shadow-card: 0 4px 18px rgba(37, 56, 130, 0.05), 0 1px 2px rgba(23, 26, 43, 0.03);
   --shadow-pop: 0 12px 32px rgba(67, 56, 202, 0.12), 0 2px 6px rgba(23, 26, 43, 0.05);
-  --brand-gradient: linear-gradient(135deg, #2563EB 0%, #7C3AED 100%);
+  --brand-gradient: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
   --role-aura:
     radial-gradient(46% 38% at 6% 4%, rgba(37, 99, 235, 0.075) 0%, transparent 68%),
     radial-gradient(44% 38% at 94% 6%, rgba(124, 58, 237, 0.08) 0%, transparent 70%);
@@ -532,54 +528,54 @@ html[data-theme="dark"] {
 /* ---- 预检分诊护士 · 云朵白 × 青色 + 淡紫 ---- */
 .cx-role-nurse {
   color-scheme: light;
-  --canvas: #F4FAFA;
-  --canvas-gutter: #EBF5F5;
-  --surface: #FFFFFF;
-  --surface-raised: #EEF8F8;
-  --surface-hover: #E0F2F2;
-  --surface-inset: #EAF5F5;
-  --surface-head: #EEF8F8;
+  --canvas: #f4fafa;
+  --canvas-gutter: #ebf5f5;
+  --surface: #ffffff;
+  --surface-raised: #eef8f8;
+  --surface-hover: #e0f2f2;
+  --surface-inset: #eaf5f5;
+  --surface-head: #eef8f8;
 
-  --chrome: #FFFFFF;
-  --chrome-line: #D5E8E8;
-  --chrome-ink: #12262A;
+  --chrome: #ffffff;
+  --chrome-line: #d5e8e8;
+  --chrome-ink: #12262a;
 
-  --line: #D7E8E8;
-  --line-strong: #B4D4D4;
-  --line-vivid: #86B7B8;
+  --line: #d7e8e8;
+  --line-strong: #b4d4d4;
+  --line-vivid: #86b7b8;
 
-  --ink: #12262A;
-  --ink-secondary: #304D54;
+  --ink: #12262a;
+  --ink-secondary: #304d54;
   --ink-tertiary: #466068;
-  --ink-faint: #4E636A;
-  --ink-inverse: #FFFFFF;
+  --ink-faint: #4e636a;
+  --ink-inverse: #ffffff;
 
-  --signal: #0E7490;
-  --signal-strong: #155E75;
-  --signal-edge: #06B6D4;
-  --signal-wash: #ECFEFF;
-  --signal-line: #A5F3FC;
-  --on-signal: #FFFFFF;
+  --signal: #0e7490;
+  --signal-strong: #155e75;
+  --signal-edge: #06b6d4;
+  --signal-wash: #ecfeff;
+  --signal-line: #a5f3fc;
+  --on-signal: #ffffff;
 
-  --agent: #6D28D9;
-  --agent-wash: #F5F3FF;
-  --agent-line: #DDD6FE;
+  --agent: #6d28d9;
+  --agent-wash: #f5f3ff;
+  --agent-line: #ddd6fe;
 
-  --verified: #15803D;
-  --verified-wash: #F0FDF4;
-  --verified-line: #BBF7D0;
+  --verified: #15803d;
+  --verified-wash: #f0fdf4;
+  --verified-line: #bbf7d0;
 
-  --critical: #B91C1C;
-  --critical-wash: #FFF1F2;
-  --critical-line: #FECDD3;
+  --critical: #b91c1c;
+  --critical-wash: #fff1f2;
+  --critical-line: #fecdd3;
 
-  --caution: #92400E;
-  --caution-wash: #FFFBEB;
-  --caution-line: #FDE68A;
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
 
   --shadow-card: 0 4px 18px rgba(14, 116, 144, 0.06), 0 1px 2px rgba(18, 38, 42, 0.03);
   --shadow-pop: 0 12px 32px rgba(6, 182, 212, 0.12), 0 2px 6px rgba(18, 38, 42, 0.05);
-  --brand-gradient: linear-gradient(135deg, #0891B2 0%, #6366F1 100%);
+  --brand-gradient: linear-gradient(135deg, #0891b2 0%, #6366f1 100%);
   --role-aura:
     radial-gradient(48% 38% at 6% 4%, rgba(6, 182, 212, 0.09) 0%, transparent 68%),
     radial-gradient(42% 36% at 94% 92%, rgba(167, 139, 250, 0.08) 0%, transparent 70%);
@@ -588,54 +584,54 @@ html[data-theme="dark"] {
 /* ---- 门诊服务与排班台 · 云朵白 × 橙色/橘色 ---- */
 .cx-role-receptionist {
   color-scheme: light;
-  --canvas: #FCF9F5;
-  --canvas-gutter: #F6EFE7;
-  --surface: #FFFFFF;
-  --surface-raised: #FBF3EC;
-  --surface-hover: #F5E7DA;
-  --surface-inset: #F7EEE5;
-  --surface-head: #FBF3EC;
+  --canvas: #fcf9f5;
+  --canvas-gutter: #f6efe7;
+  --surface: #ffffff;
+  --surface-raised: #fbf3ec;
+  --surface-hover: #f5e7da;
+  --surface-inset: #f7eee5;
+  --surface-head: #fbf3ec;
 
-  --chrome: #FFFFFF;
-  --chrome-line: #EEDFD1;
-  --chrome-ink: #271C15;
+  --chrome: #ffffff;
+  --chrome-line: #eedfd1;
+  --chrome-ink: #271c15;
 
-  --line: #ECDECf;
-  --line-strong: #DEC3AB;
-  --line-vivid: #C59B78;
+  --line: #ecdecf;
+  --line-strong: #dec3ab;
+  --line-vivid: #c59b78;
 
-  --ink: #271C15;
+  --ink: #271c15;
   --ink-secondary: #524034;
   --ink-tertiary: #635145;
-  --ink-faint: #68594E;
-  --ink-inverse: #FFFFFF;
+  --ink-faint: #68594e;
+  --ink-inverse: #ffffff;
 
-  --signal: #C2410C;
-  --signal-strong: #9A3412;
-  --signal-edge: #F97316;
-  --signal-wash: #FFF7ED;
-  --signal-line: #FED7AA;
-  --on-signal: #FFFFFF;
+  --signal: #c2410c;
+  --signal-strong: #9a3412;
+  --signal-edge: #f97316;
+  --signal-wash: #fff7ed;
+  --signal-line: #fed7aa;
+  --on-signal: #ffffff;
 
-  --agent: #6D28D9;
-  --agent-wash: #F5F3FF;
-  --agent-line: #DDD6FE;
+  --agent: #6d28d9;
+  --agent-wash: #f5f3ff;
+  --agent-line: #ddd6fe;
 
-  --verified: #15803D;
-  --verified-wash: #F0FDF4;
-  --verified-line: #BBF7D0;
+  --verified: #15803d;
+  --verified-wash: #f0fdf4;
+  --verified-line: #bbf7d0;
 
-  --critical: #B91C1C;
-  --critical-wash: #FFF1F2;
-  --critical-line: #FECDD3;
+  --critical: #b91c1c;
+  --critical-wash: #fff1f2;
+  --critical-line: #fecdd3;
 
-  --caution: #92400E;
-  --caution-wash: #FFFBEB;
-  --caution-line: #FDE68A;
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
 
   --shadow-card: 0 4px 18px rgba(194, 65, 12, 0.055), 0 1px 2px rgba(39, 28, 21, 0.03);
   --shadow-pop: 0 12px 32px rgba(249, 115, 22, 0.13), 0 2px 6px rgba(39, 28, 21, 0.05);
-  --brand-gradient: linear-gradient(135deg, #EA580C 0%, #F59E0B 100%);
+  --brand-gradient: linear-gradient(135deg, #ea580c 0%, #f59e0b 100%);
   --role-aura:
     radial-gradient(46% 38% at 6% 4%, rgba(249, 115, 22, 0.085) 0%, transparent 68%),
     radial-gradient(42% 36% at 94% 92%, rgba(251, 146, 60, 0.09) 0%, transparent 70%);
@@ -644,54 +640,54 @@ html[data-theme="dark"] {
 /* ---- 临床治理与循证中心 · 云朵白 × 优雅绯红 + 淡紫 ---- */
 .cx-role-lead {
   color-scheme: light;
-  --canvas: #FAF7F7;
-  --canvas-gutter: #F2ECED;
-  --surface: #FFFFFF;
-  --surface-raised: #FAF1F3;
-  --surface-hover: #F3E4E8;
-  --surface-inset: #F5ECEF;
-  --surface-head: #FAF1F3;
+  --canvas: #faf7f7;
+  --canvas-gutter: #f2eced;
+  --surface: #ffffff;
+  --surface-raised: #faf1f3;
+  --surface-hover: #f3e4e8;
+  --surface-inset: #f5ecef;
+  --surface-head: #faf1f3;
 
-  --chrome: #FFFFFF;
-  --chrome-line: #EAD8DC;
+  --chrome: #ffffff;
+  --chrome-line: #ead8dc;
   --chrome-ink: #261419;
 
-  --line: #E8D6DA;
-  --line-strong: #D7B8C0;
-  --line-vivid: #B98E99;
+  --line: #e8d6da;
+  --line-strong: #d7b8c0;
+  --line-vivid: #b98e99;
 
   --ink: #261419;
-  --ink-secondary: #4F353C;
+  --ink-secondary: #4f353c;
   --ink-tertiary: #634950;
-  --ink-faint: #6B555B;
-  --ink-inverse: #FFFFFF;
+  --ink-faint: #6b555b;
+  --ink-inverse: #ffffff;
 
-  --signal: #BE123C;
-  --signal-strong: #9F1239;
-  --signal-edge: #E11D48;
-  --signal-wash: #FFF1F2;
-  --signal-line: #FECDD3;
-  --on-signal: #FFFFFF;
+  --signal: #be123c;
+  --signal-strong: #9f1239;
+  --signal-edge: #e11d48;
+  --signal-wash: #fff1f2;
+  --signal-line: #fecdd3;
+  --on-signal: #ffffff;
 
-  --agent: #6D28D9;
-  --agent-wash: #F5F3FF;
-  --agent-line: #DDD6FE;
+  --agent: #6d28d9;
+  --agent-wash: #f5f3ff;
+  --agent-line: #ddd6fe;
 
-  --verified: #15803D;
-  --verified-wash: #F0FDF4;
-  --verified-line: #BBF7D0;
+  --verified: #15803d;
+  --verified-wash: #f0fdf4;
+  --verified-line: #bbf7d0;
 
-  --critical: #991B1B;
-  --critical-wash: #FEF2F2;
-  --critical-line: #FECACA;
+  --critical: #991b1b;
+  --critical-wash: #fef2f2;
+  --critical-line: #fecaca;
 
-  --caution: #92400E;
-  --caution-wash: #FFFBEB;
-  --caution-line: #FDE68A;
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
 
   --shadow-card: 0 4px 18px rgba(190, 18, 60, 0.055), 0 1px 2px rgba(38, 20, 25, 0.03);
   --shadow-pop: 0 12px 32px rgba(190, 18, 60, 0.12), 0 2px 6px rgba(38, 20, 25, 0.05);
-  --brand-gradient: linear-gradient(135deg, #BE123C 0%, #7E22CE 100%);
+  --brand-gradient: linear-gradient(135deg, #be123c 0%, #7e22ce 100%);
   --role-aura:
     radial-gradient(46% 38% at 6% 4%, rgba(225, 29, 72, 0.07) 0%, transparent 68%),
     radial-gradient(42% 36% at 94% 92%, rgba(126, 34, 206, 0.07) 0%, transparent 70%);
@@ -700,54 +696,54 @@ html[data-theme="dark"] {
 /* ---- 平台可观测与网关台 · 曜黑 × 渐变蓝紫 + 青色/橘色 ---- */
 .cx-role-ops {
   color-scheme: dark;
-  --canvas: #08090D;
+  --canvas: #08090d;
   --canvas-gutter: #050609;
-  --surface: #11131A;
-  --surface-raised: #191C26;
+  --surface: #11131a;
+  --surface-raised: #191c26;
   --surface-hover: #222634;
-  --surface-inset: #0C0E14;
-  --surface-head: #191C26;
+  --surface-inset: #0c0e14;
+  --surface-head: #191c26;
 
-  --chrome: #0D0F15;
+  --chrome: #0d0f15;
   --chrome-line: #232838;
-  --chrome-ink: #EEF0F6;
+  --chrome-ink: #eef0f6;
 
-  --line: #252A3A;
-  --line-strong: #363E56;
-  --line-vivid: #4B5678;
+  --line: #252a3a;
+  --line-strong: #363e56;
+  --line-vivid: #4b5678;
 
-  --ink: #F3F4F8;
-  --ink-secondary: #BCC3D6;
-  --ink-tertiary: #A2AAC2;
-  --ink-faint: #98A0B8;
-  --ink-inverse: #06080C;
+  --ink: #f3f4f8;
+  --ink-secondary: #bcc3d6;
+  --ink-tertiary: #a2aac2;
+  --ink-faint: #98a0b8;
+  --ink-inverse: #06080c;
 
-  --signal: #22D3EE;
-  --signal-strong: #67E8F9;
-  --signal-edge: #0891B2;
-  --signal-wash: #0E232B;
-  --signal-line: #155E75;
-  --on-signal: #06080C;
+  --signal: #22d3ee;
+  --signal-strong: #67e8f9;
+  --signal-edge: #0891b2;
+  --signal-wash: #0e232b;
+  --signal-line: #155e75;
+  --on-signal: #06080c;
 
-  --agent: #C4B5FD;
-  --agent-wash: #1C1833;
-  --agent-line: #3E336E;
+  --agent: #c4b5fd;
+  --agent-wash: #1c1833;
+  --agent-line: #3e336e;
 
-  --verified: #4ADE80;
-  --verified-wash: #10241A;
-  --verified-line: #1F4E35;
+  --verified: #4ade80;
+  --verified-wash: #10241a;
+  --verified-line: #1f4e35;
 
-  --critical: #FB7185;
-  --critical-wash: #2B131B;
-  --critical-line: #5E2133;
+  --critical: #fb7185;
+  --critical-wash: #2b131b;
+  --critical-line: #5e2133;
 
-  --caution: #FB923C;
-  --caution-wash: #291A10;
-  --caution-line: #5A3219;
+  --caution: #fb923c;
+  --caution-wash: #291a10;
+  --caution-line: #5a3219;
 
   --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 20px rgba(0, 0, 0, 0.35);
   --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(99, 102, 241, 0.16);
-  --brand-gradient: linear-gradient(135deg, #6366F1 0%, #06B6D4 100%);
+  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%);
   --role-aura:
     radial-gradient(46% 36% at 8% 4%, rgba(99, 102, 241, 0.16) 0%, transparent 68%),
     radial-gradient(42% 36% at 92% 10%, rgba(6, 182, 212, 0.14) 0%, transparent 70%),
@@ -787,8 +783,12 @@ html[data-theme="dark"] {
 }
 
 @keyframes cx-chat-drift {
-  0%   { transform: translate3d(-2%, -1.5%, 0) scale(1); }
-  100% { transform: translate3d(2.5%, 2%, 0) scale(1.06); }
+  0% {
+    transform: translate3d(-2%, -1.5%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(2.5%, 2%, 0) scale(1.06);
+  }
 }
 
 /* 三点思考跳动动效 */
@@ -806,22 +806,51 @@ html[data-theme="dark"] {
   animation: cx-bounce 1.2s ease-in-out infinite;
 }
 
-.cx-typing-dots span:nth-child(2) { animation-delay: 0.16s; }
-.cx-typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+.cx-typing-dots span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.cx-typing-dots span:nth-child(3) {
+  animation-delay: 0.32s;
+}
 
 @keyframes cx-bounce {
-  0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
-  40% { transform: translateY(-4px); opacity: 1; }
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cx-aurora { animation: none; }
-  .cx-auth-glow { animation: none; opacity: 0.42; }
-  .cx-fade-up { animation: none; }
-  .cx-pulse-dot::after { animation: none; opacity: 0; }
-  .cx-skeleton { animation: none; }
-  .cx-chat-backdrop::before { animation: none; }
-  .cx-typing-dots span { animation: none; opacity: 0.8; }
+  .cx-aurora {
+    animation: none;
+  }
+  .cx-auth-glow {
+    animation: none;
+    opacity: 0.42;
+  }
+  .cx-fade-up {
+    animation: none;
+  }
+  .cx-pulse-dot::after {
+    animation: none;
+    opacity: 0;
+  }
+  .cx-skeleton {
+    animation: none;
+  }
+  .cx-chat-backdrop::before {
+    animation: none;
+  }
+  .cx-typing-dots span {
+    animation: none;
+    opacity: 0.8;
+  }
 }
 
 /* =============================================================================
