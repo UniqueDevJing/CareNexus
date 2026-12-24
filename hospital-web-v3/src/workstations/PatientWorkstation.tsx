@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, CalendarCheck, Check, CreditCard, FileText, Pill, Plus, Send, ShieldAlert, Sparkles, Square, UserPlus, Users, X } from 'lucide-react'
+import { Activity, ArrowDown, CalendarCheck, Check, CreditCard, FileText, Pill, Plus, Send, ShieldAlert, Sparkles, Square, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne, parsePage } from '../lib/dto'
@@ -82,6 +82,9 @@ export function PatientWorkstation() {
   const [streamingText, setStreamingText] = useState('')
   const [streaming, setStreaming] = useState(false)
   const streamAbortRef = useRef<AbortController | null>(null)
+  const chatScrollRef = useRef<HTMLDivElement | null>(null)
+  const isNearBottomRef = useRef(true)
+  const [showJumpBottom, setShowJumpBottom] = useState(false)
   const [liveSteps, setLiveSteps] = useState<Array<{ phase: string; label: string }>>([])
   const [newProfileOpen, setNewProfileOpen] = useState(false)
   // 高风险动作二次确认：退号目标与模拟充值，确认后才 mutate
@@ -449,10 +452,35 @@ export function PatientWorkstation() {
   // 危机态：episode 已转急诊指引，或对话里已有危机提示（120/12356）——提示条不得弱化。
   const inCrisis = epStatus === 'EMERGENCY_GUIDANCE' || messages.some(m => asRawText(m.content).includes('12356'))
 
+  const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const el = chatScrollRef.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior })
+    isNearBottomRef.current = true
+    setShowJumpBottom(false)
+  }, [])
+
+  const handleChatScroll = () => {
+    const el = chatScrollRef.current
+    if (!el) return
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    const near = dist < 120
+    isNearBottomRef.current = near
+    setShowJumpBottom(!near)
+  }
+
+  useEffect(() => {
+    if (isNearBottomRef.current) {
+      scrollToLatest(streaming ? 'auto' : 'smooth')
+    } else if (messages.length > 0 || streamingText) {
+      setShowJumpBottom(true)
+    }
+  }, [messages.length, streamingText, streaming, scrollToLatest])
+
   return (
     <div className="space-y-4">
-      {/* 顶部就医进展条 & 就诊人切换 */}
-      <Panel className="px-4 py-3">
+      {/* 顶部就医进展条 & 就诊人切换（滚动时吸附在顶栏下方） */}
+      <Panel className="px-4 py-3 lg:sticky lg:top-12 lg:z-20 lg:bg-surface/95 lg:backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-ink">当前就诊人：</span>
@@ -585,9 +613,9 @@ export function PatientWorkstation() {
           <div className="grid gap-5 lg:grid-cols-12">
             {/* 主画布：无框化居中专注对话流（Claude / Linear 风格） */}
             <div className="space-y-4 lg:col-span-8">
-              <div className="cx-chat-backdrop flex min-h-[560px] flex-col justify-between rounded-2xl border border-line/60 bg-surface/85 p-5 shadow-[var(--shadow-card)] sm:p-7">
-                {/* 顶部轻量化标题栏：带 AI 导诊头像 */}
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4">
+              <div className="cx-chat-backdrop relative flex h-[calc(100dvh-236px)] min-h-[480px] max-h-[760px] flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface/85 p-5 shadow-[var(--shadow-card)] sm:p-6">
+                {/* 顶部轻量化标题栏：固定不随消息滚动 */}
+                <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line/50 pb-3.5">
                   <div className="flex items-center gap-2.5">
                     <img
                       src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
@@ -611,8 +639,8 @@ export function PatientWorkstation() {
                   </Button>
                 </div>
 
-                {/* 对话主体区 */}
-                <div className="flex flex-1 flex-col justify-center space-y-5 py-2">
+                {/* 对话主体区：仅消息列表内部滚动，顶部标题与底部输入框保持固定 */}
+                <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden py-3">
                   {inCrisis ? (
                     <div
                       className="flex items-start gap-2.5 rounded-xl bg-critical-wash p-4 text-xs font-medium leading-relaxed text-critical"
@@ -629,7 +657,7 @@ export function PatientWorkstation() {
                   {history.isError ? <ErrorState title="预问诊记录加载失败" onRetry={() => void history.refetch()} /> : null}
 
                   {messages.length === 0 && !streaming && !session.isError && !history.isError ? (
-                    <div className="mx-auto w-full max-w-2xl py-6 text-center">
+                    <div className="mx-auto my-auto w-full max-w-2xl overflow-y-auto py-4 text-center">
                       <div className="relative mx-auto mb-4 h-16 w-16">
                         <img
                           src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
@@ -662,7 +690,13 @@ export function PatientWorkstation() {
                       </div>
                     </div>
                   ) : (
-                    <div className="max-h-[430px] flex-1 space-y-5 overflow-y-auto pr-1">
+                    <section
+                      ref={chatScrollRef}
+                      onScroll={handleChatScroll}
+                      tabIndex={0}
+                      aria-label="预问诊对话记录"
+                      className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+                    >
                       {messages.map((m, idx) =>
                         m.role === 'user' ? (
                           <div key={idx} className="cx-fade-up flex items-start justify-end gap-3">
@@ -722,19 +756,29 @@ export function PatientWorkstation() {
                           </div>
                         </div>
                       ) : null}
-                    </div>
+                    </section>
                   )}
 
                   <LiveTracePill steps={liveSteps} active={streaming} />
+                  {showJumpBottom && messages.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => scrollToLatest('smooth')}
+                      className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full border border-signal-line bg-surface/95 px-3 py-1.5 text-[11px] font-medium text-signal shadow-[var(--shadow-pop)] backdrop-blur-sm transition-colors hover:bg-signal-wash cursor-pointer"
+                    >
+                      <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                      回到最新
+                    </button>
+                  ) : null}
                 </div>
 
-                {/* 悬浮胶囊输入框 */}
+                {/* 悬浮胶囊输入框：固定在对话卡片底部 */}
                 <form
                   onSubmit={e => {
                     e.preventDefault()
                     void sendMessage(chatInput)
                   }}
-                  className="mt-4 flex items-center gap-2 rounded-2xl border border-line-strong bg-raised/95 p-2 pl-4 shadow-[var(--shadow-pop)] transition-colors focus-within:border-signal"
+                  className="relative z-10 mt-2 flex shrink-0 items-center gap-2 rounded-2xl border border-line-strong bg-raised/95 p-2 pl-4 shadow-[var(--shadow-pop)] transition-colors focus-within:border-signal"
                 >
                   <Input
                     aria-label="症状描述"
@@ -860,7 +904,7 @@ export function PatientWorkstation() {
             </div>
 
             {/* 右侧：精致上下文侧栏（症状确认单 + 核验摘要） */}
-            <div className="space-y-4 lg:col-span-4">
+            <div className="space-y-4 lg:col-span-4 lg:sticky lg:top-[168px] lg:self-start">
               <div className="rounded-2xl bg-surface/80 p-5 shadow-[var(--shadow-card)]">
                 <div className="flex items-start justify-between gap-2 pb-3">
                   <div>
