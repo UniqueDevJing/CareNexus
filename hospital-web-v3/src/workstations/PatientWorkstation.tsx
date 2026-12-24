@@ -491,6 +491,7 @@ export function PatientWorkstation() {
           <div
             className="mt-4 flex items-center justify-between gap-2 overflow-x-auto pb-1"
             role="progressbar"
+            tabIndex={0}
             aria-label={`就医进展：第 ${curPhase + 1} 阶段，共 ${PHASES.length} 阶段（${PHASES[curPhase].label}）`}
             aria-valuemin={1}
             aria-valuemax={PHASES.length}
