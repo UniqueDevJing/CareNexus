@@ -201,8 +201,8 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
                 <button
                   type="button"
                   onClick={() => setShowPwd(v => !v)}
-                  aria-label={showPwd ? '隐藏密码' : '显示密码'}
-                  title={showPwd ? '隐藏密码' : '显示密码'}
+                  aria-label={showPwd ? '隐藏明文' : '明文显示'}
+                  title={showPwd ? '隐藏明文' : '明文显示'}
                   className="absolute right-2.5 flex h-8 w-8 items-center justify-center rounded-md text-ink-tertiary transition-colors hover:bg-hover hover:text-ink cursor-pointer"
                 >
                   {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
