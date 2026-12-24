@@ -133,18 +133,18 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
       <div className="cx-aurora" aria-hidden="true" />
       <div className="cx-vignette" aria-hidden="true" />
 
-      <div className={cn('relative w-full transition-all duration-200', mode === 'register' ? 'max-w-[540px]' : 'max-w-[440px]')}>
+      <div className={cn('relative w-full transition-all duration-200', mode === 'register' ? 'max-w-[620px]' : 'max-w-[540px]')}>
         <div className="cx-auth-glow" aria-hidden="true" />
-        <Panel className="cx-fade-up relative w-full rounded-3xl border-line-strong bg-surface/95 p-7 shadow-[var(--shadow-auth)] backdrop-blur-xl sm:p-9">
+        <Panel className="cx-fade-up relative w-full rounded-3xl border-line-strong bg-surface/95 p-8 shadow-[var(--shadow-auth)] backdrop-blur-xl sm:p-11">
           {/* 卡头：品牌标识 + 注册/登录切换 */}
-          <div className="mb-6 flex items-center justify-between gap-3 border-b border-line pb-5">
-            <div className="flex items-center gap-3.5">
-              <div className="cx-brand-badge flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-signal text-lg font-bold text-on-signal shadow-[var(--shadow-pop)]">
+          <div className="mb-7 flex items-center justify-between gap-4 border-b border-line pb-6">
+            <div className="flex items-center gap-4">
+              <div className="cx-brand-badge flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-signal text-xl font-bold text-on-signal shadow-[var(--shadow-pop)]">
                 CN
               </div>
               <div className="min-w-0">
-                <h1 className="text-2xl font-bold leading-none tracking-tight text-ink">CareNexus</h1>
-                <p className="mt-1.5 text-xs text-ink-tertiary">门诊智能分诊与临床协同工作台</p>
+                <h1 className="text-[28px] font-bold leading-none tracking-tight text-ink">CareNexus</h1>
+                <p className="mt-2 text-[13px] text-ink-tertiary">门诊智能分诊与临床协同工作台</p>
               </div>
             </div>
             <button
@@ -169,12 +169,12 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
             </button>
           ) : null}
 
-          <form onSubmit={handleSubmit} className={mode === 'register' ? 'space-y-3.5' : 'space-y-4'}>
+          <form onSubmit={handleSubmit} className={mode === 'register' ? 'space-y-4' : 'space-y-5'}>
             <Field label="账号" required>
               <div className="relative flex items-center">
                 <UserIcon className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-tertiary" aria-hidden="true" />
                 <Input
-                  className={cn('pl-10 pr-3 text-sm', mode === 'register' ? 'h-11' : 'h-12')}
+                  className={cn('pl-10 pr-3 text-[15px]', mode === 'register' ? 'h-12' : 'h-[52px]')}
                   value={username}
                   onChange={e => setUsername(e.target.value)}
                   placeholder="请输入账号"
@@ -188,7 +188,7 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
               <div className="relative flex items-center">
                 <Lock className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-tertiary" aria-hidden="true" />
                 <Input
-                  className={cn('pl-10 pr-10 text-sm', mode === 'register' ? 'h-11' : 'h-12')}
+                  className={cn('pl-10 pr-10 text-[15px]', mode === 'register' ? 'h-12' : 'h-[52px]')}
                   type={showPwd ? 'text' : 'password'}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
@@ -261,7 +261,7 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
               type="submit"
               variant="primary"
               loading={busy}
-              className="cx-auth-btn mt-2 h-12 w-full rounded-xl text-[15px] font-semibold shadow-[var(--shadow-pop)]"
+              className="cx-auth-btn mt-3 h-[52px] w-full rounded-xl text-[15.5px] font-semibold shadow-[var(--shadow-pop)]"
             >
               {mode === 'login' ? '登录' : '注册'}
             </Button>
