@@ -750,6 +750,77 @@ html[data-theme="dark"] {
     radial-gradient(38% 32% at 82% 92%, rgba(251, 146, 60, 0.09) 0%, transparent 72%);
 }
 
+/* ---- 登录页专属 · 云朵白 × 橙色/橘色（单卡聚焦 · 不影响任何工作台） ---- */
+.cx-auth-warm {
+  color-scheme: light;
+  --canvas: #fcf9f5;
+  --canvas-gutter: #f6efe7;
+  --surface: #ffffff;
+  --surface-raised: #fbf3ec;
+  --surface-hover: #f5e7da;
+  --surface-inset: #f9f3ec;
+  --surface-head: #fbf3ec;
+
+  --line: #eedfd1;
+  --line-strong: #dec3ab;
+  --line-vivid: #c59b78;
+
+  --ink: #241912;
+  --ink-secondary: #524034;
+  --ink-tertiary: #635145;
+  --ink-faint: #68594e;
+  --ink-inverse: #ffffff;
+
+  --signal: #c2410c;
+  --signal-strong: #9a3412;
+  --signal-edge: #ea580c;
+  --signal-wash: #fff7ed;
+  --signal-line: #fed7aa;
+  --on-signal: #ffffff;
+
+  --critical: #b91c1c;
+  --critical-wash: #fff1f2;
+  --critical-line: #fecdd3;
+
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
+
+  --brand-gradient: linear-gradient(135deg, #b53b09 0%, #c2410c 55%, #d64f0c 100%);
+  --shadow-auth: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 20px 50px rgba(194, 65, 12, 0.11), 0 4px 14px rgba(36, 25, 18, 0.04);
+}
+
+.cx-auth-warm::before {
+  background-image:
+    radial-gradient(40% 38% at 10% 14%, rgba(249, 115, 22, 0.15) 0%, transparent 65%),
+    radial-gradient(42% 40% at 90% 82%, rgba(245, 158, 11, 0.2) 0%, transparent 65%),
+    radial-gradient(34% 32% at 28% 88%, rgba(253, 186, 116, 0.18) 0%, transparent 70%);
+}
+
+.cx-auth-warm::after {
+  background-image: radial-gradient(rgba(194, 65, 12, 0.085) 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: 0.72;
+}
+
+.cx-auth-warm .cx-auth-glow {
+  background: linear-gradient(145deg, rgba(234, 88, 12, 0.18) 0%, rgba(245, 158, 11, 0.2) 100%);
+}
+
+.cx-auth-warm .cx-aurora {
+  background:
+    radial-gradient(36% 36% at 16% 18%, rgba(249, 115, 22, 0.16) 0%, transparent 70%),
+    radial-gradient(38% 36% at 84% 78%, rgba(245, 158, 11, 0.18) 0%, transparent 70%);
+}
+
+.cx-auth-warm .cx-vignette {
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(246, 239, 231, 0.55) 100%);
+}
+
+.cx-auth-btn {
+  background-image: var(--brand-gradient, none);
+}
+
 /* ---- 对话画布专属柔和动态氛围背景（温润青碧 + 薰衣草呼吸光斑 + 细点阵） ---- */
 .cx-chat-backdrop {
   position: relative;
