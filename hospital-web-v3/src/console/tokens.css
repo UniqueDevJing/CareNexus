@@ -375,12 +375,141 @@ html[data-theme="dark"] {
   100% { background-position: -200% 0; }
 }
 
+/* ---- 患者端专属方案三：纯白 · 青柠 · 暮紫（完整作用于患者端壳层与工作台，不影响登录页及医护/运营 5 端） ---- */
+.cx-patient-friendly {
+  color-scheme: light;
+  --canvas: #FAFBF9;
+  --canvas-gutter: #F2F5F0;
+  --surface: #FFFFFF;
+  --surface-raised: #F2F5F0;
+  --surface-hover: #E9EFE6;
+  --surface-inset: #F4F7F2;
+  --surface-head: #F7F9F5;
+  --line: #E4EAE1;
+  --line-strong: #CFD9CA;
+  --line-vivid: #B5C4AD;
+
+  --chrome: #FFFFFF;
+  --chrome-line: #E4EAE1;
+  --chrome-ink: #141813;
+
+  --ink: #141813;
+  --ink-secondary: #434B41;
+  --ink-tertiary: #556052;
+  --ink-faint: #556052;
+  --ink-inverse: #FFFFFF;
+
+  /* 暮紫（主色 · 患者气泡 · 按钮 · 进度环） */
+  --signal: #4B33C8;
+  --signal-strong: #3B25AD;
+  --signal-edge: #5D44DC;
+  --signal-wash: #F1EFFE;
+  --signal-line: #D2CBFA;
+  --on-signal: #FFFFFF;
+
+  /* 青柠（AI 导诊助手气泡 · 核验亮点 · 徽标） */
+  --agent: #2E6F06;
+  --agent-wash: #F3FCE6;
+  --agent-line: #C7E89E;
+
+  /* 临床语义状态（全部实测通过 WCAG 2.1 AA） */
+  --verified: #1A2E05;
+  --verified-wash: #A3E635;
+  --verified-line: #84CC16;
+
+  --critical: #B91C1C;
+  --critical-wash: #FFF1F2;
+  --critical-line: #FECDD3;
+
+  --caution: #92400E;
+  --caution-wash: #FFFBEB;
+  --caution-line: #FDE68A;
+
+  --shadow-card: 0 4px 20px rgba(20, 24, 19, 0.05), 0 1px 2px rgba(20, 24, 19, 0.03);
+  --shadow-pop: 0 12px 34px rgba(75, 51, 200, 0.10), 0 2px 6px rgba(20, 24, 19, 0.05);
+}
+
+.cx-patient-friendly .cx-chat-backdrop::before {
+  background:
+    radial-gradient(40% 38% at 14% 14%, rgba(75, 51, 200, 0.09) 0%, transparent 65%),
+    radial-gradient(40% 38% at 88% 86%, rgba(163, 230, 53, 0.22) 0%, transparent 65%),
+    radial-gradient(34% 34% at 54% 44%, rgba(190, 242, 100, 0.12) 0%, transparent 72%);
+}
+
+.cx-patient-friendly .cx-chat-backdrop::after {
+  background-image: radial-gradient(rgba(75, 51, 200, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: 0.78;
+}
+
+/* ---- 对话画布专属柔和动态氛围背景（温润青碧 + 薰衣草呼吸光斑 + 细点阵） ---- */
+.cx-chat-backdrop {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.cx-chat-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 36% at 18% 18%, color-mix(in srgb, var(--signal) 14%, transparent) 0%, transparent 65%),
+    radial-gradient(36% 36% at 84% 78%, color-mix(in srgb, var(--agent) 13%, transparent) 0%, transparent 65%),
+    radial-gradient(40% 40% at 55% 48%, color-mix(in srgb, var(--verified) 8%, transparent) 0%, transparent 70%);
+  animation: cx-chat-drift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.cx-chat-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--line-strong) 48%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: 0.4;
+}
+
+@keyframes cx-chat-drift {
+  0%   { transform: translate3d(-2%, -1.5%, 0) scale(1); }
+  100% { transform: translate3d(2.5%, 2%, 0) scale(1.06); }
+}
+
+/* 三点思考跳动动效 */
+.cx-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cx-typing-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--r-full);
+  background: var(--agent);
+  animation: cx-bounce 1.2s ease-in-out infinite;
+}
+
+.cx-typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+.cx-typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+
+@keyframes cx-bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
+  40% { transform: translateY(-4px); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cx-aurora { animation: none; }
   .cx-auth-glow { animation: none; opacity: 0.42; }
   .cx-fade-up { animation: none; }
   .cx-pulse-dot::after { animation: none; opacity: 0; }
   .cx-skeleton { animation: none; }
+  .cx-chat-backdrop::before { animation: none; }
+  .cx-typing-dots span { animation: none; opacity: 0.8; }
 }
 
 /* =============================================================================
