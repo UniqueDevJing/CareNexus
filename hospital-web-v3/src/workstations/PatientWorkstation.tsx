@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowDown, CalendarCheck, Check, CreditCard, FileText, Pill, Plus, Send, ShieldAlert, Sparkles, Square, UserPlus, Users, X } from 'lucide-react'
+import {
+  Activity,
+  ArrowDown,
+  CalendarCheck,
+  Check,
+  CreditCard,
+  FileText,
+  Pill,
+  Plus,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  UserPlus,
+  Users,
+  X
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne, parsePage } from '../lib/dto'
@@ -531,18 +547,14 @@ export function PatientWorkstation() {
               return (
                 <div key={p.key} className="flex flex-1 items-center gap-2 min-w-fit">
                   <div className="flex items-center gap-2">
-                      <div
-                        className={cn(
-                          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums transition-all',
-                          done
-                            ? 'bg-verified-wash text-verified'
-                            : current
-                              ? 'bg-signal text-on-signal ring-4 ring-signal-wash'
-                              : 'bg-raised text-ink-faint'
-                        )}
-                      >
-                        {done ? <Check className="h-3 w-3" /> : idx + 1}
-                      </div>
+                    <div
+                      className={cn(
+                        'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums transition-all',
+                        done ? 'bg-verified-wash text-verified' : current ? 'bg-signal text-on-signal ring-4 ring-signal-wash' : 'bg-raised text-ink-faint'
+                      )}
+                    >
+                      {done ? <Check className="h-3 w-3" /> : idx + 1}
+                    </div>
                     <span
                       className={cn(
                         'whitespace-nowrap text-xs transition-colors',
@@ -642,10 +654,7 @@ export function PatientWorkstation() {
                 {/* 对话主体区：仅消息列表内部滚动，顶部标题与底部输入框保持固定 */}
                 <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden py-3">
                   {inCrisis ? (
-                    <div
-                      className="flex items-start gap-2.5 rounded-xl bg-critical-wash p-4 text-xs font-medium leading-relaxed text-critical"
-                      role="alert"
-                    >
+                    <div className="flex items-start gap-2.5 rounded-xl bg-critical-wash p-4 text-xs font-medium leading-relaxed text-critical" role="alert">
                       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>
                         你的情况需要立刻由专业人员接手，本次预问诊已锁定并转临床人工接管。 请立即拨打 120
@@ -664,11 +673,12 @@ export function PatientWorkstation() {
                           alt="CareNexus AI 导诊助手"
                           className="h-16 w-16 rounded-full object-cover ring-2 ring-signal shadow-[var(--shadow-pop)]"
                         />
-                        <span className="cx-pulse-dot absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-verified text-verified ring-2 ring-surface" aria-hidden="true" />
+                        <span
+                          className="cx-pulse-dot absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-verified text-verified ring-2 ring-surface"
+                          aria-hidden="true"
+                        />
                       </div>
-                      <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-[26px]">
-                        今天哪里不舒服？
-                      </h2>
+                      <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-[26px]">今天哪里不舒服？</h2>
                       <p className="mx-auto mt-2 max-w-lg text-[13px] leading-relaxed text-ink-secondary">
                         用日常语言描述症状、持续时间与伴随表现，AI 将为您整理关键事实并匹配推荐科室
                       </p>
@@ -682,7 +692,9 @@ export function PatientWorkstation() {
                           >
                             <div className="flex items-center justify-between text-[13px] font-semibold text-ink group-hover:text-signal">
                               <span>{p.label}</span>
-                              <span className="text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-signal" aria-hidden="true">→</span>
+                              <span className="text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-signal" aria-hidden="true">
+                                →
+                              </span>
                             </div>
                             <div className="mt-1 text-xs leading-relaxed text-ink-tertiary">{p.text}</div>
                           </button>
@@ -800,9 +812,7 @@ export function PatientWorkstation() {
                     </Button>
                   )}
                 </form>
-                <p className="mt-2.5 text-center text-[11px] text-ink-tertiary">
-                  演示环境 · 合成数据，仅供参考，不替代执业医生临床诊断。
-                </p>
+                <p className="mt-2.5 text-center text-[11px] text-ink-tertiary">演示环境 · 合成数据，仅供参考，不替代执业医生临床诊断。</p>
               </div>
 
               {/* GenUI 卡片：分流结果与可约号源 */}
@@ -873,7 +883,10 @@ export function PatientWorkstation() {
                               const rem = asNumber(s.remain_num)
                               const sid = asNumber(s.id)
                               return (
-                                <div key={sid} className="flex items-center justify-between gap-2 rounded-xl bg-raised/85 px-3.5 py-2.5 transition-colors hover:bg-hover">
+                                <div
+                                  key={sid}
+                                  className="flex items-center justify-between gap-2 rounded-xl bg-raised/85 px-3.5 py-2.5 transition-colors hover:bg-hover"
+                                >
                                   <div>
                                     <div className="text-xs font-semibold text-ink">
                                       {asText(s.doctor_name)} · {asText(s.doctor_title, '主治医师')}
@@ -911,7 +924,9 @@ export function PatientWorkstation() {
                     <h3 className="text-sm font-semibold text-ink">症状确认单</h3>
                     <p className="mt-0.5 text-[11px] text-ink-tertiary">AI 提取的阳性症状与阴性排除项</p>
                   </div>
-                  <Badge tone="neutral" className="tabular-nums">{facts.isError ? '加载失败' : `${factRows.length} 项`}</Badge>
+                  <Badge tone="neutral" className="tabular-nums">
+                    {facts.isError ? '加载失败' : `${factRows.length} 项`}
+                  </Badge>
                 </div>
                 <div className="space-y-2">
                   {facts.isError ? (
