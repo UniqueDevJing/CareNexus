@@ -1,6 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, CalendarCheck, Check, CreditCard, FileText, Pill, Plus, Send, ShieldAlert, Sparkles, Square, UserPlus, Users, X } from 'lucide-react'
+import {
+  Activity,
+  ArrowDown,
+  CalendarCheck,
+  Check,
+  CreditCard,
+  FileText,
+  Pill,
+  Plus,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  UserPlus,
+  Users,
+  X
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne, parsePage } from '../lib/dto'
@@ -82,6 +98,9 @@ export function PatientWorkstation() {
   const [streamingText, setStreamingText] = useState('')
   const [streaming, setStreaming] = useState(false)
   const streamAbortRef = useRef<AbortController | null>(null)
+  const chatScrollRef = useRef<HTMLDivElement | null>(null)
+  const isNearBottomRef = useRef(true)
+  const [showJumpBottom, setShowJumpBottom] = useState(false)
   const [liveSteps, setLiveSteps] = useState<Array<{ phase: string; label: string }>>([])
   const [newProfileOpen, setNewProfileOpen] = useState(false)
   // 高风险动作二次确认：退号目标与模拟充值，确认后才 mutate
@@ -449,10 +468,35 @@ export function PatientWorkstation() {
   // 危机态：episode 已转急诊指引，或对话里已有危机提示（120/12356）——提示条不得弱化。
   const inCrisis = epStatus === 'EMERGENCY_GUIDANCE' || messages.some(m => asRawText(m.content).includes('12356'))
 
+  const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const el = chatScrollRef.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior })
+    isNearBottomRef.current = true
+    setShowJumpBottom(false)
+  }, [])
+
+  const handleChatScroll = () => {
+    const el = chatScrollRef.current
+    if (!el) return
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    const near = dist < 120
+    isNearBottomRef.current = near
+    setShowJumpBottom(!near)
+  }
+
+  useEffect(() => {
+    if (isNearBottomRef.current) {
+      scrollToLatest(streaming ? 'auto' : 'smooth')
+    } else if (messages.length > 0 || streamingText) {
+      setShowJumpBottom(true)
+    }
+  }, [messages.length, streamingText, streaming, scrollToLatest])
+
   return (
     <div className="space-y-4">
-      {/* 顶部就医进展条 & 就诊人切换 */}
-      <Panel className="px-4 py-3">
+      {/* 顶部就医进展条 & 就诊人切换（滚动时吸附在顶栏下方） */}
+      <Panel className="px-4 py-3 lg:sticky lg:top-12 lg:z-20 lg:bg-surface/95 lg:backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-ink">当前就诊人：</span>
@@ -503,18 +547,14 @@ export function PatientWorkstation() {
               return (
                 <div key={p.key} className="flex flex-1 items-center gap-2 min-w-fit">
                   <div className="flex items-center gap-2">
-                      <div
-                        className={cn(
-                          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums transition-all',
-                          done
-                            ? 'bg-verified-wash text-verified'
-                            : current
-                              ? 'bg-signal text-on-signal ring-4 ring-signal-wash'
-                              : 'bg-raised text-ink-faint'
-                        )}
-                      >
-                        {done ? <Check className="h-3 w-3" /> : idx + 1}
-                      </div>
+                    <div
+                      className={cn(
+                        'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums transition-all',
+                        done ? 'bg-verified-wash text-verified' : current ? 'bg-signal text-on-signal ring-4 ring-signal-wash' : 'bg-raised text-ink-faint'
+                      )}
+                    >
+                      {done ? <Check className="h-3 w-3" /> : idx + 1}
+                    </div>
                     <span
                       className={cn(
                         'whitespace-nowrap text-xs transition-colors',
@@ -585,9 +625,9 @@ export function PatientWorkstation() {
           <div className="grid gap-5 lg:grid-cols-12">
             {/* 主画布：无框化居中专注对话流（Claude / Linear 风格） */}
             <div className="space-y-4 lg:col-span-8">
-              <div className="cx-chat-backdrop flex min-h-[560px] flex-col justify-between rounded-2xl border border-line/60 bg-surface/85 p-5 shadow-[var(--shadow-card)] sm:p-7">
-                {/* 顶部轻量化标题栏：带 AI 导诊头像 */}
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4">
+              <div className="cx-chat-backdrop relative flex h-[calc(100dvh-236px)] min-h-[480px] max-h-[760px] flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface/85 p-5 shadow-[var(--shadow-card)] sm:p-6">
+                {/* 顶部轻量化标题栏：固定不随消息滚动 */}
+                <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line/50 pb-3.5">
                   <div className="flex items-center gap-2.5">
                     <img
                       src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
@@ -611,13 +651,10 @@ export function PatientWorkstation() {
                   </Button>
                 </div>
 
-                {/* 对话主体区 */}
-                <div className="flex flex-1 flex-col justify-center space-y-5 py-2">
+                {/* 对话主体区：仅消息列表内部滚动，顶部标题与底部输入框保持固定 */}
+                <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden py-3">
                   {inCrisis ? (
-                    <div
-                      className="flex items-start gap-2.5 rounded-xl bg-critical-wash p-4 text-xs font-medium leading-relaxed text-critical"
-                      role="alert"
-                    >
+                    <div className="flex items-start gap-2.5 rounded-xl bg-critical-wash p-4 text-xs font-medium leading-relaxed text-critical" role="alert">
                       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>
                         你的情况需要立刻由专业人员接手，本次预问诊已锁定并转临床人工接管。 请立即拨打 120
@@ -629,18 +666,19 @@ export function PatientWorkstation() {
                   {history.isError ? <ErrorState title="预问诊记录加载失败" onRetry={() => void history.refetch()} /> : null}
 
                   {messages.length === 0 && !streaming && !session.isError && !history.isError ? (
-                    <div className="mx-auto w-full max-w-2xl py-6 text-center">
+                    <div className="mx-auto my-auto w-full max-w-2xl overflow-y-auto py-4 text-center">
                       <div className="relative mx-auto mb-4 h-16 w-16">
                         <img
                           src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
                           alt="CareNexus AI 导诊助手"
                           className="h-16 w-16 rounded-full object-cover ring-2 ring-signal shadow-[var(--shadow-pop)]"
                         />
-                        <span className="cx-pulse-dot absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-verified text-verified ring-2 ring-surface" aria-hidden="true" />
+                        <span
+                          className="cx-pulse-dot absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-verified text-verified ring-2 ring-surface"
+                          aria-hidden="true"
+                        />
                       </div>
-                      <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-[26px]">
-                        今天哪里不舒服？
-                      </h2>
+                      <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-[26px]">今天哪里不舒服？</h2>
                       <p className="mx-auto mt-2 max-w-lg text-[13px] leading-relaxed text-ink-secondary">
                         用日常语言描述症状、持续时间与伴随表现，AI 将为您整理关键事实并匹配推荐科室
                       </p>
@@ -654,7 +692,9 @@ export function PatientWorkstation() {
                           >
                             <div className="flex items-center justify-between text-[13px] font-semibold text-ink group-hover:text-signal">
                               <span>{p.label}</span>
-                              <span className="text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-signal" aria-hidden="true">→</span>
+                              <span className="text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-signal" aria-hidden="true">
+                                →
+                              </span>
                             </div>
                             <div className="mt-1 text-xs leading-relaxed text-ink-tertiary">{p.text}</div>
                           </button>
@@ -662,7 +702,13 @@ export function PatientWorkstation() {
                       </div>
                     </div>
                   ) : (
-                    <div className="max-h-[430px] flex-1 space-y-5 overflow-y-auto pr-1">
+                    <section
+                      ref={chatScrollRef}
+                      onScroll={handleChatScroll}
+                      tabIndex={0}
+                      aria-label="预问诊对话记录"
+                      className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+                    >
                       {messages.map((m, idx) =>
                         m.role === 'user' ? (
                           <div key={idx} className="cx-fade-up flex items-start justify-end gap-3">
@@ -722,19 +768,29 @@ export function PatientWorkstation() {
                           </div>
                         </div>
                       ) : null}
-                    </div>
+                    </section>
                   )}
 
                   <LiveTracePill steps={liveSteps} active={streaming} />
+                  {showJumpBottom && messages.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => scrollToLatest('smooth')}
+                      className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full border border-signal-line bg-surface/95 px-3 py-1.5 text-[11px] font-medium text-signal shadow-[var(--shadow-pop)] backdrop-blur-sm transition-colors hover:bg-signal-wash cursor-pointer"
+                    >
+                      <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                      回到最新
+                    </button>
+                  ) : null}
                 </div>
 
-                {/* 悬浮胶囊输入框 */}
+                {/* 悬浮胶囊输入框：固定在对话卡片底部 */}
                 <form
                   onSubmit={e => {
                     e.preventDefault()
                     void sendMessage(chatInput)
                   }}
-                  className="mt-4 flex items-center gap-2 rounded-2xl border border-line-strong bg-raised/95 p-2 pl-4 shadow-[var(--shadow-pop)] transition-colors focus-within:border-signal"
+                  className="relative z-10 mt-2 flex shrink-0 items-center gap-2 rounded-2xl border border-line-strong bg-raised/95 p-2 pl-4 shadow-[var(--shadow-pop)] transition-colors focus-within:border-signal"
                 >
                   <Input
                     aria-label="症状描述"
@@ -756,9 +812,7 @@ export function PatientWorkstation() {
                     </Button>
                   )}
                 </form>
-                <p className="mt-2.5 text-center text-[11px] text-ink-tertiary">
-                  演示环境 · 合成数据，仅供参考，不替代执业医生临床诊断。
-                </p>
+                <p className="mt-2.5 text-center text-[11px] text-ink-tertiary">演示环境 · 合成数据，仅供参考，不替代执业医生临床诊断。</p>
               </div>
 
               {/* GenUI 卡片：分流结果与可约号源 */}
@@ -829,7 +883,10 @@ export function PatientWorkstation() {
                               const rem = asNumber(s.remain_num)
                               const sid = asNumber(s.id)
                               return (
-                                <div key={sid} className="flex items-center justify-between gap-2 rounded-xl bg-raised/85 px-3.5 py-2.5 transition-colors hover:bg-hover">
+                                <div
+                                  key={sid}
+                                  className="flex items-center justify-between gap-2 rounded-xl bg-raised/85 px-3.5 py-2.5 transition-colors hover:bg-hover"
+                                >
                                   <div>
                                     <div className="text-xs font-semibold text-ink">
                                       {asText(s.doctor_name)} · {asText(s.doctor_title, '主治医师')}
@@ -860,14 +917,16 @@ export function PatientWorkstation() {
             </div>
 
             {/* 右侧：精致上下文侧栏（症状确认单 + 核验摘要） */}
-            <div className="space-y-4 lg:col-span-4">
+            <div className="space-y-4 lg:col-span-4 lg:sticky lg:top-[168px] lg:self-start">
               <div className="rounded-2xl bg-surface/80 p-5 shadow-[var(--shadow-card)]">
                 <div className="flex items-start justify-between gap-2 pb-3">
                   <div>
                     <h3 className="text-sm font-semibold text-ink">症状确认单</h3>
                     <p className="mt-0.5 text-[11px] text-ink-tertiary">AI 提取的阳性症状与阴性排除项</p>
                   </div>
-                  <Badge tone="neutral" className="tabular-nums">{facts.isError ? '加载失败' : `${factRows.length} 项`}</Badge>
+                  <Badge tone="neutral" className="tabular-nums">
+                    {facts.isError ? '加载失败' : `${factRows.length} 项`}
+                  </Badge>
                 </div>
                 <div className="space-y-2">
                   {facts.isError ? (
