@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import {
-  LogOut,
-  Search,
-  Sparkles,
-  Type,
-  X
-} from 'lucide-react'
+import { LogOut, Search, Sparkles, Type, X } from 'lucide-react'
 import type { Role, User } from '../lib/types'
 import { cn } from '../lib/cn'
 import { Badge } from '../components/ui/primitives'
@@ -36,6 +30,15 @@ const ROLE_WORKSTATION: Record<Role, string> = {
   clinical_lead: '临床治理与循证中心',
   ops_admin: '平台可观测与网关台',
   unknown: '未授权'
+}
+
+const ROLE_THEME_CLASS: Partial<Record<Role, string>> = {
+  patient: 'cx-patient-friendly',
+  doctor: 'cx-role-doctor',
+  triage_nurse: 'cx-role-nurse',
+  receptionist: 'cx-role-receptionist',
+  clinical_lead: 'cx-role-lead',
+  ops_admin: 'cx-role-ops'
 }
 
 export function WorkstationShell({
@@ -82,16 +85,14 @@ export function WorkstationShell({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const filteredCommands = commands.filter(c =>
-    !query.trim() || c.label.toLowerCase().includes(query.trim().toLowerCase()) || c.group.includes(query.trim())
-  )
+  const filteredCommands = commands.filter(c => !query.trim() || c.label.toLowerCase().includes(query.trim().toLowerCase()) || c.group.includes(query.trim()))
 
   return (
-    <div className={cn('flex min-h-screen flex-col bg-canvas text-ink', user.role === 'patient' && 'cx-patient-friendly')}>
-      <header className="no-print sticky top-0 z-30 flex h-12 items-center justify-between gap-3 border-b border-chrome-line bg-chrome px-4">
+    <div className={cn('cx-role-shell flex min-h-screen flex-col bg-canvas text-ink', ROLE_THEME_CLASS[user.role])}>
+      <header className="no-print sticky top-0 z-30 flex h-12 items-center justify-between gap-3 border-b border-chrome-line bg-chrome/92 px-4 backdrop-blur-md">
         <div className="flex min-w-0 items-center gap-4">
           <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-signal text-on-signal font-bold text-xs">
+            <div className="cx-brand-badge flex h-7 w-7 items-center justify-center rounded-md bg-signal text-on-signal font-bold text-xs shadow-[var(--shadow-card)]">
               CN
             </div>
             <div className="hidden sm:block leading-tight">
@@ -117,9 +118,7 @@ export function WorkstationShell({
                 {item.icon}
                 <span>{item.label}</span>
                 {item.badge !== undefined && item.badge !== 0 ? (
-                  <span className="rounded bg-signal-wash px-1.5 py-0.2 text-[11px] font-semibold text-signal tabular-nums">
-                    {item.badge}
-                  </span>
+                  <span className="rounded bg-signal-wash px-1.5 py-0.2 text-[11px] font-semibold text-signal tabular-nums">{item.badge}</span>
                 ) : null}
               </button>
             ))}
@@ -131,9 +130,7 @@ export function WorkstationShell({
             <div
               className={cn(
                 'hidden md:inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]',
-                agentState === 'busy'
-                  ? 'border-agent-line bg-agent-wash text-agent'
-                  : 'border-caution-line bg-caution-wash text-caution'
+                agentState === 'busy' ? 'border-agent-line bg-agent-wash text-agent' : 'border-caution-line bg-caution-wash text-caution'
               )}
             >
               <Sparkles className={cn('h-3 w-3', agentState === 'busy' && 'animate-pulse')} />
@@ -147,9 +144,7 @@ export function WorkstationShell({
               onClick={careToggle.toggle}
               className={cn(
                 'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] cursor-pointer',
-                careToggle.on
-                  ? 'border-signal-line bg-signal-wash text-signal font-medium'
-                  : 'border-line bg-surface text-ink-secondary hover:text-ink'
+                careToggle.on ? 'border-signal-line bg-signal-wash text-signal font-medium' : 'border-line bg-surface text-ink-secondary hover:text-ink'
               )}
               title="适老化大字模式"
             >
@@ -173,13 +168,9 @@ export function WorkstationShell({
         </div>
       </header>
 
-      {banner ? (
-        <div className="border-b border-line bg-surface px-4 py-2">{banner}</div>
-      ) : null}
+      {banner ? <div className="border-b border-line bg-surface px-4 py-2">{banner}</div> : null}
 
-      <main className="mx-auto w-full max-w-[1600px] flex-1 p-3 sm:p-4">
-        {children}
-      </main>
+      <main className="mx-auto w-full max-w-[1600px] flex-1 p-3 sm:p-4">{children}</main>
 
       <Dialog.Root open={cmdOpen} onOpenChange={setCmdOpen}>
         <Dialog.Portal>

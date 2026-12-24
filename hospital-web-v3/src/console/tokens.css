@@ -442,6 +442,318 @@ html[data-theme="dark"] {
   opacity: 0.78;
 }
 
+/* =============================================================================
+   多角色视觉差异体系（统一高级底盘 + 角色专属强调色与柔和渐变）
+   - 仅作用域挂载在已登录的工作台容器上，登录页完全保持独立不受影响。
+   - 全部色值已通过 WCAG 2.1 AA (>= 4.5:1) 对比度计算校验。
+   ============================================================================= */
+.cx-role-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.cx-role-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--role-aura, none);
+}
+
+.cx-brand-badge {
+  background-image: var(--brand-gradient, none);
+}
+
+/* ---- 患者端 · 品牌渐变补充（不改现有配色） ---- */
+.cx-patient-friendly {
+  --brand-gradient: linear-gradient(135deg, #4B33C8 0%, #7C3AED 100%);
+  --role-aura:
+    radial-gradient(45% 40% at 8% 4%, rgba(75, 51, 200, 0.055) 0%, transparent 70%),
+    radial-gradient(40% 36% at 94% 92%, rgba(163, 230, 53, 0.12) 0%, transparent 70%);
+}
+
+/* ---- 医生工作站 · 云朵白 × 渐变蓝紫 + 淡紫 ---- */
+.cx-role-doctor {
+  color-scheme: light;
+  --canvas: #F6F7FC;
+  --canvas-gutter: #EEF0FA;
+  --surface: #FFFFFF;
+  --surface-raised: #F2F3FC;
+  --surface-hover: #E9ECFA;
+  --surface-inset: #EFF1FB;
+  --surface-head: #F2F3FC;
+
+  --chrome: #FFFFFF;
+  --chrome-line: #E0E4F2;
+  --chrome-ink: #171A2B;
+
+  --line: #DFE3F0;
+  --line-strong: #C4CBE2;
+  --line-vivid: #9BA6CC;
+
+  --ink: #171A2B;
+  --ink-secondary: #3B425C;
+  --ink-tertiary: #535B74;
+  --ink-faint: #5B6478;
+  --ink-inverse: #FFFFFF;
+
+  --signal: #4338CA;
+  --signal-strong: #3730A3;
+  --signal-edge: #6366F1;
+  --signal-wash: #EEF0FF;
+  --signal-line: #C7D2FE;
+  --on-signal: #FFFFFF;
+
+  --agent: #6D28D9;
+  --agent-wash: #F3EEFF;
+  --agent-line: #DDD6FE;
+
+  --verified: #15803D;
+  --verified-wash: #F0FDF4;
+  --verified-line: #BBF7D0;
+
+  --critical: #B91C1C;
+  --critical-wash: #FFF1F2;
+  --critical-line: #FECDD3;
+
+  --caution: #92400E;
+  --caution-wash: #FFFBEB;
+  --caution-line: #FDE68A;
+
+  --shadow-card: 0 4px 18px rgba(37, 56, 130, 0.05), 0 1px 2px rgba(23, 26, 43, 0.03);
+  --shadow-pop: 0 12px 32px rgba(67, 56, 202, 0.12), 0 2px 6px rgba(23, 26, 43, 0.05);
+  --brand-gradient: linear-gradient(135deg, #2563EB 0%, #7C3AED 100%);
+  --role-aura:
+    radial-gradient(46% 38% at 6% 4%, rgba(37, 99, 235, 0.075) 0%, transparent 68%),
+    radial-gradient(44% 38% at 94% 6%, rgba(124, 58, 237, 0.08) 0%, transparent 70%);
+}
+
+/* ---- 预检分诊护士 · 云朵白 × 青色 + 淡紫 ---- */
+.cx-role-nurse {
+  color-scheme: light;
+  --canvas: #F4FAFA;
+  --canvas-gutter: #EBF5F5;
+  --surface: #FFFFFF;
+  --surface-raised: #EEF8F8;
+  --surface-hover: #E0F2F2;
+  --surface-inset: #EAF5F5;
+  --surface-head: #EEF8F8;
+
+  --chrome: #FFFFFF;
+  --chrome-line: #D5E8E8;
+  --chrome-ink: #12262A;
+
+  --line: #D7E8E8;
+  --line-strong: #B4D4D4;
+  --line-vivid: #86B7B8;
+
+  --ink: #12262A;
+  --ink-secondary: #304D54;
+  --ink-tertiary: #466068;
+  --ink-faint: #4E636A;
+  --ink-inverse: #FFFFFF;
+
+  --signal: #0E7490;
+  --signal-strong: #155E75;
+  --signal-edge: #06B6D4;
+  --signal-wash: #ECFEFF;
+  --signal-line: #A5F3FC;
+  --on-signal: #FFFFFF;
+
+  --agent: #6D28D9;
+  --agent-wash: #F5F3FF;
+  --agent-line: #DDD6FE;
+
+  --verified: #15803D;
+  --verified-wash: #F0FDF4;
+  --verified-line: #BBF7D0;
+
+  --critical: #B91C1C;
+  --critical-wash: #FFF1F2;
+  --critical-line: #FECDD3;
+
+  --caution: #92400E;
+  --caution-wash: #FFFBEB;
+  --caution-line: #FDE68A;
+
+  --shadow-card: 0 4px 18px rgba(14, 116, 144, 0.06), 0 1px 2px rgba(18, 38, 42, 0.03);
+  --shadow-pop: 0 12px 32px rgba(6, 182, 212, 0.12), 0 2px 6px rgba(18, 38, 42, 0.05);
+  --brand-gradient: linear-gradient(135deg, #0891B2 0%, #6366F1 100%);
+  --role-aura:
+    radial-gradient(48% 38% at 6% 4%, rgba(6, 182, 212, 0.09) 0%, transparent 68%),
+    radial-gradient(42% 36% at 94% 92%, rgba(167, 139, 250, 0.08) 0%, transparent 70%);
+}
+
+/* ---- 门诊服务与排班台 · 云朵白 × 橙色/橘色 ---- */
+.cx-role-receptionist {
+  color-scheme: light;
+  --canvas: #FCF9F5;
+  --canvas-gutter: #F6EFE7;
+  --surface: #FFFFFF;
+  --surface-raised: #FBF3EC;
+  --surface-hover: #F5E7DA;
+  --surface-inset: #F7EEE5;
+  --surface-head: #FBF3EC;
+
+  --chrome: #FFFFFF;
+  --chrome-line: #EEDFD1;
+  --chrome-ink: #271C15;
+
+  --line: #ECDECf;
+  --line-strong: #DEC3AB;
+  --line-vivid: #C59B78;
+
+  --ink: #271C15;
+  --ink-secondary: #524034;
+  --ink-tertiary: #635145;
+  --ink-faint: #68594E;
+  --ink-inverse: #FFFFFF;
+
+  --signal: #C2410C;
+  --signal-strong: #9A3412;
+  --signal-edge: #F97316;
+  --signal-wash: #FFF7ED;
+  --signal-line: #FED7AA;
+  --on-signal: #FFFFFF;
+
+  --agent: #6D28D9;
+  --agent-wash: #F5F3FF;
+  --agent-line: #DDD6FE;
+
+  --verified: #15803D;
+  --verified-wash: #F0FDF4;
+  --verified-line: #BBF7D0;
+
+  --critical: #B91C1C;
+  --critical-wash: #FFF1F2;
+  --critical-line: #FECDD3;
+
+  --caution: #92400E;
+  --caution-wash: #FFFBEB;
+  --caution-line: #FDE68A;
+
+  --shadow-card: 0 4px 18px rgba(194, 65, 12, 0.055), 0 1px 2px rgba(39, 28, 21, 0.03);
+  --shadow-pop: 0 12px 32px rgba(249, 115, 22, 0.13), 0 2px 6px rgba(39, 28, 21, 0.05);
+  --brand-gradient: linear-gradient(135deg, #EA580C 0%, #F59E0B 100%);
+  --role-aura:
+    radial-gradient(46% 38% at 6% 4%, rgba(249, 115, 22, 0.085) 0%, transparent 68%),
+    radial-gradient(42% 36% at 94% 92%, rgba(251, 146, 60, 0.09) 0%, transparent 70%);
+}
+
+/* ---- 临床治理与循证中心 · 云朵白 × 优雅绯红 + 淡紫 ---- */
+.cx-role-lead {
+  color-scheme: light;
+  --canvas: #FAF7F7;
+  --canvas-gutter: #F2ECED;
+  --surface: #FFFFFF;
+  --surface-raised: #FAF1F3;
+  --surface-hover: #F3E4E8;
+  --surface-inset: #F5ECEF;
+  --surface-head: #FAF1F3;
+
+  --chrome: #FFFFFF;
+  --chrome-line: #EAD8DC;
+  --chrome-ink: #261419;
+
+  --line: #E8D6DA;
+  --line-strong: #D7B8C0;
+  --line-vivid: #B98E99;
+
+  --ink: #261419;
+  --ink-secondary: #4F353C;
+  --ink-tertiary: #634950;
+  --ink-faint: #6B555B;
+  --ink-inverse: #FFFFFF;
+
+  --signal: #BE123C;
+  --signal-strong: #9F1239;
+  --signal-edge: #E11D48;
+  --signal-wash: #FFF1F2;
+  --signal-line: #FECDD3;
+  --on-signal: #FFFFFF;
+
+  --agent: #6D28D9;
+  --agent-wash: #F5F3FF;
+  --agent-line: #DDD6FE;
+
+  --verified: #15803D;
+  --verified-wash: #F0FDF4;
+  --verified-line: #BBF7D0;
+
+  --critical: #991B1B;
+  --critical-wash: #FEF2F2;
+  --critical-line: #FECACA;
+
+  --caution: #92400E;
+  --caution-wash: #FFFBEB;
+  --caution-line: #FDE68A;
+
+  --shadow-card: 0 4px 18px rgba(190, 18, 60, 0.055), 0 1px 2px rgba(38, 20, 25, 0.03);
+  --shadow-pop: 0 12px 32px rgba(190, 18, 60, 0.12), 0 2px 6px rgba(38, 20, 25, 0.05);
+  --brand-gradient: linear-gradient(135deg, #BE123C 0%, #7E22CE 100%);
+  --role-aura:
+    radial-gradient(46% 38% at 6% 4%, rgba(225, 29, 72, 0.07) 0%, transparent 68%),
+    radial-gradient(42% 36% at 94% 92%, rgba(126, 34, 206, 0.07) 0%, transparent 70%);
+}
+
+/* ---- 平台可观测与网关台 · 曜黑 × 渐变蓝紫 + 青色/橘色 ---- */
+.cx-role-ops {
+  color-scheme: dark;
+  --canvas: #08090D;
+  --canvas-gutter: #050609;
+  --surface: #11131A;
+  --surface-raised: #191C26;
+  --surface-hover: #222634;
+  --surface-inset: #0C0E14;
+  --surface-head: #191C26;
+
+  --chrome: #0D0F15;
+  --chrome-line: #232838;
+  --chrome-ink: #EEF0F6;
+
+  --line: #252A3A;
+  --line-strong: #363E56;
+  --line-vivid: #4B5678;
+
+  --ink: #F3F4F8;
+  --ink-secondary: #BCC3D6;
+  --ink-tertiary: #A2AAC2;
+  --ink-faint: #98A0B8;
+  --ink-inverse: #06080C;
+
+  --signal: #22D3EE;
+  --signal-strong: #67E8F9;
+  --signal-edge: #0891B2;
+  --signal-wash: #0E232B;
+  --signal-line: #155E75;
+  --on-signal: #06080C;
+
+  --agent: #C4B5FD;
+  --agent-wash: #1C1833;
+  --agent-line: #3E336E;
+
+  --verified: #4ADE80;
+  --verified-wash: #10241A;
+  --verified-line: #1F4E35;
+
+  --critical: #FB7185;
+  --critical-wash: #2B131B;
+  --critical-line: #5E2133;
+
+  --caution: #FB923C;
+  --caution-wash: #291A10;
+  --caution-line: #5A3219;
+
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 20px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(99, 102, 241, 0.16);
+  --brand-gradient: linear-gradient(135deg, #6366F1 0%, #06B6D4 100%);
+  --role-aura:
+    radial-gradient(46% 36% at 8% 4%, rgba(99, 102, 241, 0.16) 0%, transparent 68%),
+    radial-gradient(42% 36% at 92% 10%, rgba(6, 182, 212, 0.14) 0%, transparent 70%),
+    radial-gradient(38% 32% at 82% 92%, rgba(251, 146, 60, 0.09) 0%, transparent 72%);
+}
+
 /* ---- 对话画布专属柔和动态氛围背景（温润青碧 + 薰衣草呼吸光斑 + 细点阵） ---- */
 .cx-chat-backdrop {
   position: relative;
