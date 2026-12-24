@@ -87,7 +87,7 @@ export function WorkstationShell({
   )
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+    <div className={cn('flex min-h-screen flex-col bg-canvas text-ink', user.role === 'patient' && 'cx-patient-friendly')}>
       <header className="no-print sticky top-0 z-30 flex h-12 items-center justify-between gap-3 border-b border-chrome-line bg-chrome px-4">
         <div className="flex min-w-0 items-center gap-4">
           <div className="flex items-center gap-2">

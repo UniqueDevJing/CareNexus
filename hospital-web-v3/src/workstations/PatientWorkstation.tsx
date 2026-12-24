@@ -450,7 +450,7 @@ export function PatientWorkstation() {
   const inCrisis = epStatus === 'EMERGENCY_GUIDANCE' || messages.some(m => asRawText(m.content).includes('12356'))
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* 顶部就医进展条 & 就诊人切换 */}
       <Panel className="px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -489,28 +489,46 @@ export function PatientWorkstation() {
           </div>
         ) : (
           <div
-            className="mt-3 grid grid-cols-5 gap-1.5"
+            className="mt-4 flex items-center justify-between gap-2 overflow-x-auto pb-1"
             role="progressbar"
             aria-label={`就医进展：第 ${curPhase + 1} 阶段，共 ${PHASES.length} 阶段（${PHASES[curPhase].label}）`}
             aria-valuemin={1}
             aria-valuemax={PHASES.length}
             aria-valuenow={curPhase + 1}
           >
-            {PHASES.map((p, idx) => (
-              <div
-                key={p.key}
-                className={cn(
-                  'rounded border px-2 py-1.5 text-center text-[11px] font-medium transition-colors',
-                  idx < curPhase
-                    ? 'border-verified-line bg-verified-wash text-verified'
-                    : idx === curPhase
-                      ? 'border-signal bg-signal-wash text-signal font-semibold'
-                      : 'border-line bg-raised text-ink-faint'
-                )}
-              >
-                {p.label}
-              </div>
-            ))}
+            {PHASES.map((p, idx) => {
+              const done = idx < curPhase
+              const current = idx === curPhase
+              return (
+                <div key={p.key} className="flex flex-1 items-center gap-2 min-w-fit">
+                  <div className="flex items-center gap-2">
+                      <div
+                        className={cn(
+                          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums transition-all',
+                          done
+                            ? 'bg-verified-wash text-verified'
+                            : current
+                              ? 'bg-signal text-on-signal ring-4 ring-signal-wash'
+                              : 'bg-raised text-ink-faint'
+                        )}
+                      >
+                        {done ? <Check className="h-3 w-3" /> : idx + 1}
+                      </div>
+                    <span
+                      className={cn(
+                        'whitespace-nowrap text-xs transition-colors',
+                        current ? 'font-semibold text-ink' : done ? 'font-medium text-verified' : 'text-ink-faint'
+                      )}
+                    >
+                      {p.label.replace(/^\d+\.\s*/, '')}
+                    </span>
+                  </div>
+                  {idx < PHASES.length - 1 ? (
+                    <span className={cn('h-[1.5px] flex-1 min-w-[16px] rounded-full', done ? 'bg-verified/60' : 'bg-line')} aria-hidden="true" />
+                  ) : null}
+                </div>
+              )
+            })}
           </div>
         )}
 
@@ -562,37 +580,41 @@ export function PatientWorkstation() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="triage" className="mt-3">
-          <div className="grid gap-3 lg:grid-cols-12">
-            {/* 左侧：流式 AI 对话与 GenUI 交互卡片 */}
-            <div className="space-y-3 lg:col-span-7">
-              <Panel>
-                <PanelHeader
-                  title={
-                    <span className="flex items-center gap-2">
-                      <span>智能预问诊对话</span>
-                      <AiBadge label="ReAct + RAG" />
-                    </span>
-                  }
-                  action={
-                    <Button
-                      size="xs"
-                      variant="ai"
-                      disabled={isLocked || messages.length === 0}
-                      loading={runTriage.isPending}
-                      title={isLocked ? '本次预问诊已生成分诊建议，如需重新评估请点击右上角「开始新咨询」' : '需先与导诊助手描述症状'}
-                      onClick={() => runTriage.mutate()}
-                    >
-                      <Activity className="h-3.5 w-3.5" />
-                      生成分诊与号源建议
-                    </Button>
-                  }
-                />
+        <TabsContent value="triage" className="mt-4">
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* 主画布：无框化居中专注对话流（Claude / Linear 风格） */}
+            <div className="space-y-4 lg:col-span-8">
+              <div className="cx-chat-backdrop flex min-h-[560px] flex-col justify-between rounded-2xl border border-line/60 bg-surface/85 p-5 shadow-[var(--shadow-card)] sm:p-7">
+                {/* 顶部轻量化标题栏：带 AI 导诊头像 */}
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
+                      alt="CareNexus AI 导诊助手"
+                      className="h-8 w-8 shrink-0 rounded-full object-cover ring-2 ring-agent-line"
+                    />
+                    <span className="text-sm font-semibold text-ink">智能预问诊对话</span>
+                    <AiBadge label="ReAct + RAG" />
+                  </div>
+                  <Button
+                    size="xs"
+                    variant="ai"
+                    className="rounded-full px-3"
+                    disabled={isLocked || messages.length === 0}
+                    loading={runTriage.isPending}
+                    title={isLocked ? '本次预问诊已生成分诊建议，如需重新评估请点击右上角「开始新咨询」' : '需先与导诊助手描述症状'}
+                    onClick={() => runTriage.mutate()}
+                  >
+                    <Activity className="h-3.5 w-3.5" />
+                    生成分诊与号源建议
+                  </Button>
+                </div>
 
-                <div className="space-y-3 p-4">
+                {/* 对话主体区 */}
+                <div className="flex flex-1 flex-col justify-center space-y-5 py-2">
                   {inCrisis ? (
                     <div
-                      className="flex items-start gap-2 rounded border border-critical-line bg-critical-wash p-3 text-xs font-medium leading-relaxed text-critical"
+                      className="flex items-start gap-2.5 rounded-xl bg-critical-wash p-4 text-xs font-medium leading-relaxed text-critical"
                       role="alert"
                     >
                       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -604,82 +626,139 @@ export function PatientWorkstation() {
                   ) : null}
                   {session.isError ? <ErrorState title="预问诊会话加载失败" onRetry={() => void session.refetch()} /> : null}
                   {history.isError ? <ErrorState title="预问诊记录加载失败" onRetry={() => void history.refetch()} /> : null}
+
                   {messages.length === 0 && !streaming && !session.isError && !history.isError ? (
-                    <div className="space-y-2 rounded-md border border-line bg-raised p-3">
-                      <div className="text-xs font-medium text-ink-secondary">常见不适快捷描述（点击直接问诊）：</div>
-                      <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="mx-auto w-full max-w-2xl py-6 text-center">
+                      <div className="relative mx-auto mb-4 h-16 w-16">
+                        <img
+                          src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
+                          alt="CareNexus AI 导诊助手"
+                          className="h-16 w-16 rounded-full object-cover ring-2 ring-signal shadow-[var(--shadow-pop)]"
+                        />
+                        <span className="cx-pulse-dot absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-verified text-verified ring-2 ring-surface" aria-hidden="true" />
+                      </div>
+                      <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-[26px]">
+                        今天哪里不舒服？
+                      </h2>
+                      <p className="mx-auto mt-2 max-w-lg text-[13px] leading-relaxed text-ink-secondary">
+                        用日常语言描述症状、持续时间与伴随表现，AI 将为您整理关键事实并匹配推荐科室
+                      </p>
+                      <div className="mt-7 grid gap-3 text-left sm:grid-cols-2">
                         {SYMPTOM_PRESETS.map(p => (
                           <button
                             key={p.label}
                             type="button"
                             onClick={() => sendMessage(p.text)}
-                            className="cx-fade-up rounded-md border border-line bg-surface p-2.5 text-left transition-all duration-150 hover:border-signal hover:bg-signal-wash/40 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal cursor-pointer"
+                            className="cx-fade-up group rounded-xl border border-line/70 bg-raised/90 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-signal-line hover:bg-hover active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal cursor-pointer"
                           >
-                            <div className="text-xs font-semibold text-signal">{p.label}</div>
-                            <div className="mt-0.5 text-[11px] text-ink-tertiary">{p.text}</div>
+                            <div className="flex items-center justify-between text-[13px] font-semibold text-ink group-hover:text-signal">
+                              <span>{p.label}</span>
+                              <span className="text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-signal" aria-hidden="true">→</span>
+                            </div>
+                            <div className="mt-1 text-xs leading-relaxed text-ink-tertiary">{p.text}</div>
                           </button>
                         ))}
                       </div>
                     </div>
-                  ) : null}
-
-                  <div className="max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
-                    {messages.map((m, idx) => (
-                      <div
-                        key={idx}
-                        className={cn(
-                          'cx-fade-up flex flex-col gap-1 rounded-md border px-3 py-2 text-xs leading-relaxed',
-                          m.role === 'user' ? 'ml-8 border-signal-line bg-signal-wash/50 text-ink' : 'mr-8 border-agent-line bg-surface text-ink'
-                        )}
-                      >
-                        <div className="flex items-center justify-between text-[10px] text-ink-tertiary">
-                          <span className="font-semibold">{m.role === 'user' ? '就诊人描述' : 'CareNexus 导诊助手'}</span>
-                          {m.role !== 'user' ? <AiBadge label="AI 预问诊" /> : null}
+                  ) : (
+                    <div className="max-h-[430px] flex-1 space-y-5 overflow-y-auto pr-1">
+                      {messages.map((m, idx) =>
+                        m.role === 'user' ? (
+                          <div key={idx} className="cx-fade-up flex items-start justify-end gap-3">
+                            <div className="max-w-[78%] space-y-1 text-right">
+                              <div className="text-[11px] font-medium text-signal">我（就诊人）</div>
+                              <div className="rounded-2xl rounded-tr-sm border border-signal-line/70 bg-signal-wash px-4 py-2.5 text-left text-[13.5px] leading-relaxed text-ink shadow-[var(--shadow-card)] whitespace-pre-wrap">
+                                {asText(m.content)}
+                              </div>
+                            </div>
+                            <img
+                              src={`${import.meta.env.BASE_URL}avatars/patient-user.png`}
+                              alt="就诊人头像"
+                              className="mt-4 h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-signal-line"
+                            />
+                          </div>
+                        ) : (
+                          <div key={idx} className="cx-fade-up flex items-start gap-3">
+                            <img
+                              src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
+                              alt="AI 导诊助手头像"
+                              className="mt-4 h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-agent-line"
+                            />
+                            <div className="max-w-[78%] space-y-1">
+                              <div className="flex items-center gap-2 text-[11px]">
+                                <span className="font-medium text-agent">CareNexus 导诊助手</span>
+                                <AiBadge label="AI 预问诊" />
+                              </div>
+                              <div className="rounded-2xl rounded-tl-sm border border-agent-line/70 bg-agent-wash/85 px-4 py-2.5 text-[13.5px] leading-relaxed text-ink shadow-[var(--shadow-card)] whitespace-pre-wrap">
+                                {asText(m.content)}
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      )}
+                      {streaming || streamingText ? (
+                        <div className="cx-fade-up flex items-start gap-3">
+                          <img
+                            src={`${import.meta.env.BASE_URL}avatars/ai-assistant.png`}
+                            alt="AI 导诊助手头像"
+                            className="mt-4 h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-agent"
+                          />
+                          <div className="max-w-[78%] space-y-1">
+                            <div className="flex items-center gap-2 text-[11px] text-agent">
+                              <span className="font-medium">CareNexus 导诊助手</span>
+                              <span>正在思考回复</span>
+                              <span className="cx-typing-dots" aria-hidden="true">
+                                <span />
+                                <span />
+                                <span />
+                              </span>
+                            </div>
+                            {streamingText ? (
+                              <div className="rounded-2xl rounded-tl-sm border border-agent-line/70 bg-agent-wash/85 px-4 py-2.5 text-[13.5px] leading-relaxed text-ink shadow-[var(--shadow-card)] whitespace-pre-wrap">
+                                {streamingText}
+                              </div>
+                            ) : null}
+                          </div>
                         </div>
-                        <div className="whitespace-pre-wrap">{asText(m.content)}</div>
-                      </div>
-                    ))}
-                    {streamingText ? (
-                      <div className="cx-fade-up mr-8 rounded-md border border-agent-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
-                        <div className="mb-1 flex items-center justify-between text-[10px] text-agent">
-                          <span className="font-semibold">CareNexus 导诊助手</span>
-                          <span>流式生成中…</span>
-                        </div>
-                        <div className="whitespace-pre-wrap">{streamingText}</div>
-                      </div>
-                    ) : null}
-                  </div>
+                      ) : null}
+                    </div>
+                  )}
 
                   <LiveTracePill steps={liveSteps} active={streaming} />
-
-                  <form
-                    onSubmit={e => {
-                      e.preventDefault()
-                      void sendMessage(chatInput)
-                    }}
-                    className="flex gap-2"
-                  >
-                    <Input
-                      aria-label="症状描述"
-                      value={chatInput}
-                      onChange={e => setChatInput(e.target.value)}
-                      disabled={isLocked || streaming}
-                      placeholder={isLocked ? '本次预问诊已生成分诊建议，请点击上方“开始新咨询”' : '请描述哪里不舒服、持续多久、有无发热或药物过敏…'}
-                    />
-                    {streaming ? (
-                      <Button type="button" variant="critical" onClick={stopStreaming}>
-                        <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                        停止生成
-                      </Button>
-                    ) : (
-                      <Button type="submit" variant="primary" disabled={isLocked || !chatInput.trim()}>
-                        <Send className="h-3.5 w-3.5" />
-                        发送
-                      </Button>
-                    )}
-                  </form>
                 </div>
-              </Panel>
+
+                {/* 悬浮胶囊输入框 */}
+                <form
+                  onSubmit={e => {
+                    e.preventDefault()
+                    void sendMessage(chatInput)
+                  }}
+                  className="mt-4 flex items-center gap-2 rounded-2xl border border-line-strong bg-raised/95 p-2 pl-4 shadow-[var(--shadow-pop)] transition-colors focus-within:border-signal"
+                >
+                  <Input
+                    aria-label="症状描述"
+                    value={chatInput}
+                    onChange={e => setChatInput(e.target.value)}
+                    disabled={isLocked || streaming}
+                    className="border-0 bg-transparent px-0 text-[13.5px] shadow-none focus-visible:outline-none focus-visible:ring-0"
+                    placeholder={isLocked ? '本次预问诊已生成分诊建议，请点击上方“开始新咨询”' : '描述哪里不舒服、持续多久、有无发热或药物过敏…'}
+                  />
+                  {streaming ? (
+                    <Button type="button" variant="critical" className="h-9 shrink-0 rounded-xl px-4" onClick={stopStreaming}>
+                      <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                      停止生成
+                    </Button>
+                  ) : (
+                    <Button type="submit" variant="primary" className="h-9 shrink-0 rounded-xl px-4" disabled={isLocked || !chatInput.trim()}>
+                      <Send className="h-3.5 w-3.5" />
+                      发送
+                    </Button>
+                  )}
+                </form>
+                <p className="mt-2.5 text-center text-[11px] text-ink-tertiary">
+                  演示环境 · 合成数据，仅供参考，不替代执业医生临床诊断。
+                </p>
+              </div>
 
               {/* GenUI 卡片：分流结果与可约号源 */}
               {suggestion &&
@@ -687,24 +766,24 @@ export function PatientWorkstation() {
                 asRawText(suggestion.department_name ?? suggestion.departmentName) ||
                 asRawText(suggestion.reason) ||
                 asRawText(suggestion.status)) ? (
-                <Panel className="cx-fade-up">
-                  <PanelHeader
-                    title={
-                      <span className="flex items-center gap-2">
-                        <span>智能分流结论：{asText(suggestion.department_name ?? suggestion.departmentName, '推荐科室')}</span>
-                        {asNumber(suggestion.red_flag) === 1 ? (
-                          <Badge tone="critical">
-                            <ShieldAlert className="h-3 w-3" />
-                            急诊红旗拦截
-                          </Badge>
-                        ) : (
-                          <Badge tone="verified">{humanStatus(asText(suggestion.status))}</Badge>
-                        )}
+                <div className="cx-fade-up rounded-2xl border border-signal-line bg-gradient-to-br from-surface to-signal-wash p-5 shadow-[var(--shadow-card)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                    <span className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-base font-semibold text-ink">
+                        推荐科室：{asText(suggestion.department_name ?? suggestion.departmentName, '推荐科室')}
                       </span>
-                    }
-                  />
-                  <div className="space-y-3 p-4">
-                    <p className="text-xs leading-relaxed text-ink-secondary">{asText(suggestion.reason)}</p>
+                      {asNumber(suggestion.red_flag) === 1 ? (
+                        <Badge tone="critical">
+                          <ShieldAlert className="h-3 w-3" />
+                          急诊红旗拦截
+                        </Badge>
+                      ) : (
+                        <Badge tone="verified">{humanStatus(asText(suggestion.status))}</Badge>
+                      )}
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    <p className="text-[13px] leading-relaxed text-ink-secondary">{asText(suggestion.reason)}</p>
                     {suggestionStatus === 'NEED_MORE_INFO' && asRawText(suggestion.manual_question) ? (
                       <div role="alert" className="rounded border border-caution-line bg-caution-wash p-3 text-xs font-medium text-caution">
                         临床团队需要您补充：{asText(suggestion.manual_question)}
@@ -749,7 +828,7 @@ export function PatientWorkstation() {
                               const rem = asNumber(s.remain_num)
                               const sid = asNumber(s.id)
                               return (
-                                <div key={sid} className="flex items-center justify-between rounded border border-line bg-raised px-3 py-2">
+                                <div key={sid} className="flex items-center justify-between gap-2 rounded-xl bg-raised/85 px-3.5 py-2.5 transition-colors hover:bg-hover">
                                   <div>
                                     <div className="text-xs font-semibold text-ink">
                                       {asText(s.doctor_name)} · {asText(s.doctor_title, '主治医师')}
@@ -775,19 +854,21 @@ export function PatientWorkstation() {
                       </div>
                     ) : null}
                   </div>
-                </Panel>
+                </div>
               ) : null}
             </div>
 
-            {/* 右侧：结构化症状事实确认单 + 患者可见证据 */}
-            <div className="space-y-3 lg:col-span-5">
-              <Panel>
-                <PanelHeader
-                  title="症状确认单（记忆账本）"
-                  subtitle="AI 自动提取的症状与阴性排除项，您可随时确认或纠偏"
-                  action={<Badge tone="neutral">{facts.isError ? '加载失败' : `${factRows.length} 项`}</Badge>}
-                />
-                <div className="space-y-2 p-4">
+            {/* 右侧：精致上下文侧栏（症状确认单 + 核验摘要） */}
+            <div className="space-y-4 lg:col-span-4">
+              <div className="rounded-2xl bg-surface/80 p-5 shadow-[var(--shadow-card)]">
+                <div className="flex items-start justify-between gap-2 pb-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink">症状确认单</h3>
+                    <p className="mt-0.5 text-[11px] text-ink-tertiary">AI 提取的阳性症状与阴性排除项</p>
+                  </div>
+                  <Badge tone="neutral" className="tabular-nums">{facts.isError ? '加载失败' : `${factRows.length} 项`}</Badge>
+                </div>
+                <div className="space-y-2">
                   {facts.isError ? (
                     <ErrorState title="症状确认单加载失败" onRetry={() => void facts.refetch()} />
                   ) : factRows.length === 0 ? (
@@ -797,7 +878,7 @@ export function PatientWorkstation() {
                       const fid = asNumber(f.id)
                       const st = asText(f.status, 'PENDING')
                       return (
-                        <div key={fid} className="flex items-center justify-between gap-2 rounded border border-line bg-surface px-3 py-2">
+                        <div key={fid} className="flex items-center justify-between gap-2 rounded-xl bg-raised/85 px-3 py-2.5">
                           <div className="min-w-0">
                             <div className="text-xs font-medium text-ink">
                               {asText(FACT_LABELS[asText(f.fact_key)], asText(f.fact_key))}：{asText(f.fact_value)}
@@ -837,7 +918,7 @@ export function PatientWorkstation() {
                     })
                   )}
                 </div>
-              </Panel>
+              </div>
 
               {evidence.isError ? (
                 <ErrorState title="分诊核验摘要加载失败" onRetry={() => void evidence.refetch()} />
