@@ -22,6 +22,32 @@ type LastSignedIn = {
 }
 
 const LAST_USER_KEY = 'carenexus.lastSignedIn'
+const LOGIN_THEME_KEY = 'carenexus.loginTheme'
+
+type LoginThemeKey = 'obsidian' | 'amber' | 'cyan' | 'indigo'
+
+const LOGIN_THEMES: Array<{
+  key: LoginThemeKey
+  label: string
+  className: string
+  swatchClass: string
+  wallpaper: string
+}> = [
+  { key: 'obsidian', label: '曜黑琥珀绯红', className: 'cx-auth-obsidian', swatchClass: 'cx-auth-swatch-d', wallpaper: 'wallpapers/login-obsidian-amber.jpg' },
+  { key: 'amber', label: '奶油云白暮橘', className: 'cx-auth-amber', swatchClass: 'cx-auth-swatch-a', wallpaper: 'wallpapers/login-amber-cream.jpg' },
+  { key: 'cyan', label: '雾雪冰川蓝紫', className: 'cx-auth-cyan', swatchClass: 'cx-auth-swatch-b', wallpaper: 'wallpapers/login-cyan-iris.jpg' },
+  { key: 'indigo', label: '午夜靛紫冰青', className: 'cx-auth-indigo', swatchClass: 'cx-auth-swatch-c', wallpaper: 'wallpapers/login-midnight-indigo.jpg' }
+]
+
+function readLoginTheme(): LoginThemeKey {
+  try {
+    const saved = window.localStorage.getItem(LOGIN_THEME_KEY)
+    if (LOGIN_THEMES.some(t => t.key === saved)) return saved as LoginThemeKey
+  } catch {
+    // 忽略隐私模式等存储异常
+  }
+  return 'obsidian'
+}
 
 const ROLE_LABEL: Record<Role, string> = {
   patient: '患者服务台',
@@ -76,6 +102,17 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
   const [idCard, setIdCard] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [themeKey, setThemeKey] = useState<LoginThemeKey>(() => readLoginTheme())
+  const activeTheme = LOGIN_THEMES.find(t => t.key === themeKey) ?? LOGIN_THEMES[0]
+
+  const selectTheme = (key: LoginThemeKey) => {
+    setThemeKey(key)
+    try {
+      window.localStorage.setItem(LOGIN_THEME_KEY, key)
+    } catch {
+      // 忽略隐私模式等存储异常
+    }
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -129,11 +166,39 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
 
   return (
     <div
-      className="cx-atmosphere cx-auth-warm relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-8 text-ink bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${import.meta.env.BASE_URL}wallpapers/login-obsidian-amber.jpg)` }}
+      className={cn(
+        'cx-atmosphere cx-auth-base relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-8 text-ink bg-cover bg-center bg-no-repeat transition-[background-image,color] duration-500',
+        activeTheme.className
+      )}
+      style={{ backgroundImage: `url(${import.meta.env.BASE_URL}${activeTheme.wallpaper})` }}
     >
       {/* 柔和暗角层，突出中央毛玻璃登录框 */}
       <div className="cx-vignette" aria-hidden="true" />
+
+      {/* 右上角极简 4 套壁纸主题切换器 */}
+      <fieldset
+        aria-label="登录页壁纸主题"
+        className="cx-auth-switcher fixed top-5 right-5 z-20 flex items-center gap-2 rounded-full px-2.5 py-2 backdrop-blur-xl"
+      >
+        {LOGIN_THEMES.map(t => {
+          const active = t.key === activeTheme.key
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => selectTheme(t.key)}
+              aria-label={`切换主题：${t.label}`}
+              aria-pressed={active}
+              title={t.label}
+              className={cn(
+                'h-5 w-5 rounded-full transition-transform cursor-pointer',
+                t.swatchClass,
+                active ? 'scale-110 ring-2 ring-ink ring-offset-2 ring-offset-canvas' : 'opacity-75 hover:opacity-100 hover:scale-105'
+              )}
+            />
+          )
+        })}
+      </fieldset>
 
       <div className={cn('relative w-full transition-all duration-200', mode === 'register' ? 'max-w-[620px]' : 'max-w-[540px]')}>
         <div className="cx-auth-glow" aria-hidden="true" />
@@ -268,10 +333,6 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
               >
                 {mode === 'login' ? '登录' : '注册'}
               </Button>
-
-              <p className="pt-1.5 text-center text-[11px] leading-relaxed text-ink-tertiary">
-                演示环境 · 合成数据，请勿录入真实患者信息；结果仅供参考，不替代执业医生诊断。
-              </p>
             </form>
           </Panel>
         </div>

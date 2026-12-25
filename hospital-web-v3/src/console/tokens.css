@@ -750,8 +750,62 @@ html[data-theme="dark"] {
     radial-gradient(38% 32% at 82% 92%, rgba(251, 146, 60, 0.09) 0%, transparent 72%);
 }
 
-/* ---- 登录页专属 · 方案 D：曜黑岩板 × 暖橘琥珀 × 玫瑰绯红（艺术壁纸 · 不影响任何工作台） ---- */
-.cx-auth-warm {
+/* ---- 登录页专属 · 4 套艺术壁纸主题（共享玻璃斜角骨架 · 不影响任何工作台） ---- */
+.cx-auth-base::before,
+.cx-auth-base::after {
+  background-image: none;
+  opacity: 0;
+}
+
+.cx-auth-base .cx-auth-glow {
+  background: var(--auth-glow-bg);
+  opacity: 0.48;
+}
+
+.cx-auth-base .cx-aurora {
+  opacity: 0;
+}
+
+.cx-auth-base .cx-vignette {
+  background: var(--auth-vignette-bg);
+}
+
+.cx-auth-bezel {
+  background: var(--auth-bezel-bg);
+  box-shadow: var(--shadow-auth);
+}
+
+.cx-auth-card {
+  background: var(--auth-card-bg);
+  box-shadow: var(--auth-card-inset);
+}
+
+.cx-auth-btn {
+  background-image: var(--brand-gradient, none);
+  box-shadow: var(--auth-btn-shadow);
+}
+
+.cx-auth-switcher {
+  background: var(--auth-card-bg);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--auth-card-inset);
+}
+
+.cx-auth-swatch-d {
+  background-image: linear-gradient(135deg, #f97316 0%, #e11d48 100%);
+}
+.cx-auth-swatch-a {
+  background-image: linear-gradient(135deg, #c2410c 0%, #f59e0b 100%);
+}
+.cx-auth-swatch-b {
+  background-image: linear-gradient(135deg, #0891b2 0%, #4f46e5 100%);
+}
+.cx-auth-swatch-c {
+  background-image: linear-gradient(135deg, #6366f1 0%, #22d3ee 100%);
+}
+
+/* 方案 D（默认）：曜黑岩板 × 暖橘琥珀 × 玫瑰绯红 */
+.cx-auth-obsidian {
   color-scheme: dark;
   --canvas: #0b090a;
   --canvas-gutter: #070506;
@@ -760,70 +814,154 @@ html[data-theme="dark"] {
   --surface-hover: #292122;
   --surface-inset: #191314;
   --surface-head: #1e1819;
-
   --line: rgba(255, 255, 255, 0.12);
   --line-strong: rgba(255, 255, 255, 0.18);
   --line-vivid: rgba(251, 146, 60, 0.42);
-
   --ink: #faf6f4;
   --ink-secondary: #d1c4c0;
   --ink-tertiary: #a89a95;
   --ink-faint: #a89a95;
   --ink-inverse: #0b090a;
-
   --signal: #fdba74;
   --signal-strong: #fed7aa;
   --signal-edge: #f97316;
   --signal-wash: rgba(249, 115, 22, 0.16);
   --signal-line: rgba(251, 146, 60, 0.36);
   --on-signal: #ffffff;
-
   --critical: #fda4af;
   --critical-wash: #2e1218;
   --critical-line: rgba(251, 113, 133, 0.36);
-
   --caution: #fcd34d;
   --caution-wash: #2b1e0e;
   --caution-line: rgba(252, 211, 77, 0.36);
-
   --brand-gradient: linear-gradient(135deg, #c2410c 0%, #c2410c 36%, #be123c 100%);
   --shadow-auth: 0 4px 12px rgba(0, 0, 0, 0.55), 0 30px 72px -12px rgba(0, 0, 0, 0.85);
+  --auth-glow-bg: linear-gradient(145deg, rgba(249, 115, 22, 0.2) 0%, rgba(225, 29, 72, 0.18) 100%);
+  --auth-vignette-bg: radial-gradient(ellipse at center, transparent 42%, rgba(7, 5, 6, 0.52) 100%);
+  --auth-bezel-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(249, 115, 22, 0.44) 100%);
+  --auth-card-bg: rgba(20, 16, 17, 0.76);
+  --auth-card-inset: inset 0 1px 0 rgba(255, 255, 255, 0.13);
+  --auth-btn-shadow: 0 10px 26px rgba(234, 88, 12, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
-.cx-auth-warm::before,
-.cx-auth-warm::after {
-  background-image: none;
-  opacity: 0;
+/* 方案 A：奶油云白 × 琥珀暮橘 */
+.cx-auth-amber {
+  color-scheme: light;
+  --canvas: #fbf8f3;
+  --canvas-gutter: #f4ece1;
+  --surface: #fffdfa;
+  --surface-raised: #f8f1e8;
+  --surface-hover: #f2e5d6;
+  --surface-inset: #f7f1e9;
+  --surface-head: #f8f1e8;
+  --line: rgba(194, 148, 112, 0.34);
+  --line-strong: rgba(194, 148, 112, 0.52);
+  --line-vivid: rgba(234, 88, 12, 0.55);
+  --ink: #221811;
+  --ink-secondary: #523e31;
+  --ink-tertiary: #6b5648;
+  --ink-faint: #6b5648;
+  --ink-inverse: #ffffff;
+  --signal: #c2410c;
+  --signal-strong: #9a3412;
+  --signal-edge: #ea580c;
+  --signal-wash: #fff7ed;
+  --signal-line: #fed7aa;
+  --on-signal: #ffffff;
+  --critical: #b91c1c;
+  --critical-wash: #fff1f2;
+  --critical-line: #fecdd3;
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
+  --brand-gradient: linear-gradient(135deg, #9a3412 0%, #c2410c 60%, #d94f0c 100%);
+  --shadow-auth: 0 4px 12px rgba(36, 25, 18, 0.06), 0 28px 64px -12px rgba(194, 65, 12, 0.16);
+  --auth-glow-bg: linear-gradient(145deg, rgba(249, 115, 22, 0.18) 0%, rgba(245, 158, 11, 0.18) 100%);
+  --auth-vignette-bg: radial-gradient(ellipse at center, transparent 52%, rgba(236, 220, 200, 0.32) 100%);
+  --auth-bezel-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(222, 195, 171, 0.7) 46%, rgba(234, 88, 12, 0.28) 100%);
+  --auth-card-bg: rgba(255, 253, 250, 0.86);
+  --auth-card-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --auth-btn-shadow: 0 10px 24px rgba(194, 65, 12, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
-.cx-auth-warm .cx-auth-glow {
-  background: linear-gradient(145deg, rgba(249, 115, 22, 0.2) 0%, rgba(225, 29, 72, 0.18) 100%);
-  opacity: 0.48;
+/* 方案 B：雾雪银白 × 冰川青 × 鸢尾蓝紫 */
+.cx-auth-cyan {
+  color-scheme: light;
+  --canvas: #f5f8fc;
+  --canvas-gutter: #ebf0f8;
+  --surface: #ffffff;
+  --surface-raised: #eef3fa;
+  --surface-hover: #e3ecf7;
+  --surface-inset: #f2f6fb;
+  --surface-head: #eef3fa;
+  --line: rgba(148, 163, 184, 0.36);
+  --line-strong: rgba(148, 163, 184, 0.56);
+  --line-vivid: rgba(79, 70, 229, 0.5);
+  --ink: #0f172a;
+  --ink-secondary: #334155;
+  --ink-tertiary: #4e5d75;
+  --ink-faint: #4e5d75;
+  --ink-inverse: #ffffff;
+  --signal: #4338ca;
+  --signal-strong: #3730a3;
+  --signal-edge: #4f46e5;
+  --signal-wash: #eef2ff;
+  --signal-line: #c7d2fe;
+  --on-signal: #ffffff;
+  --critical: #b91c1c;
+  --critical-wash: #fff1f2;
+  --critical-line: #fecdd3;
+  --caution: #92400e;
+  --caution-wash: #fffbeb;
+  --caution-line: #fde68a;
+  --brand-gradient: linear-gradient(135deg, #0e7490 0%, #4338ca 62%, #6d28d9 100%);
+  --shadow-auth: 0 4px 12px rgba(15, 23, 42, 0.06), 0 28px 64px -12px rgba(79, 70, 229, 0.16);
+  --auth-glow-bg: linear-gradient(145deg, rgba(6, 182, 212, 0.18) 0%, rgba(79, 70, 229, 0.18) 100%);
+  --auth-vignette-bg: radial-gradient(ellipse at center, transparent 52%, rgba(219, 234, 254, 0.36) 100%);
+  --auth-bezel-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(191, 206, 232, 0.72) 48%, rgba(79, 70, 229, 0.28) 100%);
+  --auth-card-bg: rgba(255, 255, 255, 0.84);
+  --auth-card-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  --auth-btn-shadow: 0 10px 24px rgba(67, 56, 202, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
-.cx-auth-warm .cx-aurora {
-  opacity: 0;
-}
-
-.cx-auth-warm .cx-vignette {
-  background: radial-gradient(ellipse at center, transparent 42%, rgba(7, 5, 6, 0.52) 100%);
-}
-
-.cx-auth-bezel {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(249, 115, 22, 0.44) 100%);
-  box-shadow: var(--shadow-auth);
-}
-
-.cx-auth-card {
-  background: rgba(20, 16, 17, 0.76);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13);
-}
-
-.cx-auth-btn {
-  background-image: var(--brand-gradient, none);
-  box-shadow:
-    0 10px 26px rgba(234, 88, 12, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+/* 方案 C：午夜丝绒 × 电光靛紫 × 冰青 */
+.cx-auth-indigo {
+  color-scheme: dark;
+  --canvas: #08090e;
+  --canvas-gutter: #05060a;
+  --surface: #0f121d;
+  --surface-raised: #171b2b;
+  --surface-hover: #21263b;
+  --surface-inset: #131724;
+  --surface-head: #171b2b;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --line-vivid: rgba(129, 140, 248, 0.48);
+  --ink: #f3f4f8;
+  --ink-secondary: #c2cbe0;
+  --ink-tertiary: #9aa6c2;
+  --ink-faint: #9aa6c2;
+  --ink-inverse: #08090e;
+  --signal: #a5b4fc;
+  --signal-strong: #c7d2fe;
+  --signal-edge: #818cf8;
+  --signal-wash: rgba(99, 102, 241, 0.18);
+  --signal-line: rgba(129, 140, 248, 0.36);
+  --on-signal: #ffffff;
+  --critical: #fda4af;
+  --critical-wash: #2e1218;
+  --critical-line: rgba(251, 113, 133, 0.36);
+  --caution: #fcd34d;
+  --caution-wash: #2b1e0e;
+  --caution-line: rgba(252, 211, 77, 0.36);
+  --brand-gradient: linear-gradient(135deg, #4338ca 0%, #6d28d9 58%, #0e7490 100%);
+  --shadow-auth: 0 4px 12px rgba(0, 0, 0, 0.55), 0 30px 72px -12px rgba(0, 0, 0, 0.85);
+  --auth-glow-bg: linear-gradient(145deg, rgba(99, 102, 241, 0.24) 0%, rgba(6, 182, 212, 0.2) 100%);
+  --auth-vignette-bg: radial-gradient(ellipse at center, transparent 42%, rgba(5, 6, 10, 0.56) 100%);
+  --auth-bezel-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 44%, rgba(99, 102, 241, 0.44) 100%);
+  --auth-card-bg: rgba(14, 17, 29, 0.78);
+  --auth-card-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --auth-btn-shadow: 0 10px 26px rgba(79, 70, 229, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 /* ---- 对话画布专属柔和动态氛围背景（温润青碧 + 薰衣草呼吸光斑 + 细点阵） ---- */
