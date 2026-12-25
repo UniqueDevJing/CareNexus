@@ -13,6 +13,16 @@
 | 糖尿病 | [ADA Standards of Care 2026 — Diagnosis and Classification](https://diabetesjournals.org/care/article/49/Supplement_1/S27/163926/2-Diagnosis-and-Classification-of-Diabetes) | 2026 | 妊娠、儿童和特殊合并症需要使用对应章节 |
 | 儿童发热 | [NICE NG143](https://www.nice.org.uk/guidance/ng143/chapter/Recommendations) | 2021 修订 | 英国指南；转诊、用药和急救流程需由中国本地儿科医生复核 |
 | 儿童肺炎支原体肺炎 | [国家卫生健康委《儿童肺炎支原体肺炎诊疗指南（2025 年版）》](https://www.nhc.gov.cn/yzygj/c100068/202509/19e7145436b049a68d4ba8c2060dfa56/files/%E5%84%BF%E7%AB%A5%E8%82%BA%E7%82%8E%E6%94%AF%E5%8E%9F%E4%BD%93%E8%82%BA%E7%82%8E%E8%AF%8A%E7%96%97%E6%8C%87%E5%8D%97%EF%BC%882025%E5%B9%B4%E7%89%88%EF%BC%89.pdf) | 2025 | 具体病原学、重症分层和治疗必须由儿科医生判断 |
+| 急性缺血性卒中（神经内科） | [AHA/ASA Acute Ischemic Stroke Resources](https://www.stroke.org/en/stroke-professionals/stroke-resource-center/acute-ischemic-stroke-resources) | 2026 | 仅用于卒中 FAST 征象识别与急诊分流提示，不替代影像学与溶栓评估 |
+| 上消化道出血（消化内科） | [ACG Clinical Guideline: Upper Gastrointestinal and Ulcer Bleeding](https://doi.org/10.14309/ajg.0000000000001245) | 2021 | 呕血/黑便等急危征象须走急诊通道；内镜与止血决策由专科医师完成 |
+| 严重过敏反应（急诊科） | [WAO Anaphylaxis Guidance](https://doi.org/10.1016/j.waojou.2020.100472) | 2020 | 出现呼吸困难、喉头水肿或低血压时须立即急诊救治与肾上腺素评估 |
+| 骨关节炎（骨科） | [NICE NG226: Osteoarthritis in over 16s](https://www.nice.org.uk/guidance/ng226) | 2022 | 适用于 16 岁以上成人慢性关节痛分流，外伤畸形/骨折疑诊优先急诊 |
+| 过敏性鼻炎（耳鼻喉科） | [AAO-HNS Allergic Rhinitis Clinical Practice Guideline](https://pubmed.ncbi.nlm.nih.gov/25694269/) | 2015 | 仅作常见鼻塞流涕喷嚏分流参考，合并高热剧痛须线下检查 |
+| 异位妊娠（妇产科） | [ACOG Practice Bulletin No. 193: Tubal Ectopic Pregnancy](https://pubmed.ncbi.nlm.nih.gov/29553954/) | 2018 | 停经伴腹痛或阴道出血按高危急诊优先拦截，确诊需超声与血 hCG |
+| 特应性湿疹（皮肤科） | [NICE CG57: Atopic eczema in under 12s](https://www.nice.org.uk/guidance/cg57) | 2023 修订 | 仅作皮疹瘙痒分流参考；伴呼吸困难/喉紧等过敏征象转急诊 |
+| 结膜炎/红眼（眼科） | [AAO Conjunctivitis Preferred Practice Pattern](https://www.aao.org/education/preferred-practice-pattern/conjunctivitis-ppp-2023) | 2023 | 突发视力丧失或剧烈眼痛须急诊眼科排查，普通结膜炎可常规门诊 |
+
+> **13 科室覆盖说明**：以上 15 份权威来源摘要已覆盖本系统 `resp / card / gastro / neuro / emerg / ortho / pedia / endo / surg(急腹症转诊参考) / ent / obgyn / derm / oph` 全部门诊与急诊分流场景；所有条目默认保持 `SOURCE_VERIFIED`（来源已登记），**仅在具备资质的临床审核人确认后**方可升级为 `CLINICIAN_APPROVED`。
 
 ## 审核语义
 
