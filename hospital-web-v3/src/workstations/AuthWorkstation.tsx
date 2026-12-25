@@ -128,149 +128,153 @@ export function AuthWorkstation({ initialMode = 'login', onSignedIn }: { initial
   }
 
   return (
-    <div className="cx-atmosphere cx-auth-warm relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-8 text-ink">
-      {/* 背景特效层：云朵白 × 暖橘柔和光斑与细点阵 */}
-      <div className="cx-aurora" aria-hidden="true" />
+    <div
+      className="cx-atmosphere cx-auth-warm relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-8 text-ink bg-cover bg-center bg-no-repeat"
+      style={{ backgroundImage: `url(${import.meta.env.BASE_URL}wallpapers/login-obsidian-amber.jpg)` }}
+    >
+      {/* 柔和暗角层，突出中央毛玻璃登录框 */}
       <div className="cx-vignette" aria-hidden="true" />
 
       <div className={cn('relative w-full transition-all duration-200', mode === 'register' ? 'max-w-[620px]' : 'max-w-[540px]')}>
         <div className="cx-auth-glow" aria-hidden="true" />
-        <Panel className="cx-fade-up relative w-full rounded-3xl border-line-strong bg-surface/95 p-8 shadow-[var(--shadow-auth)] backdrop-blur-xl sm:p-11">
-          {/* 卡头：品牌标识 + 注册/登录切换 */}
-          <div className="mb-7 flex items-center justify-between gap-4 border-b border-line pb-6">
-            <div className="flex items-center gap-4">
-              <div className="cx-brand-badge flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-signal text-xl font-bold text-on-signal shadow-[var(--shadow-pop)]">
-                CN
+        <div className="cx-auth-bezel cx-fade-up relative w-full rounded-[26px] p-[1px]">
+          <Panel className="cx-auth-card relative w-full rounded-[25px] border-0 p-8 backdrop-blur-2xl sm:p-11">
+            {/* 卡头：品牌标识 + 注册/登录切换 */}
+            <div className="mb-7 flex items-center justify-between gap-4 border-b border-line pb-6">
+              <div className="flex items-center gap-4">
+                <div className="cx-brand-badge flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-signal text-xl font-bold text-on-signal shadow-[var(--shadow-pop)]">
+                  CN
+                </div>
+                <div className="min-w-0">
+                  <h1 className="text-[28px] font-bold leading-none tracking-tight text-ink">CareNexus</h1>
+                  <p className="mt-2 text-[13px] text-ink-tertiary">门诊智能分诊与临床协同工作台</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h1 className="text-[28px] font-bold leading-none tracking-tight text-ink">CareNexus</h1>
-                <p className="mt-2 text-[13px] text-ink-tertiary">门诊智能分诊与临床协同工作台</p>
-              </div>
+              <button
+                type="button"
+                onClick={switchMode}
+                className="shrink-0 rounded-lg border border-signal-line bg-signal-wash px-3 py-1.5 text-xs font-semibold text-signal transition-colors hover:bg-hover cursor-pointer"
+              >
+                {mode === 'login' ? '新患者注册' : '返回登录'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={switchMode}
-              className="shrink-0 rounded-lg border border-signal-line bg-signal-wash px-3 py-1.5 text-xs font-semibold text-signal transition-colors hover:bg-hover cursor-pointer"
-            >
-              {mode === 'login' ? '新患者注册' : '返回登录'}
-            </button>
-          </div>
 
-          {mode === 'login' && lastUser && username !== lastUser.username ? (
-            <button
-              type="button"
-              onClick={() => setUsername(lastUser.username)}
-              className="mb-4 flex w-full items-center justify-between rounded-xl border border-dashed border-line-strong bg-raised/80 px-3.5 py-2 text-left text-xs text-ink-secondary transition-colors hover:border-signal-line hover:bg-signal-wash cursor-pointer"
-            >
-              <span className="truncate">
-                上次登录：<strong className="font-semibold text-ink">{lastUser.username}</strong>（{lastUser.roleLabel}）
-              </span>
-              <span className="ml-2 shrink-0 font-medium text-signal">填入</span>
-            </button>
-          ) : null}
+            {mode === 'login' && lastUser && username !== lastUser.username ? (
+              <button
+                type="button"
+                onClick={() => setUsername(lastUser.username)}
+                className="mb-4 flex w-full items-center justify-between rounded-xl border border-dashed border-line-strong bg-raised/80 px-3.5 py-2 text-left text-xs text-ink-secondary transition-colors hover:border-signal-line hover:bg-signal-wash cursor-pointer"
+              >
+                <span className="truncate">
+                  上次登录：<strong className="font-semibold text-ink">{lastUser.username}</strong>（{lastUser.roleLabel}）
+                </span>
+                <span className="ml-2 shrink-0 font-medium text-signal">填入</span>
+              </button>
+            ) : null}
 
-          <form onSubmit={handleSubmit} className={mode === 'register' ? 'space-y-4' : 'space-y-5'}>
-            <Field label="账号" required>
-              <div className="relative flex items-center">
-                <UserIcon className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-tertiary" aria-hidden="true" />
-                <Input
-                  className={cn('pl-10 pr-3 text-[15px]', mode === 'register' ? 'h-12' : 'h-[52px]')}
-                  value={username}
-                  onChange={e => setUsername(e.target.value)}
-                  placeholder="请输入账号"
-                  autoComplete="username"
-                  required
-                />
-              </div>
-            </Field>
+            <form onSubmit={handleSubmit} className={mode === 'register' ? 'space-y-4' : 'space-y-5'}>
+              <Field label="账号" required>
+                <div className="relative flex items-center">
+                  <UserIcon className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-tertiary" aria-hidden="true" />
+                  <Input
+                    className={cn('pl-10 pr-3 text-[15px]', mode === 'register' ? 'h-12' : 'h-[52px]')}
+                    value={username}
+                    onChange={e => setUsername(e.target.value)}
+                    placeholder="请输入账号"
+                    autoComplete="username"
+                    required
+                  />
+                </div>
+              </Field>
 
-            <Field label="密码" required>
-              <div className="relative flex items-center">
-                <Lock className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-tertiary" aria-hidden="true" />
-                <Input
-                  className={cn('pl-10 pr-10 text-[15px]', mode === 'register' ? 'h-12' : 'h-[52px]')}
-                  type={showPwd ? 'text' : 'password'}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  onKeyUp={handlePasswordKey}
-                  onKeyDown={handlePasswordKey}
-                  placeholder="请输入密码"
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd(v => !v)}
-                  aria-label={showPwd ? '隐藏明文' : '明文显示'}
-                  title={showPwd ? '隐藏明文' : '明文显示'}
-                  className="absolute right-2.5 flex h-8 w-8 items-center justify-center rounded-md text-ink-tertiary transition-colors hover:bg-hover hover:text-ink cursor-pointer"
-                >
-                  {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {capsLockOn ? (
-                <p className="mt-1.5 text-[11px] font-medium text-caution" role="status">
-                  提示：已开启大写锁定（Caps Lock）
-                </p>
+              <Field label="密码" required>
+                <div className="relative flex items-center">
+                  <Lock className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-tertiary" aria-hidden="true" />
+                  <Input
+                    className={cn('pl-10 pr-10 text-[15px]', mode === 'register' ? 'h-12' : 'h-[52px]')}
+                    type={showPwd ? 'text' : 'password'}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    onKeyUp={handlePasswordKey}
+                    onKeyDown={handlePasswordKey}
+                    placeholder="请输入密码"
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd(v => !v)}
+                    aria-label={showPwd ? '隐藏明文' : '明文显示'}
+                    title={showPwd ? '隐藏明文' : '明文显示'}
+                    className="absolute right-2.5 flex h-8 w-8 items-center justify-center rounded-md text-ink-tertiary transition-colors hover:bg-hover hover:text-ink cursor-pointer"
+                  >
+                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                {capsLockOn ? (
+                  <p className="mt-1.5 text-[11px] font-medium text-caution" role="status">
+                    提示：已开启大写锁定（Caps Lock）
+                  </p>
+                ) : null}
+              </Field>
+
+              {mode === 'register' ? (
+                <>
+                  <div className="grid gap-3.5 sm:grid-cols-2">
+                    <Field label="真实姓名" required>
+                      <Input className="h-11 px-3.5 text-sm" value={realName} onChange={e => setRealName(e.target.value)} required />
+                    </Field>
+                    <Field label="手机号" required>
+                      <Input className="h-11 px-3.5 text-sm" value={phone} onChange={e => setPhone(e.target.value)} required />
+                    </Field>
+                  </div>
+                  <div className="grid gap-3.5 sm:grid-cols-2">
+                    <Field label="性别" required>
+                      <Select aria-label="性别" className="h-11 px-3 text-sm" value={gender} onChange={e => setGender(e.target.value)} required>
+                        <option value="">请选择</option>
+                        <option value="男">男</option>
+                        <option value="女">女</option>
+                      </Select>
+                    </Field>
+                    <Field label="年龄">
+                      <Input
+                        className="h-11 px-3.5 text-sm"
+                        type="number"
+                        min={0}
+                        max={130}
+                        value={age}
+                        onChange={e => setAge(e.target.value)}
+                        placeholder="如 34"
+                      />
+                    </Field>
+                  </div>
+                  <Field label="身份证号" required>
+                    <Input className="h-11 px-3.5 text-sm" value={idCard} onChange={e => setIdCard(e.target.value)} required />
+                  </Field>
+                </>
               ) : null}
-            </Field>
 
-            {mode === 'register' ? (
-              <>
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <Field label="真实姓名" required>
-                    <Input className="h-11 px-3.5 text-sm" value={realName} onChange={e => setRealName(e.target.value)} required />
-                  </Field>
-                  <Field label="手机号" required>
-                    <Input className="h-11 px-3.5 text-sm" value={phone} onChange={e => setPhone(e.target.value)} required />
-                  </Field>
+              {error ? (
+                <div className="rounded-lg border border-critical-line bg-critical-wash px-3.5 py-2.5 text-xs font-medium text-critical" role="alert">
+                  {error}
                 </div>
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <Field label="性别" required>
-                    <Select aria-label="性别" className="h-11 px-3 text-sm" value={gender} onChange={e => setGender(e.target.value)} required>
-                      <option value="">请选择</option>
-                      <option value="男">男</option>
-                      <option value="女">女</option>
-                    </Select>
-                  </Field>
-                  <Field label="年龄">
-                    <Input
-                      className="h-11 px-3.5 text-sm"
-                      type="number"
-                      min={0}
-                      max={130}
-                      value={age}
-                      onChange={e => setAge(e.target.value)}
-                      placeholder="如 34"
-                    />
-                  </Field>
-                </div>
-                <Field label="身份证号" required>
-                  <Input className="h-11 px-3.5 text-sm" value={idCard} onChange={e => setIdCard(e.target.value)} required />
-                </Field>
-              </>
-            ) : null}
+              ) : null}
 
-            {error ? (
-              <div className="rounded-lg border border-critical-line bg-critical-wash px-3.5 py-2.5 text-xs font-medium text-critical" role="alert">
-                {error}
-              </div>
-            ) : null}
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                className="cx-auth-btn mt-3 h-[52px] w-full rounded-xl text-[15.5px] font-semibold shadow-[var(--shadow-pop)]"
+              >
+                {mode === 'login' ? '登录' : '注册'}
+              </Button>
 
-            <Button
-              type="submit"
-              variant="primary"
-              loading={busy}
-              className="cx-auth-btn mt-3 h-[52px] w-full rounded-xl text-[15.5px] font-semibold shadow-[var(--shadow-pop)]"
-            >
-              {mode === 'login' ? '登录' : '注册'}
-            </Button>
-
-            <p className="pt-1.5 text-center text-[11px] leading-relaxed text-ink-tertiary">
-              演示环境 · 合成数据，请勿录入真实患者信息；结果仅供参考，不替代执业医生诊断。
-            </p>
-          </form>
-        </Panel>
+              <p className="pt-1.5 text-center text-[11px] leading-relaxed text-ink-tertiary">
+                演示环境 · 合成数据，请勿录入真实患者信息；结果仅供参考，不替代执业医生诊断。
+              </p>
+            </form>
+          </Panel>
+        </div>
       </div>
     </div>
   )
