@@ -51,18 +51,20 @@ An end-to-end outpatient workspace connecting patient pre-triage, evidence-groun
 
 ## Project status
 
-Measured on `main@751455a` (2026-12-15) from CI runs and local build output; numbers move with commits — quote the commit alongside them.
+Measured on `main@359e7d1` (2026-12-26) from CI runs and local build output; numbers move with commits — quote the commit alongside them.
 
 | Area | Current status |
 | --- | --- |
-| **Backend tests** | **222 tests / 43 test classes / 0 failures** (`mvn test`, including isolated MySQL in CI); covers `FOR UPDATE` slot locking, transaction rollback, object-level authorization and safety boundaries |
-| **Frontend tests & build** | **Vitest 9 tests (3 files) passing**; `npm run build` passes (`TOKEN_GUARD:0` across 41 files → domain self-check 13/13 → contract 7/7 → `tsc -b` → Vite); main bundle 458.13 kB / gzip **144.03 kB**, chart chunk gzip 115.58 kB, workstation chunks gzip 3.60–10.55 kB |
-| **E2E & accessibility** | **46 cases** (45 passed + 1 mobile-conditional skip): `console.spec.ts` 5 + `a11y.spec.ts` 18 × desktop / mobile; single-track dark theme, axe WCAG 2.1 AA on **18 workstation tabs + login** |
-| **Coverage gates** | Backend JaCoCo: LINE ≥ 63% / BRANCH ≥ 43%; frontend Vitest: statements ≥ 71% / lines ≥ 81% / branches ≥ 68% / functions ≥ 83% (core helpers & DTO layer, reports archived by CI) |
+| **Backend tests** | **232 tests / 0 failures** (`mvn test`, including isolated MySQL in CI); covers `FOR UPDATE` slot locking, transaction rollback, object-level authorization, 120-case synthetic benchmark & ablation experiment |
+| **120-case benchmark & ablation** | **100% deterministic offline loop** across 13 departments (24 red flags, 20 negation traps, 14 population bounds, 10 prompt injections); see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
+| **Frontend tests & build** | **Vitest passing**; `npm run build` passes (`TOKEN_GUARD:0` → domain self-check 13/13 → contract 7/7 → `tsc -b` → Vite) |
+| **E2E & accessibility** | **46 cases** (45 passed + 1 mobile-conditional skip): `console.spec.ts` 5 + `a11y.spec.ts` 18 × desktop / mobile; axe WCAG 2.1 AA on **18 workstation tabs + login** |
+| **Multi-role UI & login** | **6 distinct WCAG AA gradient workstation themes** + sticky patient chat with independent scroll & avatars + **4 switchable artistic login wallpapers** with smart UX |
+| **Coverage gates** | Backend JaCoCo + frontend Vitest coverage reports archived by CI |
 | **Code & security gates** | Spotless (ratchet on changed Java), Biome lint + format on changed files, CodeQL (Java + TypeScript), Gitleaks, SonarCloud Code Analysis, public-copy README guard |
-| **Knowledge baseline** | **7 guideline sources / 30 evidence summaries**; only `SOURCE_VERIFIED` and `CLINICIAN_APPROVED` entries are retrievable |
-| **Security checks** | 401 / 403 / 405 / 429 covered; object-level ownership checks; sensitive fields encrypted with AES-256-GCM |
-| **Recent changes** | In-memory HNSW vector index with incremental updates · long-list virtualization · DTO Bean Validation on long-tail write endpoints · pagination & N+1 batching · coverage / lint / security gates |
+| **Knowledge baseline** | **15 official guideline sources covering all 13 departments** (summaries & links only; default `SOURCE_VERIFIED`) |
+| **Security checks** | 401 / 403 / 405 / 429 covered; object-level ownership checks; AES-256-GCM encryption; deterministic prompt-injection guard forcing manual review |
+| **Recent changes** | PR #53–#62: role gradient themes & 4-wallpaper login · 120-case synthetic benchmark · ablation study · 15 guideline sources · red-flag, 13-dept routing & injection-guard fixes |
 
 ## Demo video & UI
 
@@ -139,7 +141,7 @@ Production also requires `AUTH_COOKIE_SECURE=true` behind HTTPS, independently g
 
 | Layer | Stack |
 | --- | --- |
-| **Frontend (`hospital-web-v3`)** | React 19, TypeScript 7 (strict), Vite 8, Tailwind CSS 4, React Router 7, TanStack Query 5 / Virtual 3, Zustand 5, Radix UI, Lucide, Recharts 3, Sonner; Vitest 5 + Biome 2; three-layer design tokens (`src/console/tokens.css` → `@theme inline`), single-track dark theme |
+| **Frontend (`hospital-web-v3`)** | React 19, TypeScript 7 (strict), Vite 8, Tailwind CSS 4, React Router 7, TanStack Query 5 / Virtual 3, Zustand 5, Radix UI, Lucide, Recharts 3, Sonner; Vitest 5 + Biome 2; three-layer design tokens (`src/console/tokens.css` → `@theme inline`), 6 distinct role gradient themes & 4 switchable login wallpapers |
 | **Backend (`hospital-v2`)** | Java 21, Spring Boot 4.2, Spring Security (JWT + HttpOnly cookie), Spring JDBC, Bean Validation, Actuator |
 | **Agent orchestration** | LangChain4j 1.25, OpenAI-compatible models (real / mock), ToolCenter, SSE streaming, HNSW in-memory vector index + keyword RRF hybrid retrieval |
 | **Data** | MySQL 8 (`mysql` profile; demo vs production separated by `CARENEXUS_ENV`), H2 for local/tests |

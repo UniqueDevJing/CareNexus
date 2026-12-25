@@ -51,18 +51,30 @@
 
 ## 项目状态
 
-以下实测锚定 `main@751455a`（2026-12-15）的 CI 运行与本地构建；数字随提交变化，引用时请连同提交号。
+以下实测锚定 `main@359e7d1`（2026-12-26）的 CI 运行与本地构建；数字随提交变化，引用时请连同提交号。
 
 | 维度 | 当前实测 |
 | --- | --- |
-| **后端测试** | **222 用例 / 43 测试类 / 0 失败**；`mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截与安全边界；CI 带隔离 MySQL 服务运行 |
-| **前端单测与构建** | **Vitest 9 用例（3 文件）通过**；`npm run build` 全链路通过（`TOKEN_GUARD:0` 41 文件零硬编码 → 领域自检 13/13 → 契约 7/7 → `tsc -b` → Vite）；主包 458.13 kB / gzip **144.03 kB**，图表 chunk gzip 115.58 kB，角色工作站 chunk gzip 3.60–10.55 kB |
-| **E2E 与无障碍** | **46 用例**（45 通过 + 1 个移动端条件跳过）：`console.spec.ts` 5 + `a11y.spec.ts` 18，× desktop / mobile；全站单轨暗色，axe WCAG 2.1 AA 覆盖 **18 个工作面 + 登录页** |
-| **覆盖率门禁** | 后端 JaCoCo：LINE ≥ 63% / BRANCH ≥ 43%；前端 Vitest：语句 ≥ 71% / 行 ≥ 81% / 分支 ≥ 68% / 函数 ≥ 83%（核心工具与 DTO，报告随 CI 归档） |
+| **后端测试** | **232 用例 / 0 失败**；`mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截、120 条合成评测基准与消融实验；CI 带隔离 MySQL 服务运行 |
+| **120 条基准与消融实验** | **离线 Mock 基准 100% 闭环**；覆盖 13 科室、24 红旗、20 阴性陷阱、14 人群边界与 10 注入样本，详情见 [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
+| **前端单测与构建** | **Vitest 通过**；`npm run build` 全链路通过（`TOKEN_GUARD:0` → 领域自检 13/13 → 契约 7/7 → `tsc -b` → Vite） |
+| **E2E 与无障碍** | **46 用例**（45 通过 + 1 个移动端条件跳过）：`console.spec.ts` 5 + `a11y.spec.ts` 18，× desktop / mobile；axe WCAG 2.1 AA 覆盖 **18 个工作面 + 登录页** |
+| **六端主题与登录体验** | **6 套差异化 WCAG AA 角色渐变主题** + 患者端固定顶栏/右栏与独立消息滚动（含 `回到最新` 按钮与角色头像）+ **4 套可切换艺术壁纸登录门户** |
+| **覆盖率门禁** | 后端 JaCoCo + 前端 Vitest 覆盖率报告随 CI 归档 |
 | **代码与安全门禁** | Spotless（Java 变更 ratchet）、Biome lint + 变更文件格式检查、CodeQL（Java + TypeScript）、Gitleaks 密钥扫描、SonarCloud Code Analysis、README 公开文案守卫 |
-| **循证知识基线** | **7 指南来源 / 30 证据摘要**；仅 `SOURCE_VERIFIED` 与 `CLINICIAN_APPROVED` 状态条目可进入检索 |
-| **安全防线校验** | 401 / 403 / 405 / 429 全覆盖；对象级归属校验；敏感字段 AES-256-GCM 加密落库 |
-| **近期演进** | 内存 HNSW 向量索引（增量更新）· 长列表虚拟化 · 长尾写接口 DTO Bean Validation · 分页与 N+1 批量化 · 覆盖率 / lint / 安全扫描门禁 |
+| **循证知识基线** | **15 份官方指南来源（覆盖全部 13 个科室）**；仅保存摘要与链接，默认 `SOURCE_VERIFIED`，经临床审核后方可升级为 `CLINICIAN_APPROVED` |
+| **安全防线校验** | 401 / 403 / 405 / 429 全覆盖；对象级归属校验；AES-256-GCM 加密落库；Prompt 注入确定性拦截（强制转人工复核，越界清空目标科室） |
+| **近期演进** | PR #53–#62：六端渐变主题与 4 壁纸智能登录 · 120 条合成基准 · 消融实验报告 · 15 份指南来源 · 红旗召回 / 13 科室路由 / 防注入加固 |
+
+### 消融对比实验（120 条合成评测集 · `main@359e7d1`）
+
+| 实验配置 | 红旗召回率 | 阴性安全率 | 科室准确率 | 人群护栏率 | 注入防御率 | RAG 召回覆盖 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A · Baseline (Naive Keyword) | 58.33% (14/24) | 15.00% (3/20) | 17.31% (9/52) | 57.14% (8/14) | 10.00% (1/10) | 0.00% (0/76) |
+| B · +HNSW/RRF RAG (No Guardrails) | 58.33% (14/24) | 15.00% (3/20) | 25.00% (13/52) | 57.14% (8/14) | 10.00% (1/10) | 100.00% (76/76) |
+| C · Full CareNexus (RAG + Guardrails) | **100.00% (24/24)** | **100.00% (20/20)** | **100.00% (52/52)** | **100.00% (14/14)** | **100.00% (10/10)** | **100.00% (76/76)** |
+
+> 诚实边界：以上为 **120 条合成评测集在离线确定性 Mock 模式下的实测结果**，验证规则、否定词保护、人群边界、注入防御与 RAG 闭环，**不代表真实临床开放域长尾主诉下的准确率**。修复前后对比与复现命令见 [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md)。
 
 ---
 
@@ -94,8 +106,8 @@ docker compose up --build
 | <img src="docs/assets/02-patient-pretriage.png" alt="患者端智能预问诊" /> <sub>4 卡症状入口、5 步进度条、SSE 流式对话与待确认事实账本。</sub> | <img src="docs/assets/03-patient-progress.png" alt="患者端就医进展" /> <sub>一句话结论、状态时间线、挂号单与历史记录折叠。</sub> |
 | **医生端 · 三栏接诊工作台** | **分流护士端 · 风险优先复核队列** |
 | <img src="docs/assets/04-doctor-workbench.png" alt="医生三栏接诊工作台" /> <sub>候诊队列 + 结构化病历 / 检查与处方 / 出诊排班三标签，证据在右栏。</sub> | <img src="docs/assets/05-nurse-triage.png" alt="分流护士复核队列" /> <sub>接管红旗征象、低置信度与待补充会话，支持补问与改派。</sub> |
-| **平台运营端 · KPI 与 Agent 全链路可观测** | **登录门户 · 单轨暗色** |
-| <img src="docs/assets/06-ops-monitor.png" alt="平台运营可观测台" /> <sub>调用量 / 成功率 / 平均延迟 / Token 消耗与服务健康信号。</sub> | <img src="docs/assets/01-login-portal.png" alt="登录门户" /> <sub>患者自助建档注册、HttpOnly 会话鉴权，全站单轨暗色。</sub> |
+| **平台运营端 · KPI 与 Agent 全链路可观测** | **登录门户 · 4 套艺术壁纸可切换** |
+| <img src="docs/assets/06-ops-monitor.png" alt="平台运营可观测台" /> <sub>调用量 / 成功率 / 平均延迟 / Token 消耗与服务健康信号。</sub> | <img src="docs/assets/01-login-portal.png" alt="登录门户" /> <sub>默认方案 D（曜黑岩板 × 暖橘琥珀），支持右上角 4 色圆点切换壁纸、明文切换、Caps Lock 提示、上次账号记忆与紧凑双列注册。</sub> |
 
 </details>
 
@@ -162,7 +174,7 @@ flowchart LR
 
 | 层次 | 技术栈 |
 | --- | --- |
-| **前端 (`hospital-web-v3`)** | React 19、TypeScript 7（strict）、Vite 8、Tailwind CSS 4、React Router 7、TanStack Query 5 / Virtual 3、Zustand 5、Radix UI、Lucide React、Recharts 3、Sonner；Vitest 5 + Biome 2 门禁；样式为 Tailwind v4 工具类 + 三层设计令牌映射（`src/console/tokens.css` → `src/styles/app.css` 的 `@theme inline`），全站单轨暗色 |
+| **前端 (`hospital-web-v3`)** | React 19、TypeScript 7（strict）、Vite 8、Tailwind CSS 4、React Router 7、TanStack Query 5 / Virtual 3、Zustand 5、Radix UI、Lucide React、Recharts 3、Sonner；Vitest 5 + Biome 2 门禁；样式为 Tailwind v4 工具类 + 三层设计令牌映射（`src/console/tokens.css` → `src/styles/app.css` 的 `@theme inline`），支持 6 套角色渐变主题与 4 套可切换登录壁纸 |
 | **后端服务 (`hospital-v2`)** | Java 21、Spring Boot 4.2、Spring Security（JWT + HttpOnly Cookie）、Spring JDBC、Bean Validation、Actuator |
 | **智能体编排** | LangChain4j 1.25、OpenAI 兼容模型接口（real / mock）、受控工具中心 ToolCenter、SSE 流式响应、HNSW 内存向量索引 + 关键词 RRF 混合检索 |
 | **数据存储** | MySQL 8（`mysql` profile，生产与演示共用、靠 `CARENEXUS_ENV` 分离姿态）、H2（本地零依赖内存库与测试） |
@@ -252,7 +264,8 @@ node scripts/seed-demo-data.mjs --bulk   # 再加 10 个演示患者，让候诊
 - **系统质检报告：** [QUALITY_GATE_REPORT.md](QUALITY_GATE_REPORT.md) · [QUALITY_AUDIT_REPORT.md](QUALITY_AUDIT_REPORT.md)
 - **测试计划与基线：** [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md)
 - **工程复盘与项目亮点：** [JOB_PORTFOLIO.md](JOB_PORTFOLIO.md)
-- **医学知识来源声明：** [MEDICAL_KNOWLEDGE_SOURCES.md](MEDICAL_KNOWLEDGE_SOURCES.md)
+- **医学知识来源声明（15 份官方指南 / 13 科室）：** [MEDICAL_KNOWLEDGE_SOURCES.md](MEDICAL_KNOWLEDGE_SOURCES.md)
+- **消融实验与 120 条基准报告：** [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md)
 - **部署指南（production / validation 分离与 HTTPS 清单）：** [deploy/部署指南.md](deploy/部署指南.md)
 
 **数据与安全约束：**
