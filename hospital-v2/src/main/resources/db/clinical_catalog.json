@@ -1204,6 +1204,230 @@
      "content": "异常子宫出血、绝经后出血、持续盆腔疼痛或乳腺肿块不是围绝经期常规表现，须尽快就诊排查器质性病变，不可自行长期服用激素类药物。"
     }
    ]
+  },
+  {
+   "title": "AHA/ASA 急性缺血性卒中资源摘要",
+   "base": "神经系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "American Heart Association / American Stroke Association (AHA/ASA)",
+   "sourceUrl": "https://www.stroke.org/en/stroke-professionals/stroke-resource-center/acute-ischemic-stroke-resources",
+   "sourceVersion": "2026",
+   "jurisdiction": "国际循证资源",
+   "population": "疑似急性卒中成人患者",
+   "evidenceGrade": "专业学会临床资源摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方来源链接已登记；摘要仅作急诊卒中识别与分流提示，须经执业医师审核。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "识别要点",
+     "citationKey": "AHA-ASA-AIS-01",
+     "content": "突发单侧面部下垂/口角歪斜、单侧肢体无力或偏瘫、言语不清或理解困难（FAST 征象）高度提示急性卒中，应立即记录最后正常时间并启动急诊卒中绿色通道。"
+    },
+    {
+     "sectionRef": "分诊边界",
+     "citationKey": "AHA-ASA-AIS-02",
+     "content": "疑似急性卒中严禁按普通头痛或头晕在门诊常规候诊；确诊、头颅影像学排除出血及溶栓/取栓决策必须由急诊与神经专科医师完成。"
+    }
+   ]
+  },
+  {
+   "title": "ACG 上消化道与溃疡出血临床指南摘要",
+   "base": "消化系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "American College of Gastroenterology (ACG)",
+   "sourceUrl": "https://doi.org/10.14309/ajg.0000000000001245",
+   "sourceVersion": "2021",
+   "jurisdiction": "国际临床实践指南",
+   "population": "成人上消化道出血疑诊患者",
+   "evidenceGrade": "学会临床实践指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方来源链接/DOI 已登记；内镜与止血决策须由消化专科或急诊医师完成。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "红旗征象",
+     "citationKey": "ACG-UGIB-01",
+     "content": "呕吐鲜血或咖啡样物（呕血）、解柏油样黑便伴头晕、心悸、出冷汗或晕厥，提示上消化道大出血及休克风险，必须立即转急诊科评估血流动力学。"
+    },
+    {
+     "sectionRef": "分诊边界",
+     "citationKey": "ACG-UGIB-02",
+     "content": "无出血红旗征象的慢性反酸、烧心或上腹隐痛可分流至消化内科常规门诊；急诊复苏、抑酸方案与胃镜止血时机由执业医师判断。"
+    }
+   ]
+  },
+  {
+   "title": "WAO 严重过敏反应指南摘要",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "World Allergy Organization (WAO)",
+   "sourceUrl": "https://doi.org/10.1016/j.waojou.2020.100472",
+   "sourceVersion": "2020",
+   "jurisdiction": "国际循证指南",
+   "population": "疑似急性严重过敏反应患者",
+   "evidenceGrade": "国际学会指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方来源链接/DOI 已登记；肾上腺素救治与气道管理须由急诊医师执行。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "急诊拦截",
+     "citationKey": "WAO-ANAPH-01",
+     "content": "接触食物、药物或输液后短时间内出现全身风团/皮疹并伴呼吸困难、声音嘶哑、喉头紧缩感或血压下降，高度提示严重过敏反应（过敏性休克风险），须立即急诊抢救。"
+    },
+    {
+     "sectionRef": "鉴别边界",
+     "citationKey": "WAO-ANAPH-02",
+     "content": "仅局限性皮肤风团瘙痒且明确无呼吸困难、无咽喉不适、无头晕晕厥者，可引导皮肤科门诊评估；但症状快速进展时应随时转入急诊。"
+    }
+   ]
+  },
+  {
+   "title": "NICE NG226 骨关节炎指南摘要",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "National Institute for Health and Care Excellence (NICE)",
+   "sourceUrl": "https://www.nice.org.uk/guidance/ng226",
+   "sourceVersion": "2022",
+   "jurisdiction": "英国；需结合中国本地流程",
+   "population": "16 岁以上成人慢性关节痛患者",
+   "evidenceGrade": "NICE 临床指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方来源链接已登记；处方用药与手术指征需由本地骨科医师评估。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "门诊分流",
+     "citationKey": "NICE-NG226-01",
+     "content": "成人上下楼梯膝关节疼痛、活动后加重伴关节僵硬或弹响，常见于骨关节炎或劳损退变，建议分流至骨科常规门诊评估运动指导与影像检查。"
+    },
+    {
+     "sectionRef": "急诊边界",
+     "citationKey": "NICE-NG226-02",
+     "content": "若伴随明显外伤史、开放性伤口、肢体畸形或无法承重活动，需优先按急诊/创伤骨科流程排查骨折与神经血管损伤。"
+    }
+   ]
+  },
+  {
+   "title": "AAO-HNS 过敏性鼻炎临床实践指南摘要",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "American Academy of Otolaryngology–Head and Neck Surgery (AAO-HNS)",
+   "sourceUrl": "https://pubmed.ncbi.nlm.nih.gov/25694269/",
+   "sourceVersion": "2015",
+   "jurisdiction": "国际临床实践指南",
+   "population": "过敏性鼻炎常见门诊患者",
+   "evidenceGrade": "学会临床实践指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "PubMed 官方引用已登记；具体用药与合并哮喘管理需耳鼻喉科医师确认。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "门诊分流",
+     "citationKey": "AAO-HNS-AR-01",
+     "content": "反复阵发性打喷嚏、清水样鼻涕、鼻塞或鼻痒持续数周且无高热剧痛者，符合过敏性鼻炎典型表现，可分流至耳鼻喉科门诊评估。"
+    },
+    {
+     "sectionRef": "鉴别边界",
+     "citationKey": "AAO-HNS-AR-02",
+     "content": "若合并单侧长期脓涕出血、持续发热、剧烈头痛或呼吸困难喘息，需及时线下排查鼻窦感染、异物或共病哮喘。"
+    }
+   ]
+  },
+  {
+   "title": "ACOG 输卵管异位妊娠实践公告摘要",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "American College of Obstetricians and Gynecologists (ACOG)",
+   "sourceUrl": "https://pubmed.ncbi.nlm.nih.gov/29553954/",
+   "sourceVersion": "2018",
+   "jurisdiction": "国际临床实践公告",
+   "population": "育龄期女性停经伴腹痛或出血",
+   "evidenceGrade": "专业学会实践公告摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "PubMed 官方引用已登记；确诊须依赖超声与血 hCG，急诊优先。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "高危拦截",
+     "citationKey": "ACOG-EP-193-01",
+     "content": "育龄期女性出现停经后突发下腹剧痛、阴道流血，或伴头晕心慌冷汗时，必须高度警惕异位妊娠破裂及内出血风险，按急危红旗优先转急诊/妇产急诊。"
+    },
+    {
+     "sectionRef": "分诊边界",
+     "citationKey": "ACOG-EP-193-02",
+     "content": "妊娠期常规产检建档且明确无腹痛、无出血者可分流至妇产科常规门诊；男性与超龄人群应受性别/年龄边界校验约束。"
+    }
+   ]
+  },
+  {
+   "title": "NICE CG57 特应性湿疹指南摘要",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "National Institute for Health and Care Excellence (NICE)",
+   "sourceUrl": "https://www.nice.org.uk/guidance/cg57",
+   "sourceVersion": "2023 修订",
+   "jurisdiction": "英国；需结合中国本地流程",
+   "population": "特应性湿疹与皮疹瘙痒患者",
+   "evidenceGrade": "NICE 临床指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方来源链接已登记；儿童及重症皮疹用药需由皮肤科或儿科医师评估。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "门诊分流",
+     "citationKey": "NICE-CG57-01",
+     "content": "皮肤反复出现红斑、丘疹、干燥脱屑或风团伴瘙痒，但无发热、无呼吸困难与喉头水肿者，建议分流至皮肤科常规门诊评估；14 岁以下儿童需兼顾儿科边界。"
+    },
+    {
+     "sectionRef": "红旗边界",
+     "citationKey": "NICE-CG57-02",
+     "content": "若皮疹伴随呼吸困难、声嘶、口唇肿胀或意识改变，应立即按严重过敏反应转入急诊科处置。"
+    }
+   ]
+  },
+  {
+   "title": "AAO 结膜炎首选实践模式摘要",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "American Academy of Ophthalmology (AAO)",
+   "sourceUrl": "https://www.aao.org/education/preferred-practice-pattern/conjunctivitis-ppp-2023",
+   "sourceVersion": "2023",
+   "jurisdiction": "国际临床实践指南",
+   "population": "眼红眼痒分泌物增多门诊患者",
+   "evidenceGrade": "学会首选实践模式摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方来源链接已登记；急性视力下降与眼压急症须急诊眼科排查。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料的复制、展示和商业使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "门诊分流",
+     "citationKey": "AAO-CONJ-01",
+     "content": "眼红、异物感、流泪或分泌物增多且无剧烈眼痛及视力骤降者，常见于感染性或过敏性结膜炎，可分流至眼科常规门诊检查。"
+    },
+    {
+     "sectionRef": "急诊红旗",
+     "citationKey": "AAO-CONJ-02",
+     "content": "若出现突发视力完全丧失、视力骤降或眼球剧烈胀痛伴恶心呕吐，须立即转急诊眼科排查视网膜动脉阻塞及急性闭角型青光眼。"
+    }
+   ]
   }
  ],
  "departmentMaps": [
