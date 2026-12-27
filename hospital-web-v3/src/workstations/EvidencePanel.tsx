@@ -28,9 +28,7 @@ export function LiveTracePill({ steps, active }: { steps: Array<{ phase: string;
           ) : (
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-verified" aria-hidden="true" />
           )}
-          <span className="truncate font-medium">
-            {latest?.label ?? 'Agent 正在并行核验…'}
-          </span>
+          <span className="truncate font-medium">{latest?.label ?? 'Agent 正在并行核验…'}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5 text-ink-tertiary tabular-nums">
           <span>{active ? `步骤 ${steps.length || 1}` : `已完成 ${steps.length} 步`}</span>
