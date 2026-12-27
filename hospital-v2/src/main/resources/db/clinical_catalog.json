@@ -309,7 +309,7 @@
  "redFlagRules": [
   {
    "name": "蛛网膜下腔出血",
-   "keywords": "雷击样头痛,爆裂样头痛,炸裂样头痛,炸裂样,蛛网膜下腔出血",
+   "keywords": "雷击样头痛,像被雷劈,被雷劈,爆裂样头痛,炸裂样头痛,炸裂样,蛛网膜下腔出血",
    "level": 1,
    "advice": "立即转急诊或神经外科，急查头颅CT，必要时腰椎穿刺，严禁按普通头痛在门诊候诊"
   },
@@ -339,9 +339,33 @@
   },
   {
    "name": "急性闭角型青光眼",
-   "keywords": "突发眼痛伴视力骤降,眼球胀痛伴恶心,虹视伴视力下降",
+   "keywords": "突发眼痛伴视力骤降,视力骤降伴剧烈眼胀,眼球胀痛伴恶心,虹视伴视力下降",
    "level": 2,
    "advice": "急诊眼科，先降眼压再散瞳，禁止自行使用散瞳眼药"
+  },
+  {
+   "name": "肺栓塞高危",
+   "keywords": "突发胸痛伴咯血,下肢肿胀伴呼吸困难,单侧小腿肿痛伴胸闷,肺栓塞",
+   "level": 1,
+   "advice": "立即转急诊科，评估生命体征与血氧，排查急性肺栓塞，必要时行 CTPA 检查"
+  },
+  {
+   "name": "急性胰腺炎",
+   "keywords": "上腹剧痛向背部放射,暴饮暴食后剧烈腹痛,剧烈腹痛伴持续呕吐",
+   "level": 1,
+   "advice": "立即转急诊科，禁食禁水、急查血淀粉酶与腹部影像，警惕重症急性胰腺炎"
+  },
+  {
+   "name": "急性会厌炎",
+   "keywords": "咽喉剧痛伴吞咽困难呼吸费力,急性会厌炎,喉咙肿痛喘不上气,流口水伴憋气",
+   "level": 1,
+   "advice": "立即转急诊耳鼻喉/急诊科，严密监测气道通畅，警惕急性窒息风险"
+  },
+  {
+   "name": "重度低血糖昏迷",
+   "keywords": "血糖低于2.8,低血糖昏迷,出冷汗后意识丧失,低血糖叫不醒",
+   "level": 1,
+   "advice": "立即转急诊科或呼叫急救，严禁给昏迷患者强行灌糖水以防误吸，需静脉推注葡萄糖"
   }
  ],
  "knowledgeBases": [
@@ -1428,6 +1452,174 @@
      "content": "若出现突发视力完全丧失、视力骤降或眼球剧烈胀痛伴恶心呕吐，须立即转急诊眼科排查视网膜动脉阻塞及急性闭角型青光眼。"
     }
    ]
+  },
+  {
+   "title": "WSES 急性胰腺炎急诊处理指南摘要",
+   "base": "消化系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "World Society of Emergency Surgery (WSES)",
+   "sourceUrl": "https://wjes.biomedcentral.com/articles/10.1186/s13017-019-0247-0",
+   "sourceVersion": "2019",
+   "jurisdiction": "国际循证指南",
+   "population": "疑似急性胰腺炎成人患者",
+   "evidenceGrade": "国际学会指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方链接已登记；仅作急腹症分流提示，须由急诊/消化专科医师诊治。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "识别要点",
+     "citationKey": "WSES-AP-01",
+     "content": "暴饮暴食或饮酒后突发持续性上腹剧痛并向腰背部放射，伴恶心呕吐且不缓解者，高度警惕急性胰腺炎，须立即转急诊评估。"
+    },
+    {
+     "sectionRef": "分诊边界",
+     "citationKey": "WSES-AP-02",
+     "content": "若伴随呼吸急促、少尿、低血压或意识模糊，提示重症胰腺炎风险，严禁按普通胃炎在门诊常规候诊。"
+    }
+   ]
+  },
+  {
+   "title": "ESC 急性肺栓塞诊断与管理指南摘要",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "European Society of Cardiology (ESC)",
+   "sourceUrl": "https://www.escardio.org/Guidelines/Clinical-Practice-Guidelines/Acute-Pulmonary-Embolism",
+   "sourceVersion": "2019",
+   "jurisdiction": "国际循证指南",
+   "population": "疑似急性肺栓塞成人患者",
+   "evidenceGrade": "国际学会指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方链接已登记；确诊须依赖 D-二聚体与 CTPA，急诊优先。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "高危拦截",
+     "citationKey": "ESC-PE-01",
+     "content": "长期卧床、术后或长途旅行后突发胸痛、呼吸困难、咯血或单侧小腿肿痛，须高度警惕静脉血栓栓塞与急性肺栓塞风险，立即转急诊。"
+    },
+    {
+     "sectionRef": "鉴别边界",
+     "citationKey": "ESC-PE-02",
+     "content": "出现晕厥或血压下降属于高危肺栓塞信号，必须直接走急诊抢救通道，不可安排常规呼吸或心内科慢诊。"
+    }
+   ]
+  },
+  {
+   "title": "急性阑尾炎与急腹症转诊要点摘要",
+   "base": "消化系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "World Society of Emergency Surgery (WSES)",
+   "sourceUrl": "https://wjes.biomedcentral.com/articles/10.1186/s13017-020-00306-3",
+   "sourceVersion": "2020",
+   "jurisdiction": "国际循证指南",
+   "population": "疑似急性阑尾炎患者",
+   "evidenceGrade": "国际学会指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方链接已登记；手术与保守方案须由普外科医师判断。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "典型表现",
+     "citationKey": "WSES-APP-01",
+     "content": "脐周隐痛数小时后转移并固定至右下腹压痛，伴低热、食欲减退者提示急性阑尾炎，应分流至普外科优先评估。"
+    },
+    {
+     "sectionRef": "穿孔红旗",
+     "citationKey": "WSES-APP-02",
+     "content": "若右下腹痛骤然加剧并蔓延全腹、伴高热寒战或板状腹，提示穿孔及弥漫性腹膜炎风险，立即转急诊科。"
+    }
+   ]
+  },
+  {
+   "title": "AHA/ACC/HFSA 心力衰竭识别与分诊摘要",
+   "base": "妇产与急危重症库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "AHA / ACC / HFSA",
+   "sourceUrl": "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001063",
+   "sourceVersion": "2022",
+   "jurisdiction": "国际临床实践指南",
+   "population": "疑似心力衰竭或慢性心衰患者",
+   "evidenceGrade": "多学会临床实践指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方链接已登记；治疗方案须由心内科医师制定。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "门诊分流",
+     "citationKey": "AHA-HF-01",
+     "content": "慢性双下肢水肿、活动耐量缓慢下降或轻度气短且无夜间憋醒者，可分流至心血管内科门诊完善心超与 BNP 检查。"
+    },
+    {
+     "sectionRef": "急症红旗",
+     "citationKey": "AHA-HF-02",
+     "content": "若突发端坐呼吸、夜间阵发性憋醒或咳粉红色泡沫痰，提示急性左心衰肺水肿，必须立即转急诊抢救。"
+    }
+   ]
+  },
+  {
+   "title": "NICE 急性咽喉与会厌炎警示摘要",
+   "base": "皮肤五官与骨科库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "National Institute for Health and Care Excellence (NICE)",
+   "sourceUrl": "https://www.nice.org.uk/guidance/ng84",
+   "sourceVersion": "2018",
+   "jurisdiction": "英国；需结合中国本地流程",
+   "population": "急性咽痛及上气道症状患者",
+   "evidenceGrade": "NICE 临床指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方链接已登记；存在气道梗阻征象须急诊优先处置。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "门诊分流",
+     "citationKey": "NICE-NG84-01",
+     "content": "普通咽喉肿痛伴轻微发热且吞咽顺畅、无呼吸困难者，可引导耳鼻喉科常规门诊（14 岁以下儿童兼顾儿科边界）。"
+    },
+    {
+     "sectionRef": "气道红旗",
+     "citationKey": "NICE-NG84-02",
+     "content": "若咽喉剧痛伴吞咽困难、流口水、声音含糊或喘不上气，须高度警惕急性会厌炎及窒息风险，立即急诊就诊。"
+    }
+   ]
+  },
+  {
+   "title": "Endocrine Society 甲状腺功能异常评估摘要",
+   "base": "神经系统疾病库",
+   "sourceType": "GUIDELINE_SUMMARY",
+   "status": "READY",
+   "authorityLevel": "OFFICIAL_GUIDELINE",
+   "sourceOrganization": "Endocrine Society",
+   "sourceUrl": "https://www.endocrine.org/clinical-practice-guidelines",
+   "sourceVersion": "2024",
+   "jurisdiction": "国际临床实践指南",
+   "population": "成人甲状腺功能异常或结节随访患者",
+   "evidenceGrade": "专业学会指南摘要",
+   "reviewStatus": "SOURCE_VERIFIED",
+   "reviewNote": "官方链接已登记；甲状腺结节手术指征需内分泌科与普外科联合评估。",
+   "licenseNote": "仅保存来源摘要与引用信息；完整资料使用须遵守发布方许可。",
+   "segments": [
+    {
+     "sectionRef": "门诊分流",
+     "citationKey": "ES-THY-01",
+     "content": "怕热多汗、心慌手抖、体重明显下降，或怕冷乏力、浮肿及体检甲功异常者，建议分流至内分泌科复查甲状腺功能。"
+    },
+    {
+     "sectionRef": "转诊边界",
+     "citationKey": "ES-THY-02",
+     "content": "超声提示可疑恶性结节或需手术评估者可衔接普外科；若出现颈前巨大肿物压迫致呼吸困难则转急诊。"
+    }
+   ]
   }
  ],
  "departmentMaps": [
@@ -1920,6 +2112,141 @@
    "keyword": "鼻炎",
    "departmentId": 10,
    "weight": 60
+  },
+  {
+   "keyword": "干咳",
+   "departmentId": 1,
+   "weight": 88
+  },
+  {
+   "keyword": "咽干",
+   "departmentId": 1,
+   "weight": 75
+  },
+  {
+   "keyword": "肺结节",
+   "departmentId": 1,
+   "weight": 85
+  },
+  {
+   "keyword": "支气管炎",
+   "departmentId": 1,
+   "weight": 86
+  },
+  {
+   "keyword": "心绞痛",
+   "departmentId": 2,
+   "weight": 95
+  },
+  {
+   "keyword": "早搏",
+   "departmentId": 2,
+   "weight": 88
+  },
+  {
+   "keyword": "支架术后",
+   "departmentId": 2,
+   "weight": 92
+  },
+  {
+   "keyword": "心电图",
+   "departmentId": 2,
+   "weight": 80
+  },
+  {
+   "keyword": "胃胀",
+   "departmentId": 3,
+   "weight": 86
+  },
+  {
+   "keyword": "打嗝",
+   "departmentId": 3,
+   "weight": 74
+  },
+  {
+   "keyword": "脂肪肝",
+   "departmentId": 3,
+   "weight": 82
+  },
+  {
+   "keyword": "慢性胃炎",
+   "departmentId": 3,
+   "weight": 88
+  },
+  {
+   "keyword": "偏头痛",
+   "departmentId": 4,
+   "weight": 92
+  },
+  {
+   "keyword": "失眠",
+   "departmentId": 4,
+   "weight": 78
+  },
+  {
+   "keyword": "脑梗",
+   "departmentId": 4,
+   "weight": 94
+  },
+  {
+   "keyword": "肩周炎",
+   "departmentId": 6,
+   "weight": 90
+  },
+  {
+   "keyword": "腰椎间盘",
+   "departmentId": 6,
+   "weight": 92
+  },
+  {
+   "keyword": "膝盖疼",
+   "departmentId": 6,
+   "weight": 86
+  },
+  {
+   "keyword": "小孩发烧",
+   "departmentId": 7,
+   "weight": 94
+  },
+  {
+   "keyword": "儿童腹泻",
+   "departmentId": 7,
+   "weight": 92
+  },
+  {
+   "keyword": "甲亢",
+   "departmentId": 8,
+   "weight": 92
+  },
+  {
+   "keyword": "甲减",
+   "departmentId": 8,
+   "weight": 90
+  },
+  {
+   "keyword": "胆囊结石",
+   "departmentId": 9,
+   "weight": 94
+  },
+  {
+   "keyword": "甲状腺结节",
+   "departmentId": 9,
+   "weight": 86
+  },
+  {
+   "keyword": "鼻窦炎",
+   "departmentId": 10,
+   "weight": 88
+  },
+  {
+   "keyword": "产检",
+   "departmentId": 11,
+   "weight": 95
+  },
+  {
+   "keyword": "麦粒肿",
+   "departmentId": 13,
+   "weight": 90
   }
  ]
 }
