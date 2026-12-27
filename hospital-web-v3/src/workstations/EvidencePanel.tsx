@@ -54,9 +54,7 @@ export function LiveTracePill({ steps, active }: { steps: Array<{ phase: string;
                 ) : (
                   <CheckCircle2 className="h-3 w-3 shrink-0 text-verified" aria-hidden="true" />
                 )}
-                <span className={cn(isCurrent ? 'font-medium text-ink' : 'text-ink-secondary')}>
-                  {s.label}
-                </span>
+                <span className={cn(isCurrent ? 'font-medium text-ink' : 'text-ink-secondary')}>{s.label}</span>
               </li>
             )
           })}
@@ -134,12 +132,7 @@ function StepRow({ step, scope }: { step: EvidenceStep; scope: ViewScope }) {
   )
 }
 
-function renderTextWithCitations(
-  content: string,
-  totalCitations: number,
-  activeIndex: number | null,
-  onSelect: (index: number) => void
-) {
+function renderTextWithCitations(content: string, totalCitations: number, activeIndex: number | null, onSelect: (index: number) => void) {
   if (totalCitations <= 0 || !/\[\d+\]/.test(content)) return content
   const parts = content.split(/(\[\d+\])/g)
   return parts.map((part, i) => {
@@ -158,9 +151,7 @@ function renderTextWithCitations(
         aria-label={`定位至循证依据 [${num}]`}
         className={cn(
           'mx-0.5 inline-flex items-center rounded px-1 py-0 text-[10px] font-semibold leading-4 align-baseline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal',
-          isActive
-            ? 'bg-signal text-on-signal'
-            : 'border border-signal-line bg-signal-wash text-signal hover:bg-signal/15'
+          isActive ? 'bg-signal text-on-signal' : 'border border-signal-line bg-signal-wash text-signal hover:bg-signal/15'
         )}
       >
         [{num}]
@@ -296,9 +287,7 @@ export function EvidencePanel({
                       aria-label={`定位至引用 [${idx + 1}]：${c.title}`}
                       className={cn(
                         'inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal',
-                        isActive
-                          ? 'border-signal bg-signal text-on-signal'
-                          : 'border-signal-line bg-signal-wash/60 text-signal hover:bg-signal/15'
+                        isActive ? 'border-signal bg-signal text-on-signal' : 'border-signal-line bg-signal-wash/60 text-signal hover:bg-signal/15'
                       )}
                     >
                       [{idx + 1}]
@@ -319,9 +308,7 @@ export function EvidencePanel({
                     data-citation-index={idx + 1}
                     className={cn(
                       'rounded border p-2.5 transition-all',
-                      isActive
-                        ? 'border-signal bg-signal-wash ring-2 ring-signal/40'
-                        : 'border-signal-line bg-signal-wash/40 hover:border-signal/60'
+                      isActive ? 'border-signal bg-signal-wash ring-2 ring-signal/40' : 'border-signal-line bg-signal-wash/40 hover:border-signal/60'
                     )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
