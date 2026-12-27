@@ -140,11 +140,46 @@ public class ToolCenter {
                 "hint", "未匹配到科室，请换关键词或先调 symptom_tag_search"));
     }
 
+    /** 二级亚专科/俗称别名 → 院内标准科室名（避免大模型或患者说出“肛肠科/胃肠外科”等子科室时查空或输出 -1）。 */
+    private static final Map<String, String> SECONDARY_DEPT_ALIASES = Map.ofEntries(
+            Map.entry("肛肠科", "普外科"),
+            Map.entry("肛肠外科", "普外科"),
+            Map.entry("结直肠外科", "普外科"),
+            Map.entry("胃肠外科", "普外科"),
+            Map.entry("肝胆外科", "普外科"),
+            Map.entry("肝胆胰外科", "普外科"),
+            Map.entry("甲状腺外科", "普外科"),
+            Map.entry("甲乳外科", "普外科"),
+            Map.entry("乳腺外科", "普外科"),
+            Map.entry("血管外科", "普外科"),
+            Map.entry("外科", "普外科"),
+            Map.entry("心脏科", "心血管内科"),
+            Map.entry("心内科", "心血管内科"),
+            Map.entry("五官科", "耳鼻喉科"),
+            Map.entry("耳鼻咽喉科", "耳鼻喉科"),
+            Map.entry("妇科", "妇产科"),
+            Map.entry("产科", "妇产科"),
+            Map.entry("小儿科", "儿科"),
+            Map.entry("儿保科", "儿科"),
+            Map.entry("儿童内科", "儿科"),
+            Map.entry("脊柱外科", "骨科"),
+            Map.entry("关节外科", "骨科"),
+            Map.entry("创伤骨科", "骨科"),
+            Map.entry("运动医学", "骨科"),
+            Map.entry("内分泌代谢", "内分泌科"),
+            Map.entry("糖尿病科", "内分泌科")
+    );
+
     private List<String> expandSynonyms(String kw) {
         List<String> terms = new ArrayList<>();
         if (kw != null && !kw.isBlank()) {
             String trimmed = kw.trim();
             terms.add(trimmed);
+            for (Map.Entry<String, String> alias : SECONDARY_DEPT_ALIASES.entrySet()) {
+                if (trimmed.contains(alias.getKey()) && !terms.contains(alias.getValue())) {
+                    terms.add(alias.getValue());
+                }
+            }
             for (Map.Entry<String, List<String>> entry : ColloquialSymptomNormalizer.dictionary().entrySet()) {
                 if (trimmed.contains(entry.getKey())) {
                     for (String syn : entry.getValue()) {

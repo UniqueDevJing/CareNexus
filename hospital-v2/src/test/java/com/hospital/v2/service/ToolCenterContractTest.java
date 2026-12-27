@@ -82,4 +82,15 @@ class ToolCenterContractTest {
         assertTrue(result.contains("\"id\":" + currentPatient), result);
         assertTrue(!result.contains("\"id\":" + otherPatient), result);
     }
+
+    @Test
+    void secondary_department_aliases_resolve_to_canonical_departments() {
+        String procto = tools.execute("department_query", "{\"keyword\":\"肛肠科\"}", null, null, "manual");
+        assertTrue(procto.contains("普外科"), procto);
+        assertTrue(!procto.contains("\"count\":0"), procto);
+
+        String ent = tools.execute("department_query", "{\"keyword\":\"五官科\"}", null, null, "manual");
+        assertTrue(ent.contains("耳鼻喉科"), ent);
+        assertTrue(!ent.contains("\"count\":0"), ent);
+    }
 }

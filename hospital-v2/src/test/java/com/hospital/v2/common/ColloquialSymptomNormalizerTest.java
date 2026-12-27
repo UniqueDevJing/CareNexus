@@ -18,5 +18,9 @@ class ColloquialSymptomNormalizerTest {
         assertFalse(ColloquialSymptomNormalizer.isPositiveWithSynonyms("没有胸口疼，也没有喘不上气，只是有点咳嗽", "呼吸困难"));
         assertFalse(ColloquialSymptomNormalizer.isPositiveWithSynonyms("怀孕20周，没有出血，也没有腹痛，来常规产检", "出血"));
         assertFalse(ColloquialSymptomNormalizer.isPositiveWithSynonyms("怀孕20周，没有出血，也没有腹痛，来常规产检", "腹痛"));
+
+        assertTrue(ColloquialSymptomNormalizer.isPositiveWithSynonyms("大便后肛周疼痛怀疑肛裂", "痔疮"));
+        assertTrue(ColloquialSymptomNormalizer.isPositiveWithSynonyms("背部皮下肿物半年", "肿物"));
+        assertFalse(ColloquialSymptomNormalizer.isPositiveWithSynonyms("无肛裂，无肛周疼痛", "痔疮"));
     }
 }

@@ -59,7 +59,12 @@ public final class ColloquialSymptomNormalizer {
         // 常见门诊口语
         COLLOQUIAL_MAP.put("嗓子", List.of("咽喉痛", "咽痛"));
         COLLOQUIAL_MAP.put("喉咙", List.of("咽喉痛", "咽痛"));
+        COLLOQUIAL_MAP.put("咽痒", List.of("咽喉痛", "干咳"));
         COLLOQUIAL_MAP.put("吞咽痛", List.of("咽喉痛"));
+        COLLOQUIAL_MAP.put("皮下肿物", List.of("肿物", "普外科"));
+        COLLOQUIAL_MAP.put("脂肪瘤", List.of("肿物", "普外科"));
+        COLLOQUIAL_MAP.put("肛裂", List.of("痔疮", "便血"));
+        COLLOQUIAL_MAP.put("肛周疼痛", List.of("痔疮", "便血"));
         COLLOQUIAL_MAP.put("拉稀", List.of("腹泻"));
         COLLOQUIAL_MAP.put("拉肚子", List.of("腹泻"));
         COLLOQUIAL_MAP.put("胃疼", List.of("腹痛", "反酸"));
