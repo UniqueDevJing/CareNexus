@@ -1,21 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Activity,
-  ArrowDown,
-  CalendarCheck,
-  Check,
-  CreditCard,
-  FileText,
-  Plus,
-  Send,
-  ShieldAlert,
-  Sparkles,
-  Square,
-  UserPlus,
-  Users,
-  X
-} from 'lucide-react'
+import { Activity, ArrowDown, CalendarCheck, Check, CreditCard, FileText, Plus, Send, ShieldAlert, Sparkles, Square, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne, parsePage } from '../lib/dto'
