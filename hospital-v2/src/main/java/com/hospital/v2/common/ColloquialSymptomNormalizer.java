@@ -7,10 +7,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 口语症状与临床标准词共享归一化器。
- * 红旗拦截（ReActTriageAgent）与科室/知识检索（ToolCenter）共用此词典，
- * 避免“患者说了胸口疼/喘不上气，但红旗词表只认胸痛/呼吸困难”导致的漏检。
- * 所有匹配均通过 NegationAwareMatcher 校验否定作用域，防止“没有胸口疼”误触发急诊。
+ * 口语症状与临床标准词共享归一化器。 红旗拦截（ReActTriageAgent）与科室/知识检索（ToolCenter）共用此词典，
+ * 避免“患者说了胸口疼/喘不上气，但红旗词表只认胸痛/呼吸困难”导致的漏检。 所有匹配均通过 NegationAwareMatcher 校验否定作用域，防止“没有胸口疼”误触发急诊。
  */
 public final class ColloquialSymptomNormalizer {
 
@@ -80,12 +78,10 @@ public final class ColloquialSymptomNormalizer {
         COLLOQUIAL_MAP.put("头疼", List.of("头痛"));
     }
 
-    private ColloquialSymptomNormalizer() {
-    }
+    private ColloquialSymptomNormalizer() {}
 
     /**
-     * 判断文本是否肯定陈述了目标临床关键词（支持口语同义词扩展与否定感知）。
-     * 例如：complaint="胸口疼得厉害"，keyword="胸痛" -> true；
+     * 判断文本是否肯定陈述了目标临床关键词（支持口语同义词扩展与否定感知）。 例如：complaint="胸口疼得厉害"，keyword="胸痛" -> true；
      * complaint="没有胸口疼"，keyword="胸痛" -> false。
      */
     public static boolean isPositiveWithSynonyms(String text, String standardKeyword) {
