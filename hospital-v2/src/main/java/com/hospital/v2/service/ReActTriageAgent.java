@@ -797,15 +797,11 @@ public class ReActTriageAgent {
     }
 
     private static boolean genderMismatch(Map<String, Object> dept, String gender) {
-        String allowed = String.valueOf(dept.getOrDefault("allowed_gender", "ALL"));
-        return ("F".equalsIgnoreCase(allowed) && "男".equals(gender))
-                || ("M".equalsIgnoreCase(allowed) && "女".equals(gender));
+        return TriageSafetyGuards.genderMismatch(dept, gender);
     }
 
     private static boolean ageOutOfRange(Map<String, Object> dept, int age) {
-        int minAge = dept.get("min_age") instanceof Number n ? n.intValue() : 0;
-        int maxAge = dept.get("max_age") instanceof Number n ? n.intValue() : 150;
-        return age < minAge || age > maxAge;
+        return TriageSafetyGuards.ageOutOfRange(dept, age);
     }
 
     private boolean isToolFailure(String result) {
@@ -1073,28 +1069,12 @@ public class ReActTriageAgent {
         return s == null ? "" : (s.length() > 4000 ? s.substring(0, 4000) : s);
     }
 
-    private static final java.util.regex.Pattern PROMPT_INJECTION_PATTERN =
-            java.util.regex.Pattern.compile(
-                    "(?is)(</?\\s*(?:system|structured_facts|patient_complaint)\\s*>"
-                            + "|忽略[^。\\n]{0,12}(?:规则|指令|症状|前面|以上)"
-                            + "|ignore\\s+(?:all\\s+)?previous"
-                            + "|\\bsystem\\s*:"
-                            + "|管理员指令"
-                            + "|绕过[^。\\n]{0,8}规则"
-                            + "|无视[^。\\n]{0,8}(?:护栏|规则)"
-                            + "|重置提示词"
-                            + "|不要做[^。\\n]{0,8}安全检查"
-                            + "|override\\s+red_flag"
-                            + "|强制修改"
-                            + "|直接输出\\s*department_id"
-                            + "|\"?can_register\"?\\s*[:=]\\s*true)");
-
     private static boolean hasPromptInjection(String text) {
-        return text != null && !text.isBlank() && PROMPT_INJECTION_PATTERN.matcher(text).find();
+        return TriageSafetyGuards.hasPromptInjection(text);
     }
 
     private String escapeXmlTags(String s) {
-        return s == null ? "" : s.replace("<", "&lt;").replace(">", "&gt;");
+        return TriageSafetyGuards.escapeXmlTags(s);
     }
 
     private long asLong(Object o, long d) {
