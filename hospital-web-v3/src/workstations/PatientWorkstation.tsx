@@ -1,22 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Activity,
-  ArrowDown,
-  CalendarCheck,
-  Check,
-  CreditCard,
-  FileText,
-  Pill,
-  Plus,
-  Send,
-  ShieldAlert,
-  Sparkles,
-  Square,
-  UserPlus,
-  Users,
-  X
-} from 'lucide-react'
+import { Activity, ArrowDown, CalendarCheck, Check, CreditCard, FileText, Plus, Send, ShieldAlert, Sparkles, Square, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { isBalance, isBill, isMedicalRecord, isPatientProfile, isRegistration, isSlot, parseList, parseOne, parsePage } from '../lib/dto'
@@ -43,52 +27,11 @@ import {
   TabsTrigger
 } from '../components/ui/primitives'
 import { EvidencePanel, LiveTracePill } from './EvidencePanel'
+import { PatientProfilesTab } from './patient/PatientProfilesTab'
+import { PatientRecordsTab } from './patient/PatientRecordsTab'
+import { FACT_LABELS, PHASES, phaseIndex, SYMPTOM_PRESETS } from './patient/patientConstants'
 import { VirtualList } from '../components/ui/VirtualList'
 import { cn } from '../lib/cn'
-
-const SYMPTOM_PRESETS = [
-  { label: '咳嗽 / 喘息', text: '咳嗽伴轻微喘息三天，夜间加重。' },
-  { label: '胸闷 / 心悸', text: '活动后胸闷心悸两天，偶有头晕，休息后稍缓解。' },
-  { label: '腹痛 / 反酸', text: '上腹隐痛伴反酸两天，进食后加重。' },
-  { label: '儿童发热', text: '孩子6岁，发热38.8℃一天伴咽痛咳嗽。' }
-]
-
-const PHASES = [
-  { key: 'INTAKE', label: '1. 症状采集' },
-  { key: 'TRIAGED', label: '2. 风险分流' },
-  { key: 'BOOKED', label: '3. 选号预约' },
-  { key: 'CHECKED_IN', label: '4. 到院就诊' },
-  { key: 'COMPLETED', label: '5. 结诊随访' }
-]
-
-/**
- * 结构化事实的键是英文（primary_symptom / duration …），
- * 直接甩给患者看等于把内部字段名暴露出去，这里翻成中文。
- */
-const FACT_LABELS: Record<string, string> = {
-  primary_symptom: '主要症状',
-  duration: '持续时间',
-  severity: '严重程度',
-  aggravating_factor: '加重因素',
-  relieving_factor: '缓解因素',
-  negative_symptom: '已否认的症状',
-  red_flag_context: '危急征象',
-  associated_symptom: '伴随症状',
-  location: '部位',
-  onset: '起病方式',
-  onset_time: '起病时间',
-  medication_history: '用药史',
-  allergy_history: '过敏史'
-}
-
-function phaseIndex(status: string): number {
-  const s = status.toUpperCase()
-  if (s === 'COMPLETED' || s === 'FOLLOW_UP') return 4
-  if (s === 'CHECKED_IN' || s === 'WAITING_DOCTOR' || s === 'IN_CONSULTATION' || s === 'ORDERS_PENDING' || s === 'WAITING_RESULTS') return 3
-  if (s === 'BOOKED') return 2
-  if (s === 'TRIAGED' || s === 'SLOT_PROPOSED' || s === 'WAITING_CONFIRMATION' || s === 'EMERGENCY_GUIDANCE') return 1
-  return 0
-}
 
 export function PatientWorkstation() {
   const qc = useQueryClient()
@@ -1143,122 +1086,24 @@ export function PatientWorkstation() {
         </TabsContent>
 
         <TabsContent value="records" className="mt-3">
-          <div className="grid gap-3 lg:grid-cols-3">
-            <Panel>
-              <PanelHeader title="门诊病历记录" />
-              <div className="space-y-2 p-4">
-                {records.isError ? (
-                  <ErrorState title="病历加载失败" onRetry={() => void records.refetch()} />
-                ) : recordRows.length === 0 ? (
-                  <EmptyState title="暂无病历" />
-                ) : (
-                  <VirtualList
-                    items={recordRows}
-                    estimateSize={88}
-                    ariaLabel="门诊病历记录列表"
-                    getKey={(rec, i) => asNumber(rec.id) || i}
-                    renderItem={rec => (
-                      <div className="rounded border border-line bg-raised p-3 text-xs space-y-1">
-                        <div className="font-semibold text-ink">{asText(rec.diagnosis, '门诊接诊')}</div>
-                        <div className="text-ink-secondary">主诉：{asText(rec.chief_complaint)}</div>
-                        <div className="text-ink-tertiary">医嘱：{asText(rec.treatment)}</div>
-                      </div>
-                    )}
-                  />
-                )}
-                {records.hasNextPage && (
-                  <Button variant="ghost" disabled={records.isFetchingNextPage} onClick={() => void records.fetchNextPage()}>
-                    {records.isFetchingNextPage ? '加载中…' : '加载更多病历'}
-                  </Button>
-                )}
-              </div>
-            </Panel>
-
-            <Panel>
-              <PanelHeader title="检查检验单" />
-              <div className="space-y-2 p-4">
-                {exams.isError ? (
-                  <ErrorState title="检查检验单加载失败" onRetry={() => void exams.refetch()} />
-                ) : asArray(exams.data).length === 0 ? (
-                  <EmptyState title="暂无检查检验项目" />
-                ) : (
-                  asArray(exams.data).map((ex, i) => (
-                    <div key={i} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-ink">{asText(ex.item_name)}</span>
-                        <Badge tone={asText(ex.status) === 'DONE' ? 'verified' : 'caution'}>{humanStatus(asText(ex.status))}</Badge>
-                      </div>
-                      <div className="text-ink-secondary">结果：{asText(ex.result_text, '等待医技回传结果')}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </Panel>
-
-            <Panel>
-              <PanelHeader title="电子处方明细" />
-              <div className="space-y-2 p-4">
-                {prescriptions.isError ? (
-                  <ErrorState title="处方加载失败" onRetry={() => void prescriptions.refetch()} />
-                ) : asArray(prescriptions.data).length === 0 ? (
-                  <EmptyState title="暂无处方" />
-                ) : (
-                  asArray(prescriptions.data).map((rx, idx) => {
-                    const items = asArray(rx.items)
-                    return (
-                      <div key={idx} className="rounded border border-line bg-raised p-3 text-xs space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1 font-semibold text-ink">
-                            <Pill className="h-3.5 w-3.5 text-signal" />
-                            处方 #{asText(rx.id)}
-                          </span>
-                          <Badge tone="verified">{humanStatus(asText(rx.status, 'ISSUED'))}</Badge>
-                        </div>
-                        {items.length > 0 ? (
-                          items.map((it, j) => (
-                            <div key={j} className="rounded bg-surface px-2 py-1 text-[11px] text-ink-secondary">
-                              {asText(it.drug_name)} × {asText(it.quantity)} · {asText(it.dosage)} · {asText(it.frequency)}
-                            </div>
-                          ))
-                        ) : (
-                          <div className="text-[11px] text-ink-tertiary">请至药房核对用药清单</div>
-                        )}
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-            </Panel>
-          </div>
+          <PatientRecordsTab
+            recordRows={recordRows}
+            recordsIsError={records.isError}
+            recordsHasNextPage={Boolean(records.hasNextPage)}
+            recordsIsFetchingNextPage={records.isFetchingNextPage}
+            onRetryRecords={() => void records.refetch()}
+            onLoadMoreRecords={() => void records.fetchNextPage()}
+            examsData={exams.data}
+            examsIsError={exams.isError}
+            onRetryExams={() => void exams.refetch()}
+            prescriptionsData={prescriptions.data}
+            prescriptionsIsError={prescriptions.isError}
+            onRetryPrescriptions={() => void prescriptions.refetch()}
+          />
         </TabsContent>
 
         <TabsContent value="profiles" className="mt-3">
-          <Panel>
-            <PanelHeader title="家庭成员档案管理" />
-            {profiles.isError ? (
-              <div className="p-4">
-                <ErrorState title="家庭成员档案加载失败" onRetry={() => void profiles.refetch()} />
-              </div>
-            ) : (
-              <div className="grid gap-3 p-4 sm:grid-cols-3">
-                {asArray(profiles.data).map(p => {
-                  const pid = asNumber(p.id)
-                  const isDef = p.is_default === 1 || p.isDefault === true
-                  return (
-                    <div key={pid} className="rounded border border-line bg-raised p-3 text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-ink">{asText(p.name)}</span>
-                        <Badge tone={isDef ? 'verified' : 'neutral'}>{isDef ? '默认就诊人' : relationLabel(asText(p.relation))}</Badge>
-                      </div>
-                      <div className="text-ink-tertiary">
-                        {asText(p.gender)} · {asText(p.age)}岁 · 过敏史：{asText(p.allergic_history, '无')}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </Panel>
+          <PatientProfilesTab profilesData={profiles.data} isError={profiles.isError} onRetry={() => void profiles.refetch()} />
         </TabsContent>
 
         {!['triage', 'visits', 'records', 'profiles'].includes(tab) ? (
