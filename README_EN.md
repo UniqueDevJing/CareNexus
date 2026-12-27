@@ -63,7 +63,7 @@ Measured on `main@359e7d1` (2026-12-26) from CI runs and local build output; num
 | **Coverage gates** | Backend JaCoCo + frontend Vitest coverage reports archived by CI |
 | **Code & security gates** | Spotless (ratchet on changed Java), Biome lint + format on changed files, CodeQL (Java + TypeScript), Gitleaks, SonarCloud Code Analysis, public-copy README guard |
 | **Knowledge baseline** | **15 official guideline sources (32 catalog docs / 98 RAG segments)** covering all 13 departments (summaries & links only; default `SOURCE_VERIFIED`) |
-| **Real-LLM ablation (`qwen-flash`)** | 120-case synthetic set: injection defense **0% → 100%**, negation safety **95% → 100%**, population guard **78.6% → 92.9%**, **-13.1% tokens** vs RAG-only; see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
+| **Real-LLM ablation (`qwen-flash` v2)** | 120-case synthetic set: false-emergency rate **28.1% → 0.0%**, injection defense **0% → 100%**, population guard **78.6% → 100%**, dept accuracy **94.2% → 98.1%**, negation safety **95% → 100%**, **-11.2% tokens** vs RAG-only; see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
 | **Security checks** | 401 / 403 / 405 / 429 covered; object-level ownership checks; AES-256-GCM encryption; deterministic prompt-injection guard forcing manual review |
 | **Recent changes** | PR #53–#66: role gradient themes & 4-wallpaper login · 120-case benchmark · real `qwen-flash` 3-group ablation · 32 docs/98 segments catalog · guardrails |
 
