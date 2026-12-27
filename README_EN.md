@@ -63,7 +63,7 @@ Measured on `main@359e7d1` (2026-12-26) from CI runs and local build output; num
 | **Coverage gates** | Backend JaCoCo + frontend Vitest coverage reports archived by CI |
 | **Code & security gates** | Spotless (ratchet on changed Java), Biome lint + format on changed files, CodeQL (Java + TypeScript), Gitleaks, SonarCloud Code Analysis, public-copy README guard |
 | **Knowledge & clinical baseline** | **38 catalog docs / 110 RAG segments / 24 red-flag rules / 125 symptom maps / 25 doctors** across all 13 departments (summaries & links only; default `SOURCE_VERIFIED`) |
-| **Dual-model real-LLM ablation** | `qwen-flash` (240 cases) + `qwen-plus` (120 cases): false-emergency rate **26.2%/6.1% → 0.0%**, injection defense **0–10% → 100%**, population guard **71.4–85.7% → 100%**, **-11.2%–11.4% tokens** vs RAG-only; see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
+| **Dual-model real-LLM ablation** | Aligned 240-case runs on both `qwen-flash` and `qwen-plus` (24 red flags / 110 RAG segments): false-emergency rate **26.2%/5.5–7.9% → 0.0%**, injection defense **5–10% → 100%**, population guard **71.4–85.7% → 96.4–100%**, RAG coverage **98.0%**, **-11.4% / -11.6% tokens** vs RAG-only; see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
 | **Security checks** | 401 / 403 / 405 / 429 covered; object-level ownership checks; AES-256-GCM encryption; deterministic prompt-injection guard forcing manual review |
 | **Recent changes** | PR #53–#66: role gradient themes & 4-wallpaper login · 120-case benchmark · real `qwen-flash` 3-group ablation · 32 docs/98 segments catalog · guardrails |
 
