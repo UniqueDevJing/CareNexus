@@ -109,6 +109,10 @@ export function OpsWorkstation({ user }: { user: { capabilities?: string[] } }) 
   }))
 
   const toolLogs = asArray(runs.data?.toolLogs)
+  const opsOverview = asObject(overview.data?.overview)
+  const toolHealthRows = asArray(opsOverview.toolHealth)
+  const p50Latency = asNumber(opsOverview.p50AgentLatencyMs)
+  const p95Latency = asNumber(opsOverview.p95AgentLatencyMs)
 
   return (
     <div className="space-y-3">
@@ -208,6 +212,43 @@ export function OpsWorkstation({ user }: { user: { capabilities?: string[] } }) 
               ) : (
                 <EvidencePanel view={evidence.data} scope="OPS" citations={evidence.data?.citations} title="全量工具耗时与循证详情" />
               )}
+              {toolHealthRows.length > 0 ? (
+                <Panel>
+                  <PanelHeader title="工具健康度与延迟分位数" subtitle={`Agent 端到端 P50 ${p50Latency} ms · P95 ${p95Latency} ms`} />
+                  <div className="max-h-60 overflow-y-auto p-3 text-xs" tabIndex={0} role="region" aria-label="工具健康度与延迟分位数">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="text-ink-tertiary">
+                          <th className="py-1 pr-2 font-medium">工具</th>
+                          <th className="py-1 pr-2 font-medium">调用</th>
+                          <th className="py-1 pr-2 font-medium">失败率</th>
+                          <th className="py-1 pr-2 font-medium">均值</th>
+                          <th className="py-1 pr-2 font-medium">P50</th>
+                          <th className="py-1 font-medium">P95</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {toolHealthRows.map((h, i) => {
+                          const rate = asNumber(h.failureRate)
+                          const tone = rate > 10 ? 'critical' : rate > 0 ? 'caution' : 'verified'
+                          return (
+                            <tr key={asText(h.toolCode, String(i))} className="border-t border-line">
+                              <td className="py-1 pr-2 font-medium text-ink">{asText(h.toolCode)}</td>
+                              <td className="py-1 pr-2 tabular-nums">{asText(h.totalCalls)}</td>
+                              <td className="py-1 pr-2 tabular-nums">
+                                <Badge tone={tone}>{rate}%</Badge>
+                              </td>
+                              <td className="py-1 pr-2 tabular-nums">{asText(h.avgMs)} ms</td>
+                              <td className="py-1 pr-2 tabular-nums">{asText(h.p50Ms)} ms</td>
+                              <td className="py-1 tabular-nums">{asText(h.p95Ms)} ms</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </Panel>
+              ) : null}
               {toolLogs.length > 0 ? (
                 <Panel>
                   <PanelHeader title={`工具调用明细（${toolLogs.length} 条）`} />
