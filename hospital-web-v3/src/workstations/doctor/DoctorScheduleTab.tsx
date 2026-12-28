@@ -11,15 +11,7 @@ export interface DoctorScheduleTabProps {
   onRequestSuspend: (schedule: Row) => void
 }
 
-export function DoctorScheduleTab({
-  schedulesData,
-  isError,
-  onRetry,
-  isAddingQuota,
-  onAddQuota,
-  isSuspending,
-  onRequestSuspend
-}: DoctorScheduleTabProps) {
+export function DoctorScheduleTab({ schedulesData, isError, onRetry, isAddingQuota, onAddQuota, isSuspending, onRequestSuspend }: DoctorScheduleTabProps) {
   const rows = asArray(schedulesData)
   if (isError) {
     return <ErrorState title="出诊排班加载失败" onRetry={onRetry} />

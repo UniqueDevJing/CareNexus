@@ -11,15 +11,7 @@ export interface DoctorAgentTasksPanelProps {
   onResolve: (task: Row) => void
 }
 
-export function DoctorAgentTasksPanel({
-  tasksData,
-  isLoading,
-  isError,
-  error,
-  onRetry,
-  isResolving,
-  onResolve
-}: DoctorAgentTasksPanelProps) {
+export function DoctorAgentTasksPanel({ tasksData, isLoading, isError, error, onRetry, isResolving, onResolve }: DoctorAgentTasksPanelProps) {
   const tasks = asArray(tasksData)
   return (
     <Panel>
