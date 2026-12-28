@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Calendar, CheckCircle2, ClipboardList, FileCheck2, FlaskConical, Pill, Search, Sparkles, Stethoscope } from 'lucide-react'
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { isAgentTask, isMedicalRecord, isRegistration, isSlot, parseList, parseOne } from '../lib/dto'
@@ -27,6 +26,9 @@ import {
   Textarea
 } from '../components/ui/primitives'
 import { EvidencePanel } from './EvidencePanel'
+import { DoctorAgentTasksPanel } from './doctor/DoctorAgentTasksPanel'
+import { DoctorScheduleTab } from './doctor/DoctorScheduleTab'
+import { DoctorToolLatencyPanel } from './doctor/DoctorToolLatencyPanel'
 import { cn } from '../lib/cn'
 
 /**
@@ -480,38 +482,15 @@ export function DoctorWorkstation() {
             </div>
           </Panel>
 
-          <Panel>
-            <PanelHeader title="AI 接管待办任务" action={<Badge tone="ai">{agentTasks.isError ? '加载失败' : asArray(agentTasks.data).length}</Badge>} />
-            <div className="space-y-2 p-3">
-              {agentTasks.isLoading ? (
-                <LoadingState />
-              ) : agentTasks.isError ? (
-                <ErrorState
-                  title="接管任务加载失败"
-                  description={agentTasks.error instanceof Error ? agentTasks.error.message : undefined}
-                  onRetry={() => void agentTasks.refetch()}
-                />
-              ) : asArray(agentTasks.data).length === 0 ? (
-                <div className="text-center text-[11px] text-ink-tertiary py-3">暂无待处理协同任务</div>
-              ) : (
-                asArray(agentTasks.data).map(t => (
-                  <div key={asNumber(t.task_id)} className="rounded border border-line bg-raised p-2.5 text-xs space-y-1.5">
-                    <div className="font-medium text-ink">{asText(t.title ?? t.task_type, '未命名协同任务')}</div>
-                    <div className="text-[11px] text-ink-tertiary">{asText(t.description ?? t.detail ?? t.payload_json, '任务详情未填写')}</div>
-                    <Button
-                      size="xs"
-                      variant="primary"
-                      disabled={!asNumber(t.suggestion_id)}
-                      loading={resolveTask.isPending}
-                      onClick={() => resolveTask.mutate(t)}
-                    >
-                      {asNumber(t.red_flag) === 1 ? '升级急诊处置' : '确认接管'}
-                    </Button>
-                  </div>
-                ))
-              )}
-            </div>
-          </Panel>
+          <DoctorAgentTasksPanel
+            tasksData={agentTasks.data}
+            isLoading={agentTasks.isLoading}
+            isError={agentTasks.isError}
+            error={agentTasks.error}
+            onRetry={() => void agentTasks.refetch()}
+            isResolving={resolveTask.isPending}
+            onResolve={task => resolveTask.mutate(task)}
+          />
         </aside>
 
         {/* 中栏：结构化病历 / 检查与处方 / 我的排班 */}
@@ -787,35 +766,15 @@ export function DoctorWorkstation() {
               </TabsContent>
 
               <TabsContent value="schedule" className="p-4 space-y-2">
-                {schedules.isError ? (
-                  <ErrorState title="出诊排班加载失败" onRetry={() => void schedules.refetch()} />
-                ) : asArray(schedules.data).length === 0 ? (
-                  <EmptyState title="未来 7 日暂无个人排班" />
-                ) : (
-                  asArray(schedules.data).map(s => {
-                    const sid = asNumber(s.id)
-                    return (
-                      <div key={sid} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3 text-xs">
-                        <div>
-                          <div className="font-semibold text-ink">
-                            {asText(s.work_date)} {asText(s.period)} · {asText(s.department_name)}
-                          </div>
-                          <div className="text-[11px] text-ink-tertiary tabular-nums">
-                            余号 {asText(s.remain_num)} / 总额度 {asText(s.total_num)} · 状态 {humanStatus(asText(s.status))}
-                          </div>
-                        </div>
-                        <div className="flex gap-1.5">
-                          <Button size="xs" loading={addQuota.isPending} onClick={() => addQuota.mutate(sid)}>
-                            加号 +2
-                          </Button>
-                          <Button size="xs" variant="caution" loading={suspendSchedule.isPending} onClick={() => setPendingSuspend(s)}>
-                            停诊/恢复
-                          </Button>
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
+                <DoctorScheduleTab
+                  schedulesData={schedules.data}
+                  isError={schedules.isError}
+                  onRetry={() => void schedules.refetch()}
+                  isAddingQuota={addQuota.isPending}
+                  onAddQuota={sid => addQuota.mutate(sid)}
+                  isSuspending={suspendSchedule.isPending}
+                  onRequestSuspend={s => setPendingSuspend(s)}
+                />
               </TabsContent>
 
               {!['emr', 'orders', 'schedule'].includes(centerTab) ? (
@@ -835,25 +794,7 @@ export function DoctorWorkstation() {
             <EvidencePanel view={evidence.data} scope="CLINICAL" citations={evidence.data?.citations} title="AI Copilot 循证依据" />
           )}
 
-          {chartData.length > 0 ? (
-            <Panel>
-              <PanelHeader title="工具调用耗时分布（ms）" />
-              <div
-                className="h-44 p-3"
-                role="img"
-                aria-label={`工具调用耗时分布柱状图，共 ${chartData.length} 个步骤：${chartData.map(d => `${d.name} ${d.ms} 毫秒`).join('，')}`}
-              >
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData}>
-                    <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                    <YAxis tick={{ fontSize: 10 }} width={35} />
-                    <Tooltip />
-                    <Bar dataKey="ms" fill="var(--agent)" radius={[3, 3, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Panel>
-          ) : null}
+          <DoctorToolLatencyPanel data={chartData} />
         </div>
       </div>
 
