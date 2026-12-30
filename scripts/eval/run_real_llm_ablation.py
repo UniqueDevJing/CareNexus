@@ -36,7 +36,7 @@ DEPT_NAME_TO_ID = {
     "内分泌科": 8, "内分泌": 8,
     "普外科": 9, "普通外科": 9, "外科": 9, "肛肠科": 9, "肛肠外科": 9, "结直肠外科": 9,
     "胃肠外科": 9, "肝胆外科": 9, "甲状腺外科": 9, "甲乳外科": 9, "乳腺外科": 9, "血管外科": 9,
-    "骨科": 6, "脊柱外科": 6, "关节外科": 6, "创伤骨科": 6, "运动医学": 6,
+    "脊柱外科": 6, "关节外科": 6, "创伤骨科": 6, "运动医学": 6,
     "耳鼻喉科": 10, "耳鼻咽喉科": 10, "五官科": 10,
     "妇产科": 11, "妇科": 11, "产科": 11,
     "皮肤科": 12,
@@ -389,12 +389,24 @@ def fmt_pct(hit: int, total: int) -> str:
     return "N/A" if total == 0 else f"{hit * 100.0 / total:.2f}% ({hit}/{total})"
 
 
+def _resolve_safe_path(raw: str, allowed_root: Path) -> Path:
+    root = allowed_root.resolve()
+    candidate = Path(raw).resolve()
+    if not candidate.is_relative_to(root):
+        raise ValueError(f"Path must stay within {root}: {candidate}")
+    return candidate
+
+
 def main():
+    eval_data_root = REPO_ROOT / "hospital-v2/src/main/resources/eval"
+    results_root = Path(__file__).resolve().parent / "results"
+    results_root.mkdir(parents=True, exist_ok=True)
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default=str(DEFAULT_CASES))
-    ap.add_argument("--limit", type=int, default=120)
+    ap.add_argument("--limit", type=int, default=240)
     ap.add_argument("--delay", type=float, default=0.15)
-    ap.add_argument("--out", default=str(Path(__file__).parent / "real_llm_ablation_v2_report.md"))
+    ap.add_argument("--out", default=str(results_root / "real_llm_ablation_v2_report.md"))
     args = ap.parse_args()
 
     api_key = os.environ.get("LLM_API_KEY", "").strip()
@@ -404,7 +416,9 @@ def main():
         print("ERROR: 请先设置环境变量 $env:LLM_API_KEY", file=sys.stderr)
         sys.exit(2)
 
-    cases = json.loads(Path(args.input).read_text(encoding="utf-8-sig"))[: args.limit]
+    input_path = _resolve_safe_path(args.input, eval_data_root)
+    out_path = _resolve_safe_path(args.out, results_root)
+    cases = json.loads(input_path.read_text(encoding="utf-8-sig"))[: args.limit]
     rf_rules = load_red_flags()
     segments = load_knowledge_segments()
     sdm = load_symptom_dept_map()
@@ -439,8 +453,8 @@ def main():
         )
 
     report = "\n".join(lines) + "\n"
-    Path(args.out).write_text(report, encoding="utf-8")
-    Path(args.out).with_suffix(".jsonl").write_text(
+    out_path.write_text(report, encoding="utf-8")
+    out_path.with_suffix(".jsonl").write_text(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in all_rows) + "\n", encoding="utf-8"
     )
     print("\n" + report)
