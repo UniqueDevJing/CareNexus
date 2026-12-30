@@ -51,12 +51,12 @@
 
 ## 项目状态
 
-以下实测锚定 `main@359e7d1`（2026-12-26）的 CI 运行与本地构建；数字随提交变化，引用时请连同提交号。
+以下实测锚定 `main@f28a626`（2026-12-30）的 CI 运行与本地构建；数字随提交变化，引用时请连同提交号。
 
 | 维度 | 当前实测 |
 | --- | --- |
-| **后端测试** | **232 用例 / 0 失败**；`mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截、120 条合成评测基准与消融实验；CI 带隔离 MySQL 服务运行 |
-| **120 条基准与消融实验** | **离线 Mock 基准 100% 闭环**；覆盖 13 科室、24 红旗、20 阴性陷阱、14 人群边界与 10 注入样本，详情见 [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
+| **后端测试** | **243 用例 / 0 失败**；`mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截、患者证据服务端脱敏、Embedding 版本化、120 条离线消融基准；CI 带隔离 MySQL 服务运行 |
+| **120/240 条基准与消融实验** | 离线确定性 120 条基准 + 真实 `qwen-flash` / `qwen-plus` 240 条双模型消融（运行器与汇总 JSON 已入库 `scripts/eval/`），详情见 [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
 | **前端单测与构建** | **Vitest 通过**；`npm run build` 全链路通过（`TOKEN_GUARD:0` → 领域自检 13/13 → 契约 7/7 → `tsc -b` → Vite） |
 | **E2E 与无障碍** | **46 用例**（45 通过 + 1 个移动端条件跳过）：`console.spec.ts` 5 + `a11y.spec.ts` 18，× desktop / mobile；axe WCAG 2.1 AA 覆盖 **18 个工作面 + 登录页** |
 | **六端主题与登录体验** | **6 套差异化 WCAG AA 角色渐变主题** + 患者端固定顶栏/右栏与独立消息滚动（含 `回到最新` 按钮与角色头像）+ **4 套可切换艺术壁纸登录门户** |
@@ -268,8 +268,17 @@ node scripts/seed-demo-data.mjs --bulk   # 再加 10 个演示患者，让候诊
 - **测试计划与基线：** [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md)
 - **工程复盘与项目亮点：** [JOB_PORTFOLIO.md](JOB_PORTFOLIO.md)
 - **医学知识来源声明（15 份官方指南 / 13 科室）：** [MEDICAL_KNOWLEDGE_SOURCES.md](MEDICAL_KNOWLEDGE_SOURCES.md)
-- **消融实验与 120 条基准报告：** [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md)
+- **消融实验与 120/240 条基准报告：** [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) · [scripts/eval/README.md](scripts/eval/README.md)
 - **部署指南（production / validation 分离与 HTTPS 清单）：** [deploy/部署指南.md](deploy/部署指南.md)
+
+**部署拓扑约束（单实例验证架构）：**
+
+当前后端为**单实例**部署设计，以下进程内状态尚未外部化；若后续扩展为多实例横向扩容，需先迁移至 Redis / 共享中间件：
+
+1. 接口限流计数与登录防爆破计数；
+2. 防重放 nonce / 幂等短期缓存；
+3. 异步评测与后台临时任务状态；
+4. 进程内 HNSW / 倒排向量索引热刷新通知（需引入 Redis Pub/Sub 或统一向量库）。
 
 **数据与安全约束：**
 

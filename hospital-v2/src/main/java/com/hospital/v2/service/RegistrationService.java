@@ -12,7 +12,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 预约挂号：乐观锁扣减号源 + 不可重复预约 + 标记分诊命中。 */
+/** 预约挂号：悲观锁（SELECT ... FOR UPDATE）扣减号源 + 不可重复预约 + 标记分诊命中。 */
 @Service
 public class RegistrationService {
     private final Db db;
