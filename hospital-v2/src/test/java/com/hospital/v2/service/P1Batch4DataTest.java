@@ -26,13 +26,13 @@ class P1Batch4DataTest {
                 (Number)
                         db.queryOne("SELECT COUNT(*) AS c FROM schema_migration", Map.of())
                                 .get("c");
-        assertEquals(7, count.intValue(), "七条迁移应全部记录");
+        assertEquals(8, count.intValue(), "八条迁移应全部记录");
         migrations.run(null); // 二次启动幂等：不重复执行、不报错
         Number after =
                 (Number)
                         db.queryOne("SELECT COUNT(*) AS c FROM schema_migration", Map.of())
                                 .get("c");
-        assertEquals(7, after.intValue());
+        assertEquals(8, after.intValue());
     }
 
     @Test
