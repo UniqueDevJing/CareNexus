@@ -155,6 +155,8 @@ CREATE TABLE knowledge_segment (
     base_id       BIGINT       NOT NULL,
     content       TEXT         NOT NULL,
     embedding     TEXT         COMMENT 'JSON 数组，维度=embedding-dim',
+    embedding_model VARCHAR(64) COMMENT '生成该向量使用的模型名，用于版本校验避免空间混算',
+    embedding_dim   INT         COMMENT '向量维度，用于切换模型时触发重算',
     vector_status  VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|READY',
     section_ref   VARCHAR(255),
     page_ref      VARCHAR(64),

@@ -4,16 +4,14 @@ import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.dao.Db;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
-import org.springframework.stereotype.Component;
-
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.stereotype.Component;
 
 /**
- * 统一 Embedding 出口（支持运行时从 ai_model_config 动态刷新配置）。
- * - 配置 LLM_API_KEY 且 mode=real：调用 OpenAI 兼容向量模型（如 text-embedding-v3）。
- * - 否则：本地哈希词向量降级（维度一致，仅用于本地零依赖验证余弦检索）。
+ * 统一 Embedding 出口（支持运行时从 ai_model_config 动态刷新配置）。 - 配置 LLM_API_KEY 且 mode=real：调用 OpenAI 兼容向量模型（如
+ * text-embedding-v3）。 - 否则：本地哈希词向量降级（维度一致，仅用于本地零依赖验证余弦检索）。
  */
 @Component
 public class EmbeddingGateway {
@@ -33,7 +31,9 @@ public class EmbeddingGateway {
     private boolean shouldUseReal() {
         String mode = props.getLlm().getMode();
         return "real".equalsIgnoreCase(mode)
-                || ("auto".equalsIgnoreCase(mode) && props.getLlm().getApiKey() != null && !props.getLlm().getApiKey().isBlank());
+                || ("auto".equalsIgnoreCase(mode)
+                        && props.getLlm().getApiKey() != null
+                        && !props.getLlm().getApiKey().isBlank());
     }
 
     public synchronized void refreshModelFromDatabase() {
@@ -45,29 +45,54 @@ public class EmbeddingGateway {
         }
         Map<String, Object> row = null;
         try {
-            row = db.queryOne("SELECT base_url, model FROM ai_model_config "
-                    + "WHERE purpose='EMBEDDING' AND enabled=1 ORDER BY sort, id LIMIT 1", Map.of());
+            row =
+                    db.queryOne(
+                            "SELECT base_url, model FROM ai_model_config "
+                                    + "WHERE purpose='EMBEDDING' AND enabled=1 ORDER BY sort, id LIMIT 1",
+                            Map.of());
         } catch (RuntimeException ignored) {
             // 启动极早期若表尚未就绪则回退到默认配置
         }
-        String baseUrl = row == null || row.get("base_url") == null || String.valueOf(row.get("base_url")).isBlank()
-                ? props.getLlm().getBaseUrl() : String.valueOf(row.get("base_url"));
-        String modelName = row == null || row.get("model") == null || String.valueOf(row.get("model")).isBlank()
-                ? props.getLlm().getEmbeddingModel() : String.valueOf(row.get("model"));
+        String baseUrl =
+                row == null
+                                || row.get("base_url") == null
+                                || String.valueOf(row.get("base_url")).isBlank()
+                        ? props.getLlm().getBaseUrl()
+                        : String.valueOf(row.get("base_url"));
+        String modelName =
+                row == null
+                                || row.get("model") == null
+                                || String.valueOf(row.get("model")).isBlank()
+                        ? props.getLlm().getEmbeddingModel()
+                        : String.valueOf(row.get("model"));
         String sig = baseUrl + "|" + modelName;
         if (sig.equals(modelSignature) && remote != null) return;
-        remote = OpenAiEmbeddingModel.builder()
-                .baseUrl(baseUrl)
-                .apiKey(props.getLlm().getApiKey())
-                .modelName(modelName)
-                .timeout(Duration.ofSeconds(10))
-                .build();
+        remote =
+                OpenAiEmbeddingModel.builder()
+                        .baseUrl(baseUrl)
+                        .apiKey(props.getLlm().getApiKey())
+                        .modelName(modelName)
+                        .timeout(Duration.ofSeconds(10))
+                        .build();
         activeModelName = modelName;
         modelSignature = sig;
     }
 
     private boolean useReal() {
         return shouldUseReal() && remote != null;
+    }
+
+    /** 当前实际生效的向量模型名（用于写入 knowledge_segment 做空间版本校验）。 */
+    public String activeModelName() {
+        refreshModelFromDatabase();
+        return activeModelName != null && !activeModelName.isBlank()
+                ? activeModelName
+                : "local-hash-" + props.getLlm().getEmbeddingDim();
+    }
+
+    /** 当前配置的向量维度。 */
+    public int activeDim() {
+        return props.getLlm().getEmbeddingDim();
     }
 
     public float[] embed(String text) {
@@ -85,16 +110,35 @@ public class EmbeddingGateway {
                 float[] v = resp.content().vector();
                 dev.langchain4j.model.output.TokenUsage tu = resp.tokenUsage();
                 int tokens = tu == null || tu.totalTokenCount() == null ? 0 : tu.totalTokenCount();
-                logUsage("embedding", activeModelName, tokens, 0,
-                        (int) (System.currentTimeMillis() - t0), true, null);
+                logUsage(
+                        "embedding",
+                        activeModelName,
+                        tokens,
+                        0,
+                        (int) (System.currentTimeMillis() - t0),
+                        true,
+                        null);
                 return v;
             }
             float[] v = localEmbed(text);
-            logUsage("embedding", "local-hash-" + props.getLlm().getEmbeddingDim(), 0, 0,
-                    (int) (System.currentTimeMillis() - t0), true, null);
+            logUsage(
+                    "embedding",
+                    "local-hash-" + props.getLlm().getEmbeddingDim(),
+                    0,
+                    0,
+                    (int) (System.currentTimeMillis() - t0),
+                    true,
+                    null);
             return v;
         } catch (Exception e) {
-            logUsage("embedding", activeModelName, 0, 0, (int) (System.currentTimeMillis() - t0), false, e.getMessage());
+            logUsage(
+                    "embedding",
+                    activeModelName,
+                    0,
+                    0,
+                    (int) (System.currentTimeMillis() - t0),
+                    false,
+                    e.getMessage());
             return shouldUseReal() ? null : localEmbed(text);
         }
     }
@@ -122,7 +166,8 @@ public class EmbeddingGateway {
         return h > Integer.MAX_VALUE ? (int) (h % Integer.MAX_VALUE) : (int) h;
     }
 
-    private void logUsage(String useCase, String model, int pt, int ct, int ms, boolean ok, String err) {
+    private void logUsage(
+            String useCase, String model, int pt, int ct, int ms, boolean ok, String err) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("use_case", useCase);
         m.put("model", model);
@@ -132,8 +177,10 @@ public class EmbeddingGateway {
         m.put("cost_ms", ms);
         m.put("success", ok ? 1 : 0);
         m.put("error_msg", err == null ? "" : (err.length() > 200 ? err.substring(0, 200) : err));
-        db.insert("INSERT INTO ai_usage_log (use_case, model, prompt_tokens, completion_tokens, total_tokens, cost_ms, success, error_msg) "
-                + "VALUES (:use_case,:model,:prompt_tokens,:completion_tokens,:total_tokens,:cost_ms,:success,:error_msg)", m);
+        db.insert(
+                "INSERT INTO ai_usage_log (use_case, model, prompt_tokens, completion_tokens, total_tokens, cost_ms, success, error_msg) "
+                        + "VALUES (:use_case,:model,:prompt_tokens,:completion_tokens,:total_tokens,:cost_ms,:success,:error_msg)",
+                m);
     }
 
     public static double cosine(float[] a, float[] b) {
