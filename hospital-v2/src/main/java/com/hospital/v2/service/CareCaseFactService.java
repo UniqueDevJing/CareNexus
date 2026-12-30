@@ -173,6 +173,7 @@ public class CareCaseFactService {
     }
 
     /** 多模态化验单 / 药盒图片分析入口：将识别出的关键指标或药物名称以 IMAGE_OCR 来源写入事实账本， 强制保持 EXTRACTED 待患者确认状态，不直接覆盖临床判断。 */
+    /** 资料备注文本摘要整理（当前仅处理用户提交的文本描述与文件名，暂不含图像 OCR 解析）。 */
     public Map<String, Object> analyzeAttachment(
             long episodeId, long patientId, String fileName, String note) {
         assertOwns(episodeId, patientId);
@@ -180,8 +181,8 @@ public class CareCaseFactService {
         String cleanName = fileName == null || fileName.isBlank() ? "就诊资料图片" : fileName.trim();
         String finding =
                 cleanNote.isBlank()
-                        ? "已上传资料（" + cleanName + "），待医生接诊时结合原图核对"
-                        : "资料识别摘要（" + cleanName + "）：" + cleanNote;
+                        ? "已登记资料（" + cleanName + "），当前仅支持文本摘要整理（暂不含图像 OCR），待医生接诊时结合原图核对"
+                        : "资料文本摘要（" + cleanName + "）：" + cleanNote;
         if (llm != null && llm.isReal() && !cleanNote.isBlank()) {
             String normalized =
                     llm.chatText(
