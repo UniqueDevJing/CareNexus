@@ -15,10 +15,10 @@ export default defineConfig({
         'src/lib/cn.ts',
         'src/app/evidence/normalize.ts',
         'src/app/evidence/roleScope.ts',
-        'src/domain/evidence/adapter.ts',
+        'src/domain/evidence/adapter.ts'
       ],
       // 范围已扩展至 evidence 核心纯函数模块；先保留保守基线阈值防止误卡迭代
-      thresholds: { lines: 75, functions: 78, branches: 62, statements: 70 },
-    },
-  },
+      thresholds: { lines: 75, functions: 78, branches: 62, statements: 70 }
+    }
+  }
 })

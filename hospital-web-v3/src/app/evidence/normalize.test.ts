@@ -20,15 +20,15 @@ describe('evidence projection and adapter', () => {
           inputJson: '{"q":"上腹痛"}',
           outputJson: '[{"title":"胃溃疡指南"}]',
           costMs: 120,
-          failed: false,
+          failed: false
         },
         {
           stepIndex: 2,
           toolCode: 'schedule_query',
           inputJson: '{"dept":"消化内科"}',
           costMs: 80,
-          failed: true,
-        },
+          failed: true
+        }
       ],
       citations: [
         {
@@ -36,9 +36,9 @@ describe('evidence projection and adapter', () => {
           organization: '示例医院',
           sectionRef: '2.1',
           score: 0.92,
-          excerpt: '关注Hp阳性与肿瘤风险',
-        },
-      ],
+          excerpt: '关注Hp阳性与肿瘤风险'
+        }
+      ]
     })
 
     const view = normalizeRun(dto, 'PATIENT', Date.parse('2026-12-30T10:01:00Z'))
@@ -59,7 +59,7 @@ describe('evidence projection and adapter', () => {
       status: 'SUCCESS',
       createTime: '2026-12-30T10:00:00Z',
       confidence: { redFlag: true, tool: true },
-      steps: [],
+      steps: []
     })
 
     expect(dto.updatedAt).toBe('')
@@ -80,9 +80,9 @@ describe('evidence projection and adapter', () => {
           toolCode: 'department_query',
           outputJson: '{"dept":"呼吸内科"}',
           costMs: 45,
-          failed: false,
-        },
-      ],
+          failed: false
+        }
+      ]
     })
 
     const view = normalizeRun(dto, 'CLINICAL', now)
