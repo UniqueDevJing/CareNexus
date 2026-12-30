@@ -87,7 +87,7 @@ public class PatientController {
         this.waitlist = waitlist;
     }
 
-    /** v3 患者证据：仅本人 run；service 不输出 thought 原文，前端再做 PATIENT 投影。 */
+    /** v3 患者证据：仅本人 run；服务端已完成患者视角脱敏投影（剥离原始 tool JSON 与疾病推断词）。 */
     @GetMapping("/runs/{runId}/evidence")
     public Result<?> runEvidence(
             @PathVariable long runId,
@@ -99,7 +99,7 @@ public class PatientController {
                         "SELECT id FROM agent_run WHERE id=:id AND patient_id=:pid",
                         Map.of("id", runId, "pid", own));
         if (owned == null) return Result.fail(403, "无权访问该运行记录");
-        return Result.ok(evidenceService.evidence(runId));
+        return Result.ok(evidenceService.evidenceForPatient(runId));
     }
 
     @PostMapping("/session")
