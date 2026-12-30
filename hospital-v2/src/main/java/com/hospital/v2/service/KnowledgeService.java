@@ -364,22 +364,51 @@ public class KnowledgeService {
         return chunks;
     }
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(KnowledgeService.class);
+
     private void embedSegment(long segId, String content) {
-        float[] v = embed.embed(content);
+        float[] v = embed.embedOrNull(content);
+        if (v == null || v.length == 0) {
+            log.warn("skip embedding segment {}: embedding gateway returned null/empty", segId);
+            return;
+        }
         Map<String, Object> u = new LinkedHashMap<>();
         u.put("emb", EmbeddingGateway.toJson(v));
+        u.put("model", embed.activeModelName());
+        u.put("dim", v.length);
         u.put("id", segId);
         db.update(
-                "UPDATE knowledge_segment SET embedding=:emb, vector_status='READY' WHERE id=:id",
+                "UPDATE knowledge_segment SET embedding=:emb, embedding_model=:model, embedding_dim=:dim, vector_status='READY' WHERE id=:id",
                 u);
     }
 
     public void embedPending() {
+        String model = embed.activeModelName();
+        int dim = embed.activeDim();
         List<Map<String, Object>> pending =
                 db.query(
-                        "SELECT id, doc_id, content FROM knowledge_segment WHERE vector_status='PENDING'",
-                        Map.of());
+                        "SELECT id, doc_id, content, embedding_model, embedding_dim FROM knowledge_segment "
+                                + "WHERE vector_status='PENDING' "
+                                + "OR embedding_model IS NULL OR embedding_model <> :model "
+                                + "OR embedding_dim IS NULL OR embedding_dim <> :dim",
+                        Map.of("model", model, "dim", dim));
         if (pending.isEmpty()) return;
+        long staleCount =
+                pending.stream()
+                        .filter(
+                                row ->
+                                        row.get("embedding_model") != null
+                                                && !model.equals(
+                                                        String.valueOf(row.get("embedding_model"))))
+                        .count();
+        if (staleCount > 0) {
+            log.info(
+                    "detected {} knowledge segments with mismatched embedding_model, re-embedding to {} (dim={})",
+                    staleCount,
+                    model,
+                    dim);
+        }
         Set<Long> docIds = new java.util.HashSet<>();
         for (Map<String, Object> row : pending) {
             embedSegment(((Number) row.get("id")).longValue(), (String) row.get("content"));
@@ -490,7 +519,15 @@ public class KnowledgeService {
             if (out.size() >= k) break;
             if (sc.vecSim() >= th || sc.kwScore() > 0) {
                 Map<String, Object> item = new LinkedHashMap<>(sc.seg().metadata());
-                item.put("score", Math.round(sc.vecSim() * 1000.0) / 1000.0);
+                double vecRounded = Math.round(sc.vecSim() * 1000.0) / 1000.0;
+                double kwRounded = Math.round(sc.kwScore() * 1000.0) / 1000.0;
+                double rrfRounded =
+                        Math.round(rrf.getOrDefault(sc.seg().id(), 0.0) * 1_000_000.0)
+                                / 1_000_000.0;
+                item.put("score", vecRounded);
+                item.put("vecSim", vecRounded);
+                item.put("kwScore", kwRounded);
+                item.put("rrfScore", rrfRounded);
                 item.put("clinical_use", "DECISION_SUPPORT_ONLY");
                 item.put("source_notice", "来源摘要不能替代医生诊断、检查或处方；遇到危险信号应立即线下就医。");
                 out.add(item);

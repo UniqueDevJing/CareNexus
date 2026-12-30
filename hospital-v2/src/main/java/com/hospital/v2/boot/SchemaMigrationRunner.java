@@ -74,7 +74,11 @@ public final class SchemaMigrationRunner implements ApplicationRunner {
                                 "候补活动唯一性（患者+科室+日期+时段）",
                                 this::waitlistActiveUniqueness),
                         new Migration(
-                                "20261216.03", "挂号支付窗口独立计时起点", this::registrationPaymentStart));
+                                "20261216.03", "挂号支付窗口独立计时起点", this::registrationPaymentStart),
+                        new Migration(
+                                "20261230.01",
+                                "knowledge_segment 向量模型与维度版本化",
+                                this::knowledgeSegmentEmbeddingVersion));
         try (Connection c = dataSource.getConnection()) {
             ensureMigrationTable(c);
             List<String> failures = new ArrayList<>();
@@ -500,6 +504,19 @@ public final class SchemaMigrationRunner implements ApplicationRunner {
             st.execute(sql);
         } catch (SQLException e) {
             log.warn("widen {}.{} failed: {}", table, column, e.getMessage());
+        }
+    }
+
+    // ---------- 20261230.01 knowledge_segment 向量模型与维度版本化 ----------
+    private void knowledgeSegmentEmbeddingVersion(Connection c) throws Exception {
+        if (!tableExists(c, "knowledge_segment")) return;
+        try (Statement st = c.createStatement()) {
+            if (!columnExists(c, "knowledge_segment", "embedding_model")) {
+                st.execute("ALTER TABLE knowledge_segment ADD COLUMN embedding_model VARCHAR(64)");
+            }
+            if (!columnExists(c, "knowledge_segment", "embedding_dim")) {
+                st.execute("ALTER TABLE knowledge_segment ADD COLUMN embedding_dim INT");
+            }
         }
     }
 
