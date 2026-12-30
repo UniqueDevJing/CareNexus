@@ -89,9 +89,12 @@ def load_symptom_dept_map() -> list[tuple[str, int, int]]:
     seen: set[tuple[str, int]] = set()
     if DATA_SQL.exists():
         sql = DATA_SQL.read_text(encoding="utf-8-sig")
-        block = re.search(r"INSERT INTO symptom_department_map.*?VALUES\s*(.*?);", sql, flags=re.DOTALL)
-        if block:
-            for m in re.finditer(r"\(\s*'([^']+)',\s*(\d+),\s*(\d+)\s*\)", block.group(1)):
+        start = sql.find("INSERT INTO symptom_department_map")
+        val_idx = sql.find("VALUES", start) if start >= 0 else -1
+        end_idx = sql.find(";", val_idx) if val_idx >= 0 else -1
+        if val_idx >= 0 and end_idx > val_idx:
+            block = sql[val_idx + len("VALUES") : end_idx]
+            for m in re.finditer(r"\(\s*'([^']+)',\s*(\d+),\s*(\d+)\s*\)", block):
                 key = (m.group(1), int(m.group(2)))
                 if key not in seen:
                     seen.add(key)
@@ -225,7 +228,11 @@ def call_openai_compat(base_url: str, api_key: str, model: str, system: str, use
 
 
 def parse_json_reply(text: str) -> dict:
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.IGNORECASE | re.MULTILINE)
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?", "", cleaned, count=1, flags=re.IGNORECASE).strip()
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3].strip()
     m = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
     if not m:
         return {"department_id": -1, "red_flag": 0, "can_register": False}
