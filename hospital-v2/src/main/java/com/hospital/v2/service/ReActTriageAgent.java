@@ -425,20 +425,6 @@ public class ReActTriageAgent {
     }
 
     private PrefetchedContext prefetchContext(Long sessionId, Long patientId, String complaint) {
-        // 知识检索可能涉及远程 Embedding，放入虚拟线程异步执行；档案与事实读取极快且需共享当前事务上下文。
-        CompletableFuture<List<Map<String, Object>>> knowledgeFuture =
-                CompletableFuture.supplyAsync(
-                        () -> {
-                            if (knowledge == null || complaint == null || complaint.isBlank())
-                                return List.of();
-                            try {
-                                return knowledge.retrieve(complaint, null, 3);
-                            } catch (RuntimeException ignored) {
-                                return List.of();
-                            }
-                        },
-                        VIRTUAL_EXECUTOR);
-
         Map<String, Object> profile = Map.of();
         if (patientId != null && patientId > 0) {
             Map<String, Object> row =
@@ -448,6 +434,24 @@ public class ReActTriageAgent {
                             Map.of("id", patientId));
             if (row != null) profile = row;
         }
+        final Map<String, Object> profileSnapshot = profile;
+
+        // 知识检索可能涉及远程 Embedding，放入虚拟线程异步执行；多取候选再按患者人群过滤，避免成人召回儿童指南。
+        CompletableFuture<List<Map<String, Object>>> knowledgeFuture =
+                CompletableFuture.supplyAsync(
+                        () -> {
+                            if (knowledge == null || complaint == null || complaint.isBlank())
+                                return List.of();
+                            try {
+                                List<Map<String, Object>> candidates =
+                                        knowledge.retrieve(complaint, null, 8);
+                                return filterCitationsByPopulation(
+                                        candidates, profileSnapshot, complaint, 3);
+                            } catch (RuntimeException ignored) {
+                                return List.of();
+                            }
+                        },
+                        VIRTUAL_EXECUTOR);
 
         String factContext = "";
         if (facts != null && sessionId != null) {
@@ -682,10 +686,10 @@ public class ReActTriageAgent {
                             + (0.35 * conf);
             calibratedConf = Math.round(Math.max(0.0, Math.min(0.98, score)) * 100.0) / 100.0;
         }
-        // confidence 统一为校准分（证据强度），落库与响应同口径；模型原始分单列 raw_confidence 留痕。
+        // confidence 为规则与证据加权的启发式综合分（非 ECE/Brier 校准后的后验概率）；模型原始分单列 raw_confidence 留痕。
         suggestion.put("confidence", calibratedConf);
         suggestion.put("raw_confidence", conf);
-        suggestion.put("confidence_basis", "CALIBRATED_EVIDENCE");
+        suggestion.put("confidence_basis", "EVIDENCE_WEIGHTED_HEURISTIC");
         suggestion.put("red_flag", redFlag ? 1 : 0);
         suggestion.put("red_flag_level", redFlagMatch == null ? null : redFlagMatch.level());
         suggestion.put("red_flag_advice", redFlagMatch == null ? "" : redFlagMatch.advice());
@@ -894,6 +898,48 @@ public class ReActTriageAgent {
      * <p>所以规则没命中时，模型理由里断言危急征象的句子整句去掉； 去干净后如果什么都不剩，换成一句只陈述事实的话，不给前端留空白。 具体过滤规则与测试见 {@link
      * CriticalClaimGuard}。
      */
+    private static final java.util.regex.Pattern PEDIATRIC_DOC_PATTERN =
+            java.util.regex.Pattern.compile("(儿童|小儿|婴幼儿|新生儿|儿科|患儿)");
+
+    private static final java.util.regex.Pattern PEDIATRIC_COMPLAINT_PATTERN =
+            java.util.regex.Pattern.compile("(孩子|小孩|宝宝|儿童|小儿|婴儿|幼儿|新生儿|男孩|女孩)");
+    private static final java.util.regex.Pattern OBGYN_DOC_PATTERN =
+            java.util.regex.Pattern.compile("(妊娠|孕妇|孕期|产后|妇科|产科)");
+
+    /** 按患者年龄/性别过滤明显不匹配的指南引用（如成人主诉剔除儿童指南），保留兜底以防全空。 */
+    static List<Map<String, Object>> filterCitationsByPopulation(
+            List<Map<String, Object>> candidates,
+            Map<String, Object> profile,
+            String complaint,
+            int limit) {
+        if (candidates == null || candidates.isEmpty()) return List.of();
+        Integer age = null;
+        if (profile != null && profile.get("age") instanceof Number n) age = n.intValue();
+        String gender =
+                profile == null || profile.get("gender") == null
+                        ? ""
+                        : String.valueOf(profile.get("gender")).trim();
+        boolean isAdult = age != null && age >= 18;
+        boolean mentionsChild =
+                complaint != null && PEDIATRIC_COMPLAINT_PATTERN.matcher(complaint).find();
+        boolean isMale = "男".equals(gender) || "M".equalsIgnoreCase(gender);
+
+        List<Map<String, Object>> matched = new ArrayList<>();
+        for (Map<String, Object> hit : candidates) {
+            String title = String.valueOf(hit.getOrDefault("title", ""));
+            boolean isPediatricDoc = PEDIATRIC_DOC_PATTERN.matcher(title).find();
+            boolean isObgynDoc = OBGYN_DOC_PATTERN.matcher(title).find();
+            if (isAdult && !mentionsChild && isPediatricDoc) continue;
+            if (isMale && isObgynDoc) continue;
+            matched.add(hit);
+            if (matched.size() >= limit) break;
+        }
+        if (matched.isEmpty()) {
+            return candidates.subList(0, Math.min(limit, candidates.size()));
+        }
+        return matched;
+    }
+
     private String sanitizeReason(String reason, boolean redFlag, String deptName) {
         return CriticalClaimGuard.sanitize(reason, redFlag, deptName);
     }

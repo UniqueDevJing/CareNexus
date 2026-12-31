@@ -304,6 +304,9 @@ public class AgentEvidenceService {
                                 "excerpt",
                                 excerpt.length() > 160 ? excerpt.substring(0, 160) : excerpt);
                     if (hit.get("score") != null) item.put("score", hit.get("score"));
+                    if (hit.get("rrfScore") != null) item.put("rrfScore", hit.get("rrfScore"));
+                    if (hit.get("vecSim") != null) item.put("vecSim", hit.get("vecSim"));
+                    if (hit.get("kwScore") != null) item.put("kwScore", hit.get("kwScore"));
                     list.add(item);
                     if (list.size() >= 4) return list;
                 }
