@@ -75,7 +75,7 @@ class P1Batch2ClinicalTest {
         double responded = ((Number) res.suggestion().get("confidence")).doubleValue();
         assertEquals(responded, stored, 0.0001, "落库与响应必须同为校准分");
         assertNotNull(row.get("raw_confidence"), "模型原始分单列留痕");
-        assertEquals("CALIBRATED_EVIDENCE", res.suggestion().get("confidence_basis"));
+        assertEquals("EVIDENCE_WEIGHTED_HEURISTIC", res.suggestion().get("confidence_basis"));
     }
 
     @Test

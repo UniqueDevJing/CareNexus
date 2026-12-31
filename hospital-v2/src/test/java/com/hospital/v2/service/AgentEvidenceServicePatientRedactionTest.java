@@ -44,7 +44,7 @@ class AgentEvidenceServicePatientRedactionTest {
 
         String rawRagOutput =
                 "[{\"title\":\"消化性溃疡诊疗指南\",\"content\":\"胃溃疡伴Hp阳性患者建议消化内科评估，排查肿瘤风险\","
-                        + "\"source_organization\":\"示例医院\",\"section_ref\":\"3.2\",\"score\":0.91}]";
+                        + "\"source_organization\":\"示例医院\",\"section_ref\":\"3.2\",\"score\":0.91,\"rrfScore\":0.032787,\"vecSim\":0.91,\"kwScore\":1.5}]";
         when(db.query(contains("FROM agent_step"), anyMap()))
                 .thenReturn(
                         List.of(
@@ -137,6 +137,9 @@ class AgentEvidenceServicePatientRedactionTest {
         assertEquals("示例医院", cits.get(0).get("organization"));
         assertEquals("3.2", cits.get(0).get("sectionRef"));
         assertEquals(0.91, cits.get(0).get("score"));
+        assertEquals(0.032787, cits.get(0).get("rrfScore"));
+        assertEquals(0.91, cits.get(0).get("vecSim"));
+        assertEquals(1.5, cits.get(0).get("kwScore"));
     }
 
     @Test
