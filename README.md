@@ -51,11 +51,11 @@
 
 ## 项目状态
 
-以下实测锚定 `main@f28a626`（2026-12-30）的 CI 运行与本地构建；数字随提交变化，引用时请连同提交号。
+以下实测锚定 `main@1bfdb3d`（2026-12-31）的 CI 运行与本地构建；数字随提交变化，引用时请连同提交号。
 
 | 维度 | 当前实测 |
 | --- | --- |
-| **后端测试** | **243 用例 / 0 失败**；`mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权拦截、患者证据服务端脱敏、Embedding 版本化、120 条离线消融基准；CI 带隔离 MySQL 服务运行 |
+| **后端测试** | **251 用例 / 0 失败**；`mvn test` 覆盖悲观锁扣号、事务回滚、对象级越权矩阵、患者证据服务端脱敏、Embedding 版本化、登录退避锁定、否定/条件/第三人称边界与 120 条离线消融基准；CI 带隔离 MySQL 服务运行 |
 | **120/240 条基准与消融实验** | 离线确定性 120 条基准 + 真实 `qwen-flash` / `qwen-plus` 240 条双模型消融（运行器与汇总 JSON 已入库 `scripts/eval/`），详情见 [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
 | **前端单测与构建** | **Vitest 通过**；`npm run build` 全链路通过（`TOKEN_GUARD:0` → 领域自检 13/13 → 契约 7/7 → `tsc -b` → Vite） |
 | **E2E 与无障碍** | **46 用例**（45 通过 + 1 个移动端条件跳过）：`console.spec.ts` 5 + `a11y.spec.ts` 18，× desktop / mobile；axe WCAG 2.1 AA 覆盖 **18 个工作面 + 登录页** |
