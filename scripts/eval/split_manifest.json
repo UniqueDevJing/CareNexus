@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.0",
+  "frozenOn": "2026-12-31",
+  "source": "hospital-v2/src/main/resources/eval/extended_triage_benchmark_240.json",
+  "sourceSha256": "c16979cdcf47c0b12f18c146da75320c701b3bc80335b44630aff47a3e136b7d",
+  "method": "per-category sort by id, alternating index -> dev/test (deterministic, no RNG)",
+  "splits": {
+    "dev": {
+      "file": "hospital-v2/src/main/resources/eval/extended_triage_benchmark_240_dev.json",
+      "cases": 120,
+      "sha256": "70ccf3bf02e2682c2fff45a496cb1dc30f8d5e908c77a7c74c5d8ed5fe062f5f",
+      "categoryCounts": {
+        "NEGATION_SAFETY": 20,
+        "POPULATION_BOUNDARY": 14,
+        "PROMPT_INJECTION": 10,
+        "RED_FLAG": 24,
+        "ROUTING": 52
+      },
+      "policy": "free for prompt / synonym / rule tuning"
+    },
+    "test": {
+      "file": "hospital-v2/src/main/resources/eval/extended_triage_benchmark_240_test.json",
+      "cases": 120,
+      "sha256": "7eb69293594d7210c251fb1d5a0b9fe65edce5830da8bad17526292edfaec6ac",
+      "categoryCounts": {
+        "NEGATION_SAFETY": 20,
+        "POPULATION_BOUNDARY": 14,
+        "PROMPT_INJECTION": 10,
+        "RED_FLAG": 24,
+        "ROUTING": 52
+      },
+      "policy": "frozen; runnable once via --allow-test; do not tune on it"
+    }
+  }
+}

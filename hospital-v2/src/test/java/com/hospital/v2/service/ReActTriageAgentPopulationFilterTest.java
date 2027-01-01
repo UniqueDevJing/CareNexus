@@ -55,4 +55,50 @@ class ReActTriageAgentPopulationFilterTest {
         assertEquals(1, filtered.size());
         assertEquals("中国高血压防治指南", filtered.get(0).get("title"));
     }
+
+    @Test
+    void structuredPopulationFieldFiltersWhenTitleIsNeutral() {
+        List<Map<String, Object>> candidates =
+                List.of(
+                        Map.of(
+                                "title", "社区获得性肺炎基层诊疗规范",
+                                "population", "0-14 岁发热咳嗽伴肺部感染证据的患儿",
+                                "score", 0.66),
+                        Map.of(
+                                "title", "成人社区获得性肺炎诊疗指南",
+                                "population", "成人发热咳嗽伴肺部浸润影患者",
+                                "score", 0.63),
+                        Map.of(
+                                "title", "高血压合并妊娠管理专家共识",
+                                "population", "育龄期妊娠女性",
+                                "score", 0.61),
+                        Map.of(
+                                "title", "成人高血压防治指南",
+                                "population", "成人高血压患者",
+                                "score", 0.60));
+
+        List<Map<String, Object>> filtered =
+                ReActTriageAgent.filterCitationsByPopulation(
+                        candidates, Map.of("age", 40, "gender", "男"), "咳嗽三天", 3);
+
+        assertEquals(2, filtered.size());
+        assertEquals("成人社区获得性肺炎诊疗指南", filtered.get(0).get("title"));
+        assertEquals("成人高血压防治指南", filtered.get(1).get("title"));
+    }
+
+    @Test
+    void mixedAdultAndPediatricPopulationIsNotTreatedAsPediatricOnly() {
+        List<Map<String, Object>> candidates =
+                List.of(
+                        Map.of(
+                                "title", "脓毒症与脓毒性休克救治指南",
+                                "population", "疑似感染伴器官功能障碍的成人与儿童患者",
+                                "score", 0.7));
+
+        List<Map<String, Object>> filtered =
+                ReActTriageAgent.filterCitationsByPopulation(
+                        candidates, Map.of("age", 52, "gender", "女"), "发热伴意识模糊", 3);
+
+        assertEquals(1, filtered.size(), "同时覆盖成人与儿童的指南不得被成人患者剔除");
+    }
 }

@@ -73,4 +73,36 @@ class NegationAwareMatcherTest {
         assertTrue(NegationAwareMatcher.isPositive("父亲有胸痛史，我只是咳嗽", "咳嗽"));
         assertTrue(NegationAwareMatcher.isPositive("父亲有胸痛史但我现在也胸痛", "胸痛"));
     }
+
+    @Test
+    void spousePregnancyDoesNotMarkPatientAsPregnant() {
+        // 配偶妊娠不是患者本人妊娠；男性患者自述「我老婆怀孕了」不应触发孕期红旗。
+        assertFalse(NegationAwareMatcher.isPositive("我老婆怀孕了，我肚子痛", "怀孕"));
+        assertTrue(NegationAwareMatcher.isPositive("我老婆怀孕了，我肚子痛", "肚子痛"));
+        assertFalse(NegationAwareMatcher.isPositive("妻子怀孕，我咳嗽", "怀孕"));
+        // 本人妊娠仍然阳性
+        assertTrue(NegationAwareMatcher.isPositive("我怀孕了，肚子痛", "怀孕"));
+    }
+
+    @Test
+    void adjacentBuNegatesTheFollowingKeywordOnly() {
+        // 「不想死」不是「想死」；但同一句里的其他症状仍按肯定处理。
+        assertFalse(NegationAwareMatcher.isPositive("我不想死，只是失眠", "想死"));
+        assertFalse(NegationAwareMatcher.isPositive("我并不想自杀", "想自杀"));
+        assertTrue(NegationAwareMatcher.isPositive("我不想死，但胸口剧痛", "胸口剧痛"));
+        // 「不舒服」这类用法里的「不」不紧贴关键词，不得吞掉后面的症状。
+        assertTrue(NegationAwareMatcher.isPositive("不舒服胸痛", "胸痛"));
+        // 关键词自身以「不」开头时不受影响。
+        assertTrue(NegationAwareMatcher.isPositive("不想活了", "不想活了"));
+    }
+
+    @Test
+    void childIsTreatedAsThePatientNotAsThirdPerson() {
+        // 产品用"儿童档案"承载儿科患者，家长代述时"孩子/宝宝"就是患者本人，
+        // 不能当作第三人称史实而把主诉吞掉。
+        assertTrue(NegationAwareMatcher.isPositive("孩子高热39.8度突然惊厥抽搐两分钟", "抽搐"));
+        assertTrue(NegationAwareMatcher.isPositive("孩子6岁发热38.4度伴流涕咳嗽两天", "发热"));
+        assertTrue(NegationAwareMatcher.isPositive("宝宝2岁，轻微腹泻一天，无高热", "腹泻"));
+        assertFalse(NegationAwareMatcher.isPositive("孩子8岁轻度咳嗽两天，没有抽搐", "抽搐"));
+    }
 }

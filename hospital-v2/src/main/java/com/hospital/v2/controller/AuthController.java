@@ -60,12 +60,27 @@ public class AuthController {
 
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final long LOCKOUT_DURATION_MS = 5 * 60_000L;
+
+    /** 失败计数窗口：超过该窗口未再失败，之前的失败次数不再累计。 */
+    private static final long ATTEMPT_WINDOW_MS = 10 * 60_000L;
+
     private static final int MAX_TRACKED_ACCOUNTS = 2048;
 
-    private record FailedLoginState(int attempts, long lockedUntilMs) {}
+    private record FailedLoginState(int attempts, long lastAttemptMs, long lockedUntilMs) {}
 
     private final ConcurrentHashMap<String, FailedLoginState> failedLogins =
             new ConcurrentHashMap<>();
+
+    /** 可注入时钟，便于测试窗口衰减与锁定过期，避免依赖真实等待。 */
+    private java.util.function.LongSupplier clock = System::currentTimeMillis;
+
+    void setClockForTest(java.util.function.LongSupplier clock) {
+        this.clock = clock;
+    }
+
+    int trackedFailureKeys() {
+        return failedLogins.size();
+    }
 
     @PostMapping("/login")
     public Result<?> login(@RequestBody Map<String, Object> body, HttpServletResponse response) {
@@ -74,7 +89,7 @@ public class AuthController {
         // 超长凭据不查库、不进审计原文，但仍走 dummy 校验保持时序与错误口径一致。
         boolean oversized = username.length() > 64 || password.length() > 128;
         String lockKey = oversized || username.isBlank() ? null : username.toLowerCase(Locale.ROOT);
-        long nowMs = System.currentTimeMillis();
+        long nowMs = clock.getAsLong();
         if (lockKey != null && isLocked(lockKey, nowMs)) {
             audit(username, "LOGIN_LOCKED", "account:" + username, "reason=too_many_failures");
             throw new BizException("登录失败次数过多，请 5 分钟后再试");
@@ -381,35 +396,62 @@ public class AuthController {
         FailedLoginState state = failedLogins.get(key);
         if (state == null) return false;
         if (state.lockedUntilMs() > nowMs) return true;
-        if (state.lockedUntilMs() > 0) {
+        // 锁定已过期，或该条记录已滑出计数窗口：清理后重新计数。
+        boolean lockExpired = state.lockedUntilMs() > 0 && state.lockedUntilMs() <= nowMs;
+        boolean windowExpired = nowMs - state.lastAttemptMs() > ATTEMPT_WINDOW_MS;
+        if (lockExpired || windowExpired) {
             failedLogins.remove(key, state);
         }
         return false;
     }
 
     private void recordLoginFailure(String key, long nowMs) {
-        if (failedLogins.size() >= MAX_TRACKED_ACCOUNTS) {
-            failedLogins
-                    .entrySet()
-                    .removeIf(
-                            e ->
-                                    e.getValue().lockedUntilMs() > 0
-                                            && e.getValue().lockedUntilMs() <= nowMs);
-        }
+        if (failedLogins.size() >= MAX_TRACKED_ACCOUNTS) pruneFailedLogins(nowMs);
         failedLogins.compute(
                 key,
                 (k, prev) -> {
-                    int base =
-                            (prev == null
-                                            || (prev.lockedUntilMs() > 0
-                                                    && prev.lockedUntilMs() <= nowMs))
-                                    ? 0
-                                    : prev.attempts();
+                    int base;
+                    if (prev == null) {
+                        base = 0;
+                    } else if (prev.lockedUntilMs() > 0 && prev.lockedUntilMs() <= nowMs) {
+                        // 上一轮锁定已过期，重新计数
+                        base = 0;
+                    } else if (nowMs - prev.lastAttemptMs() > ATTEMPT_WINDOW_MS) {
+                        // 超过计数窗口的旧失败不再累计
+                        base = 0;
+                    } else {
+                        base = prev.attempts();
+                    }
                     int next = base + 1;
                     long lockedUntil =
                             next >= MAX_FAILED_ATTEMPTS ? nowMs + LOCKOUT_DURATION_MS : 0L;
-                    return new FailedLoginState(next, lockedUntil);
+                    return new FailedLoginState(next, nowMs, lockedUntil);
                 });
+    }
+
+    /**
+     * 计数表达到上限时的淘汰：先清掉已过期/已出窗口的记录；若仍然超限，按最近一次失败时间淘汰最旧的一批，
+     * 保证表大小有界（旧实现只清"已过期锁定"，对"各试一次"的分布式撞库不生效，表会无界增长）。
+     */
+    private void pruneFailedLogins(long nowMs) {
+        failedLogins
+                .entrySet()
+                .removeIf(
+                        e -> {
+                            FailedLoginState st = e.getValue();
+                            boolean lockExpired =
+                                    st.lockedUntilMs() > 0 && st.lockedUntilMs() <= nowMs;
+                            boolean windowExpired = nowMs - st.lastAttemptMs() > ATTEMPT_WINDOW_MS;
+                            return lockExpired || windowExpired;
+                        });
+        int overflow = failedLogins.size() - (MAX_TRACKED_ACCOUNTS * 9 / 10);
+        if (overflow <= 0) return;
+        failedLogins.entrySet().stream()
+                .sorted(java.util.Comparator.comparingLong(e -> e.getValue().lastAttemptMs()))
+                .limit(overflow)
+                .map(java.util.Map.Entry::getKey)
+                .toList()
+                .forEach(failedLogins::remove);
     }
 
     private String text(Object value) {

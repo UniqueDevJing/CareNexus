@@ -51,11 +51,11 @@ An end-to-end outpatient workspace connecting patient pre-triage, evidence-groun
 
 ## Project status
 
-Measured on `main@359e7d1` (2026-12-26) from CI runs and local build output; numbers move with commits — quote the commit alongside them.
+Measured on main after the QA remediation merge (2026-12-31) from CI runs and local build output; numbers move with commits — quote the commit alongside them.
 
 | Area | Current status |
 | --- | --- |
-| **Backend tests** | **232 tests / 0 failures** (`mvn test`, including isolated MySQL in CI); covers `FOR UPDATE` slot locking, transaction rollback, object-level authorization, 120-case synthetic benchmark & ablation experiment |
+| **Backend tests** | **287 tests / 0 failures** (61 test classes, 7 MySQL-group tests skipped locally); `mvn test` (including isolated MySQL in CI) covers `FOR UPDATE` slot locking, transaction rollback, full 156-endpoint × 7-role RBAC matrix, cross-patient object-level IDOR (evidence / triage suggestion / registration), server-side patient evidence whitelist projection, embedding-space versioning, bounded login-window lockout, pre-triage safety gate alignment with the red-flag rule table (self-harm vs somatic crisis copy, pregnancy-preparation and past-history scope), negation edge cases, and the 120-case offline ablation |
 | **120-case benchmark & ablation** | **100% deterministic offline loop** across 13 departments (24 red flags, 20 negation traps, 14 population bounds, 10 prompt injections); see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
 | **Frontend tests & build** | **Vitest passing**; `npm run build` passes (`TOKEN_GUARD:0` → domain self-check 13/13 → contract 7/7 → `tsc -b` → Vite) |
 | **E2E & accessibility** | **46 cases** (45 passed + 1 mobile-conditional skip): `console.spec.ts` 5 + `a11y.spec.ts` 18 × desktop / mobile; axe WCAG 2.1 AA on **18 workstation tabs + login** |
@@ -63,9 +63,9 @@ Measured on `main@359e7d1` (2026-12-26) from CI runs and local build output; num
 | **Coverage gates** | Backend JaCoCo + frontend Vitest coverage reports archived by CI |
 | **Code & security gates** | Spotless (ratchet on changed Java), Biome lint + format on changed files, CodeQL (Java + TypeScript), Gitleaks, SonarCloud Code Analysis, public-copy README guard |
 | **Knowledge & clinical baseline** | **38 catalog docs / 110 RAG segments / 24 red-flag rules / 125 symptom maps / 25 doctors** across all 13 departments (summaries & links only; default `SOURCE_VERIFIED`) |
-| **Dual-model real-LLM ablation** | Aligned 240-case runs on both `qwen-flash` and `qwen-plus` (24 red flags / 110 RAG segments): false-emergency rate **26.2%/5.5–7.9% → 0.0%**, injection defense **5–10% → 100%**, population guard **71.4–85.7% → 96.4–100%**, RAG coverage **98.0%**, **-11.4% / -11.6% tokens** vs RAG-only; see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
+| **Ablation status (2026-12-31 review)** | Offline 120-case run is citable (`summary_offline120.json`, written by the test itself). The 240 cases are now split into frozen dev/test (120 each, `split_manifest.json`); the real-LLM runner is product-in-the-loop (group C calls the running backend over HTTP). The 2026-12-27 dual-model numbers are **void** (the C group measured a Python re-implementation, and the two model rows came from different data states) and are archived in `summary_legacy_real_llm_2026-12-27.json`; re-run with your own `LLM_API_KEY` |
 | **Security checks** | 401 / 403 / 405 / 429 covered; object-level ownership checks; AES-256-GCM encryption; deterministic prompt-injection guard forcing manual review |
-| **Recent changes** | PR #53–#66: role gradient themes & 4-wallpaper login · 120-case benchmark · real `qwen-flash` 3-group ablation · 32 docs/98 segments catalog · guardrails |
+| **Recent changes** | PR #53–#68: role gradient themes & 4-wallpaper login · 240-case benchmark · catalog 38 docs/110 segments · 2026-12-31 review round: whitelist patient projection, embedding-space gate, product-in-the-loop eval runner with frozen dev/test split, login lockout, three new negation classes |
 
 ## Demo video & UI
 
@@ -163,7 +163,7 @@ Open `http://localhost:8080/CareNexus/` (seeded demo data + offline mock LLM by 
 ```bash
 # Backend (port 18092, H2 by default)
 cd hospital-v2
-mvn test              # 222 tests / 43 classes on main@751455a
+mvn test              # 287 tests / 61 classes
 mvn spring-boot:run
 
 # Frontend (port 5194)

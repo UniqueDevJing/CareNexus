@@ -211,6 +211,15 @@ public class CareEpisodeService {
      */
     @Transactional
     public boolean onCrisisSignal(long sessionId, String signalSummary) {
+        boolean selfHarm =
+                signalSummary != null
+                        && signalSummary.matches(".*(自杀|不想活|想死|活不下去|割腕|跳楼|上吊|轻生|自残|伤害自己).*");
+        return onCrisisSignal(sessionId, signalSummary, selfHarm);
+    }
+
+    /** 危机接管闭环（带信号分类）：自伤/自杀提示 120 + 心理援助热线 12356；躯体红旗只提示 120/急诊， 避免给卒中、大出血等急症患者混入心理援助话术而稀释急救指令。 */
+    @Transactional
+    public boolean onCrisisSignal(long sessionId, String signalSummary, boolean selfHarm) {
         String summary =
                 signalSummary == null || signalSummary.isBlank()
                         ? "危机信号"
@@ -264,7 +273,9 @@ public class CareEpisodeService {
                 "预问诊命中危机信号（"
                         + summary
                         + "），请立即联系患者、评估安全并接管处置；"
-                        + "患者端已提示拨打 120 / 心理援助热线 12356 并锁定会话。";
+                        + (selfHarm
+                                ? "患者端已提示拨打 120 / 心理援助热线 12356 并锁定会话。"
+                                : "患者端已提示立即拨打 120 / 前往急诊并锁定会话。");
         if (EMERGENCY_GUIDANCE.equals(status)) {
             appendEvent(
                     episodeId,

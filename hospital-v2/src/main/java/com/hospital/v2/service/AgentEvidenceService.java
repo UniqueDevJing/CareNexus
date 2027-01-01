@@ -5,7 +5,6 @@ import com.hospital.v2.common.JsonUtils;
 import com.hospital.v2.dao.Db;
 import java.sql.Timestamp;
 import java.util.*;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 /**
@@ -16,7 +15,11 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class AgentEvidenceService {
-    private static final Pattern PATIENT_DISEASE_PATTERN = Pattern.compile("(癌|肿瘤|溃疡|炎症|综合征|Hp阳性)");
+    private static final String PATIENT_EMERGENCY_ACTION =
+            "您的情况可能存在需要立即处理的危险信号，请立即前往急诊科就诊或拨打 120，不要自行驾车前往。";
+    private static final String PATIENT_CARE_ACTION_TEMPLATE = "建议前往「%s」门诊就诊；请按预约时段到院，具体诊疗以医生面诊为准。";
+    private static final String PATIENT_FALLBACK_ACTION = "暂未匹配到明确科室，建议到门诊服务台由工作人员协助分诊。";
+    private static final String PATIENT_CITATION_TITLE = "院内循证知识库";
 
     private final Db db;
 
@@ -24,13 +27,30 @@ public class AgentEvidenceService {
         this.db = db;
     }
 
-    /** 患者视角证据投影：服务端剥离工具原始入参/出参、失败工具步骤与疾病推断词。 */
-    @SuppressWarnings("unchecked")
+    /**
+     * 患者视角证据投影。
+     *
+     * <p>采用"白名单字段 + 合成话术"而非"黑名单剔词"：模型生成的自由文本（reason / 指南原文摘录）天然带有诊断性表述，
+     * 用词表去删必然漏词，因此患者端根本不接收这些字段，改为由结构化字段合成不含疾病名的就诊指引。 新增字段默认不下发， 避免未来加字段时静默泄漏。
+     */
     public Map<String, Object> evidenceForPatient(long runId) {
         Map<String, Object> full = evidence(runId);
         if (full == null) return null;
 
-        Map<String, Object> projected = new LinkedHashMap<>(full);
+        Map<String, Object> projected = new LinkedHashMap<>();
+        for (String key :
+                List.of(
+                        "runId",
+                        "status",
+                        "updatedAt",
+                        "departmentName",
+                        "canRegister",
+                        "redFlag",
+                        "urgencyLevel",
+                        "needsConfirmation",
+                        "confidence")) {
+            if (full.containsKey(key)) projected.put(key, full.get(key));
+        }
 
         Object rawSteps = full.get("steps");
         if (rawSteps instanceof List<?> stepList) {
@@ -51,25 +71,23 @@ public class AgentEvidenceService {
             projected.put("steps", safeSteps);
         }
 
-        if (full.get("departmentName") instanceof String dept) {
-            projected.put("departmentName", sanitizeForPatient(dept));
-        }
-        if (full.get("nextAction") instanceof String action) {
-            projected.put("nextAction", sanitizeForPatient(action));
-        }
+        projected.put(
+                "nextAction",
+                patientActionText(
+                        Boolean.TRUE.equals(full.get("redFlag")),
+                        full.get("departmentName") instanceof String dept ? dept : null));
 
         Object rawCitations = full.get("citations");
         if (rawCitations instanceof List<?> citList) {
             List<Map<String, Object>> safeCits = new ArrayList<>();
             for (Object item : citList) {
                 if (!(item instanceof Map<?, ?> c)) continue;
-                Map<String, Object> sc = new LinkedHashMap<>((Map<String, Object>) c);
-                if (sc.get("title") instanceof String t) {
-                    sc.put("title", sanitizeForPatient(t));
-                }
-                if (sc.get("excerpt") instanceof String ex) {
-                    sc.put("excerpt", sanitizeForPatient(ex));
-                }
+                Map<String, Object> sc = new LinkedHashMap<>();
+                // 患者端只保留"依据来源可核验"这一层，不下发指南标题与正文摘录
+                sc.put("title", PATIENT_CITATION_TITLE);
+                if (c.get("organization") instanceof String org) sc.put("organization", org);
+                if (c.get("sectionRef") instanceof String sec) sc.put("sectionRef", sec);
+                if (c.get("score") != null) sc.put("score", c.get("score"));
                 safeCits.add(sc);
             }
             projected.put("citations", safeCits);
@@ -78,9 +96,13 @@ public class AgentEvidenceService {
         return projected;
     }
 
-    static String sanitizeForPatient(String value) {
-        if (value == null || value.isEmpty()) return value;
-        return PATIENT_DISEASE_PATTERN.matcher(value).replaceAll("相关疾病");
+    /** 患者端就诊指引：只由"是否红旗 + 目标科室"两个结构化字段合成，不含任何诊断性表述。 */
+    static String patientActionText(boolean redFlag, String departmentName) {
+        if (redFlag) return PATIENT_EMERGENCY_ACTION;
+        if (departmentName != null && !departmentName.isBlank()) {
+            return String.format(PATIENT_CARE_ACTION_TEMPLATE, departmentName);
+        }
+        return PATIENT_FALLBACK_ACTION;
     }
 
     public Map<String, Object> evidence(long runId) {

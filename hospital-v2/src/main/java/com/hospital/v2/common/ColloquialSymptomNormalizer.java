@@ -61,8 +61,10 @@ public final class ColloquialSymptomNormalizer {
         COLLOQUIAL_MAP.put("吞咽痛", List.of("咽喉痛"));
         COLLOQUIAL_MAP.put("皮下肿物", List.of("肿物", "普外科"));
         COLLOQUIAL_MAP.put("脂肪瘤", List.of("肿物", "普外科"));
-        COLLOQUIAL_MAP.put("肛裂", List.of("痔疮", "便血"));
-        COLLOQUIAL_MAP.put("肛周疼痛", List.of("痔疮", "便血"));
+        // 肛裂/肛周疼痛属于常见肛肠门诊问题，不能扩展成"便血"红旗：
+        // "大便后滴鲜血、怀疑痔疮肛裂"是典型良性表现，若映射为消化道大出血会误触发急诊危机流程。
+        COLLOQUIAL_MAP.put("肛裂", List.of("痔疮"));
+        COLLOQUIAL_MAP.put("肛周疼痛", List.of("痔疮"));
         COLLOQUIAL_MAP.put("拉稀", List.of("腹泻"));
         COLLOQUIAL_MAP.put("拉肚子", List.of("腹泻"));
         COLLOQUIAL_MAP.put("胃疼", List.of("腹痛", "反酸"));

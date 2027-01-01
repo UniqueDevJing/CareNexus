@@ -14,7 +14,7 @@ public final class NegationAwareMatcher {
             Pattern.compile("^\\s*(?:是|均|都)?(?:未见|未发现|已排除|排除|不存在|没有的?|并未出现)");
     private static final Pattern CONDITIONAL = Pattern.compile("(如果|假如|要是|万一|一旦|倘若|担心|害怕|假设|若)");
     private static final Pattern THIRD_PERSON =
-            Pattern.compile("(父亲|母亲|爸爸|妈妈|爷爷|奶奶|外公|外婆|家族|家人|家属|朋友|同事)");
+            Pattern.compile("(父亲|母亲|爸爸|妈妈|爷爷|奶奶|外公|外婆|家族|家人|家属|朋友|同事|妻子|丈夫|老婆|老公|媳妇|配偶|爱人)");
     private static final Pattern SELF_SUBJECT = Pattern.compile("(我|本人|患者|自己)");
     private static final Pattern CONTRAST = Pattern.compile("(但|但是|不过|而是|却)");
 
@@ -61,6 +61,11 @@ public final class NegationAwareMatcher {
         }
         String prefix = text.substring(startBoundary + 1, hit);
         String suffix = text.substring(end, endBoundary);
+
+        // 紧贴关键词的「不」：「我不想死」「并不想自杀」里的关键词不是肯定陈述。
+        // 只认紧邻前缀末尾（分句边界已截断），「不舒服，胸痛」里逗号后的胸痛不受影响；
+        // 关键词本身以「不」开头的（如「不想活了」）前缀为空，不受此规则影响。
+        if (prefix.stripTrailing().endsWith("不")) return true;
 
         // 后置否定：「胸痛已排除」「发热不存在」「呼吸困难是没有的」
         if (POST_NEGATION.matcher(suffix).find()) return true;

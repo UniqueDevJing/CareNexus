@@ -45,6 +45,7 @@ public class KnowledgeService {
             long baseId,
             Map<String, Object> metadata,
             float[] vector,
+            String embeddingModel,
             String contentLower,
             Set<String> terms) {}
 
@@ -72,6 +73,33 @@ public class KnowledgeService {
             addToIndex(built, toSegment(row));
         }
         this.indexState = built;
+        int mismatch = vectorSpaceMismatchCount();
+        if (mismatch > 0) {
+            log.warn(
+                    "{} knowledge segments carry a stale embedding_model (active={}); "
+                            + "they are excluded from vector ranking until re-embedded",
+                    mismatch,
+                    embed.activeModelName());
+        }
+    }
+
+    /** 片段向量是否与当前生效模型处于同一向量空间；模型缺失或不一致一律视为不可用。 */
+    private static boolean vectorUsable(CachedSegment seg, String activeModel) {
+        return seg.vector() != null
+                && seg.vector().length > 0
+                && seg.embeddingModel() != null
+                && seg.embeddingModel().equals(activeModel);
+    }
+
+    /** 当前索引中向量模型与生效模型不一致的片段数，供健康检查与运维告警使用。 */
+    public int vectorSpaceMismatchCount() {
+        IndexState state = ensureIndex();
+        String activeModel = embed.activeModelName();
+        int mismatch = 0;
+        for (CachedSegment seg : state.segments.values()) {
+            if (!vectorUsable(seg, activeModel)) mismatch++;
+        }
+        return mismatch;
     }
 
     private IndexState ensureIndex() {
@@ -84,7 +112,7 @@ public class KnowledgeService {
     }
 
     private static String eligibleSql(String docFilter) {
-        return "SELECT s.id, s.doc_id, s.base_id, s.content, s.embedding, s.section_ref, s.page_ref, "
+        return "SELECT s.id, s.doc_id, s.base_id, s.content, s.embedding, s.embedding_model, s.section_ref, s.page_ref, "
                 + "s.citation_key, s.safety_note, d.title source_title, d.source_type, d.authority_level, "
                 + "d.source_organization, d.source_url, d.source_doi, d.source_version, d.source_published_at, "
                 + "d.jurisdiction, d.population, d.evidence_grade, d.review_status, d.review_note, d.license_note "
@@ -109,6 +137,9 @@ public class KnowledgeService {
                 ((Number) row.get("base_id")).longValue(),
                 meta,
                 vec,
+                row.get("embedding_model") == null
+                        ? null
+                        : String.valueOf(row.get("embedding_model")),
                 lower,
                 Set.copyOf(extractTerms(lower)));
     }
@@ -417,12 +448,18 @@ public class KnowledgeService {
         docIds.forEach(this::refreshDocIndex);
     }
 
-    /** 混合检索：HNSW 向量近邻候选 + 倒排关键词候选，候选集内精确打分后 RRF 融合。 小语料精确扫描保召回；向量不可用（远程 embedding 失败）时纯关键词回退。 */
+    /**
+     * 混合检索：HNSW 向量近邻候选 + 倒排关键词候选，候选集内精确打分后 RRF 融合。 小语料精确扫描保召回；向量不可用（远程 embedding 失败）时纯关键词回退。
+     *
+     * <p>向量空间版本门禁：只有 {@code embedding_model} 与当前生效模型一致的片段参与余弦计算，避免"旧模型向量 ×
+     * 新模型查询向量"混算。模型不匹配的片段仍可被关键词命中，但向量分记 0，且不会进入向量排名。
+     */
     public List<Map<String, Object>> retrieve(String query, Long baseId, int topK) {
         IndexState state = ensureIndex();
         if (state.segments.isEmpty()) return List.of();
 
         float[] q = embed.embedOrNull(query == null ? "" : query);
+        String activeModel = embed.activeModelName();
         int requestedK = topK <= 0 ? props.getRag().getTopK() : topK;
         int k = Math.min(Math.max(requestedK, 1), MAX_RETRIEVE_TOP_K);
         List<String> terms = extractTerms(query);
@@ -435,6 +472,7 @@ public class KnowledgeService {
                 vectorHits =
                         state.segments.values().stream()
                                 .filter(seg -> baseId == null || seg.baseId() == baseId)
+                                .filter(seg -> vectorUsable(seg, activeModel))
                                 .map(
                                         seg ->
                                                 new HnswVectorIndex.Hit(
@@ -453,7 +491,8 @@ public class KnowledgeService {
                                 id -> {
                                     CachedSegment seg = state.segments.get(id);
                                     return seg != null
-                                            && (baseId == null || seg.baseId() == baseId);
+                                            && (baseId == null || seg.baseId() == baseId)
+                                            && vectorUsable(seg, activeModel);
                                 });
             }
         }
@@ -479,7 +518,10 @@ public class KnowledgeService {
             if (scoredById.containsKey(id)) continue;
             CachedSegment seg = state.segments.get(id);
             if (seg == null || (baseId != null && seg.baseId() != baseId)) continue;
-            double sim = q == null ? 0.0 : EmbeddingGateway.cosine(q, seg.vector());
+            double sim =
+                    (q == null || !vectorUsable(seg, activeModel))
+                            ? 0.0
+                            : EmbeddingGateway.cosine(q, seg.vector());
             scoredById.put(id, new Scored(seg, sim, keywordScore(seg.contentLower(), terms)));
         }
         if (scoredById.isEmpty()) return List.of();
