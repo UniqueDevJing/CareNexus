@@ -17,10 +17,8 @@ import org.springframework.stereotype.Service;
 public class AgentEvidenceService {
     private static final String PATIENT_EMERGENCY_ACTION =
             "您的情况可能存在需要立即处理的危险信号，请立即前往急诊科就诊或拨打 120，不要自行驾车前往。";
-    private static final String PATIENT_CARE_ACTION_TEMPLATE =
-            "建议前往「%s」门诊就诊；请按预约时段到院，具体诊疗以医生面诊为准。";
-    private static final String PATIENT_FALLBACK_ACTION =
-            "暂未匹配到明确科室，建议到门诊服务台由工作人员协助分诊。";
+    private static final String PATIENT_CARE_ACTION_TEMPLATE = "建议前往「%s」门诊就诊；请按预约时段到院，具体诊疗以医生面诊为准。";
+    private static final String PATIENT_FALLBACK_ACTION = "暂未匹配到明确科室，建议到门诊服务台由工作人员协助分诊。";
     private static final String PATIENT_CITATION_TITLE = "院内循证知识库";
 
     private final Db db;
@@ -33,8 +31,7 @@ public class AgentEvidenceService {
      * 患者视角证据投影。
      *
      * <p>采用"白名单字段 + 合成话术"而非"黑名单剔词"：模型生成的自由文本（reason / 指南原文摘录）天然带有诊断性表述，
-     * 用词表去删必然漏词，因此患者端根本不接收这些字段，改为由结构化字段合成不含疾病名的就诊指引。 新增字段默认不下发，
-     * 避免未来加字段时静默泄漏。
+     * 用词表去删必然漏词，因此患者端根本不接收这些字段，改为由结构化字段合成不含疾病名的就诊指引。 新增字段默认不下发， 避免未来加字段时静默泄漏。
      */
     public Map<String, Object> evidenceForPatient(long runId) {
         Map<String, Object> full = evidence(runId);

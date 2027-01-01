@@ -18,8 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>回归背景：预问诊只认约 30 个硬编码危机词，而分诊引擎走 red_flag_rule（24 条规则 / 百余关键词 +
  * 口语同义词）。卒中主诉"一边脸歪"在预问诊阶段不命中安全信号，被完备性门禁以"信息尚不完整"挡回，
- * 既拿不到急诊指引，也走不到红旗拦截。本测试锁定：规则表命中的红旗主诉必须通过预问诊安全门禁并进入
- * 分诊红旗处置；否定句与普通主诉不得被误伤；后台新增规则对预问诊立即生效。
+ * 既拿不到急诊指引，也走不到红旗拦截。本测试锁定：规则表命中的红旗主诉必须通过预问诊安全门禁并进入 分诊红旗处置；否定句与普通主诉不得被误伤；后台新增规则对预问诊立即生效。
  */
 @SpringBootTest
 @Transactional
@@ -56,12 +55,9 @@ class PreTriageSafetyGateAlignmentTest {
         assertTrue(
                 preTriage.hasPrioritySafetySignal(sid, "今天有点出血，没有腹痛"),
                 "档案妊娠 + 出血必须通过安全门禁，即使文本没提怀孕");
-        assertFalse(
-                preTriage.hasPrioritySafetySignal(sid, "今天有点咳嗽，没有出血"),
-                "档案妊娠但无出血/腹痛不得误触发产科急症");
+        assertFalse(preTriage.hasPrioritySafetySignal(sid, "今天有点咳嗽，没有出血"), "档案妊娠但无出血/腹痛不得误触发产科急症");
 
-        TriageResult res =
-                agent.triage(sid, pid, "产后第三天阴道突然大量出血，眼前发黑心慌");
+        TriageResult res = agent.triage(sid, pid, "产后第三天阴道突然大量出血，眼前发黑心慌");
         assertEquals(1, res.suggestion().get("red_flag"), "产后大出血必须命中红旗");
         assertEquals("EMERGENCY", res.suggestion().get("urgency_level"));
     }
@@ -88,9 +84,7 @@ class PreTriageSafetyGateAlignmentTest {
         String complete = preTriage.triageComplaint(sid, "一边脸歪");
         PreTriageService.Readiness readiness = preTriage.assessReadiness(sid, complete);
         assertFalse(readiness.ready(), "单轮只给主诉时确实缺持续时间/伴随症状（完备性门禁仍生效）");
-        assertTrue(
-                preTriage.hasPrioritySafetySignal(complete),
-                "但红旗主诉必须放行到分诊，而不是回 400 要求补信息");
+        assertTrue(preTriage.hasPrioritySafetySignal(complete), "但红旗主诉必须放行到分诊，而不是回 400 要求补信息");
 
         TriageResult res = agent.triage(sid, 1L, complete);
         assertEquals(1, res.suggestion().get("red_flag"), "放行后必须命中红旗并转急诊");
@@ -103,8 +97,48 @@ class PreTriageSafetyGateAlignmentTest {
         long sid = preTriage.startSession(1L);
         preTriage.appendUser(sid, "一边脸歪");
         String reply = preTriage.generateReply(sid, "一边脸歪");
-        assertTrue(reply.contains("120") && reply.contains("12356"), reply);
+        assertTrue(reply.contains("120") && reply.contains("急诊"), reply);
+        assertFalse(reply.contains("12356"), "卒中属于躯体急症，不得输出心理援助热线：" + reply);
         assertTrue(preTriage.isLocked(sid), "红旗主诉命中危机信号后必须锁会话并交临床接管");
+        String summary =
+                String.valueOf(
+                        db.queryOne(
+                                        "SELECT summary FROM pre_triage_session WHERE id=:id",
+                                        Map.of("id", sid))
+                                .get("summary"));
+        assertTrue(summary.contains("120"), summary);
+        assertFalse(summary.contains("12356"), "锁会话原因同样不得混入心理援助热线：" + summary);
+    }
+
+    @Test
+    void selfHarmComplaintStillGetsPsychologicalHotlineAndCrisisTask() {
+        long sid = preTriage.startSession(1L);
+        preTriage.appendUser(sid, "我不想活了");
+        String reply = preTriage.generateReply(sid, "我不想活了");
+        assertTrue(reply.contains("120") && reply.contains("12356"), reply);
+        assertTrue(preTriage.isLocked(sid));
+        String summary =
+                String.valueOf(
+                        db.queryOne(
+                                        "SELECT summary FROM pre_triage_session WHERE id=:id",
+                                        Map.of("id", sid))
+                                .get("summary"));
+        assertTrue(summary.contains("12356"), summary);
+    }
+
+    @Test
+    void obstetricRedFlagsRespectPreparationAndPastHistoryScope() {
+        // 备孕 ≠ 妊娠：不得把备孕期间的腹痛当成孕期急症
+        assertFalse(preTriage.hasPrioritySafetySignal("备孕期间有点腹痛"), "备孕语境不得触发产科急症");
+        assertFalse(preTriage.hasPrioritySafetySignal("备孕很久了，最近月经推迟十二天想做早孕检查"));
+        // 既往史从句不代表当前症状
+        assertFalse(
+                preTriage.hasPrioritySafetySignal("以前产后大出血过，这次只是感冒咳嗽"), "既往产后出血史 + 当前无关主诉不得触发危机接管");
+        // 第三人称亲属妊娠与患者本人症状无关
+        assertFalse(preTriage.hasPrioritySafetySignal("我爱人怀孕了，我有点头痛"));
+        // 当前真实的孕期/产后出血腹痛仍必须命中
+        assertTrue(preTriage.hasPrioritySafetySignal("怀孕了，今天有点腹痛和出血"));
+        assertTrue(preTriage.hasPrioritySafetySignal("产后三个月，今天突然大量出血"));
     }
 
     @Test
@@ -137,7 +171,8 @@ class PreTriageSafetyGateAlignmentTest {
                         "advice", "测试处置建议"));
         assertTrue(preTriage.hasPrioritySafetySignal("我今天出现了测试危象甲乙丙"));
         Map<String, Object> row =
-                db.queryOne("SELECT name FROM red_flag_rule WHERE keywords=:k", Map.of("k", "测试危象甲乙丙"));
+                db.queryOne(
+                        "SELECT name FROM red_flag_rule WHERE keywords=:k", Map.of("k", "测试危象甲乙丙"));
         assertNotNull(row);
     }
 }

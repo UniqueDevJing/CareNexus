@@ -60,6 +60,7 @@ public class AuthController {
 
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final long LOCKOUT_DURATION_MS = 5 * 60_000L;
+
     /** 失败计数窗口：超过该窗口未再失败，之前的失败次数不再累计。 */
     private static final long ATTEMPT_WINDOW_MS = 10 * 60_000L;
 
@@ -422,7 +423,8 @@ public class AuthController {
                         base = prev.attempts();
                     }
                     int next = base + 1;
-                    long lockedUntil = next >= MAX_FAILED_ATTEMPTS ? nowMs + LOCKOUT_DURATION_MS : 0L;
+                    long lockedUntil =
+                            next >= MAX_FAILED_ATTEMPTS ? nowMs + LOCKOUT_DURATION_MS : 0L;
                     return new FailedLoginState(next, nowMs, lockedUntil);
                 });
     }
@@ -437,7 +439,8 @@ public class AuthController {
                 .removeIf(
                         e -> {
                             FailedLoginState st = e.getValue();
-                            boolean lockExpired = st.lockedUntilMs() > 0 && st.lockedUntilMs() <= nowMs;
+                            boolean lockExpired =
+                                    st.lockedUntilMs() > 0 && st.lockedUntilMs() <= nowMs;
                             boolean windowExpired = nowMs - st.lastAttemptMs() > ATTEMPT_WINDOW_MS;
                             return lockExpired || windowExpired;
                         });

@@ -50,6 +50,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class ControllerRbacFullMatrixTest {
 
     @Autowired MockMvc mvc;
+
     @Autowired
     @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping mapping;
@@ -77,10 +78,8 @@ class ControllerRbacFullMatrixTest {
                     "/api/health");
 
     /**
-     * 矩阵不直接调用的端点：
-     * - /error 是 Spring Boot 默认错误转发端点，不属于业务面；
-     * - 认证类写端点会改变会话状态（logout 会递增 token_version，使本轮已签发的 token 失效；
-     *   change-password / register 会改库），由 AuthSecurityTest 等专项用例覆盖。
+     * 矩阵不直接调用的端点： - /error 是 Spring Boot 默认错误转发端点，不属于业务面； - 认证类写端点会改变会话状态（logout 会递增
+     * token_version，使本轮已签发的 token 失效； change-password / register 会改库），由 AuthSecurityTest 等专项用例覆盖。
      */
     private static final Set<String> EXCLUDED_PATHS =
             Set.of(
@@ -98,7 +97,8 @@ class ControllerRbacFullMatrixTest {
     @BeforeAll
     void collectEndpoints() throws Exception {
         Set<String> seen = new LinkedHashSet<>();
-        for (Map.Entry<RequestMappingInfo, HandlerMethod> e : mapping.getHandlerMethods().entrySet()) {
+        for (Map.Entry<RequestMappingInfo, HandlerMethod> e :
+                mapping.getHandlerMethods().entrySet()) {
             RequestMappingInfo info = e.getKey();
             Set<String> paths;
             if (info.getPathPatternsCondition() != null) {
@@ -162,7 +162,8 @@ class ControllerRbacFullMatrixTest {
                     : Set.of("admin", "ops_admin", "receptionist", "doctor");
         }
         if (path.startsWith("/api/admin/")) return Set.of("admin");
-        if (path.startsWith("/api/nurse/") || path.startsWith("/api/triage/")) return Set.of("nurse");
+        if (path.startsWith("/api/nurse/") || path.startsWith("/api/triage/"))
+            return Set.of("nurse");
         if (path.startsWith("/api/doctor/")) return Set.of("doctor", "admin");
         if (path.startsWith("/api/patient/")) return Set.of("patient", "admin");
         return ROLE_ACCOUNTS.keySet(); // /api/auth/** 等登录后可用
@@ -183,7 +184,8 @@ class ControllerRbacFullMatrixTest {
             if (PUBLIC_PATHS.contains(ep.path()) || EXCLUDED_PATHS.contains(ep.path())) continue;
             int status = mvc.perform(build(ep)).andReturn().getResponse().getStatus();
             // 未登录的写请求会先被 CSRF 过滤器拦成 403，读请求才走到 401；两者都是拒绝访问。
-            boolean denied = "GET".equals(ep.method()) ? status == 401 : (status == 401 || status == 403);
+            boolean denied =
+                    "GET".equals(ep.method()) ? status == 401 : (status == 401 || status == 403);
             if (!denied) leaks.add(ep.method() + " " + ep.path() + " -> " + status);
         }
         assertTrue(leaks.isEmpty(), "未登录未返回 401 的端点：" + leaks);
@@ -199,9 +201,12 @@ class ControllerRbacFullMatrixTest {
             for (Map.Entry<String, String> role : tokens.entrySet()) {
                 String token = role.getValue();
                 MvcResult res =
-                        mvc.perform(build(ep).header("Authorization", "Bearer " + token)).andReturn();
+                        mvc.perform(build(ep).header("Authorization", "Bearer " + token))
+                                .andReturn();
                 int status = res.getResponse().getStatus();
-                String body = res.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+                String body =
+                        res.getResponse()
+                                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
                 checked++;
                 if (status == 401) {
                     violations.add(
@@ -213,20 +218,36 @@ class ControllerRbacFullMatrixTest {
                                     + "] 已登录却 401 body="
                                     + body.substring(0, Math.min(120, body.length())));
                 } else if (status >= 500) {
-                    violations.add(ep.method() + " " + ep.path() + " [" + role.getKey() + "] 5xx=" + status);
+                    violations.add(
+                            ep.method()
+                                    + " "
+                                    + ep.path()
+                                    + " ["
+                                    + role.getKey()
+                                    + "] 5xx="
+                                    + status);
                 } else if (allowed.contains(role.getKey())
                         && status == 403
                         && body.contains("无权访问该角色资源")) {
                     // 只把"角色鉴权 403"判为违例；业务规则 403（如演示环境门禁）属于正常拒绝
-                    violations.add(ep.method() + " " + ep.path() + " [" + role.getKey() + "] 允许角色却被鉴权拒绝");
+                    violations.add(
+                            ep.method() + " " + ep.path() + " [" + role.getKey() + "] 允许角色却被鉴权拒绝");
                 } else if (!allowed.contains(role.getKey()) && status != 403) {
                     violations.add(
-                            ep.method() + " " + ep.path() + " [" + role.getKey() + "] 越权未被拦截，返回 " + status);
+                            ep.method()
+                                    + " "
+                                    + ep.path()
+                                    + " ["
+                                    + role.getKey()
+                                    + "] 越权未被拦截，返回 "
+                                    + status);
                 }
             }
         }
         assertNotEquals(0, checked);
-        assertTrue(violations.isEmpty(), "RBAC 矩阵违例（" + violations.size() + " 条）：\n" + String.join("\n", violations));
+        assertTrue(
+                violations.isEmpty(),
+                "RBAC 矩阵违例（" + violations.size() + " 条）：\n" + String.join("\n", violations));
     }
 
     @Test

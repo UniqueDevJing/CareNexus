@@ -98,7 +98,7 @@ public class PatientController {
                 db.queryOne(
                         "SELECT id FROM agent_run WHERE id=:id AND patient_id=:pid",
                         Map.of("id", runId, "pid", own));
-        if (owned == null) return Result.fail(403, "无权访问该运行记录");
+        if (owned == null) throw new BizException(403, "无权访问该运行记录");
         return Result.ok(evidenceService.evidenceForPatient(runId));
     }
 
@@ -440,7 +440,8 @@ public class PatientController {
         String completeComplaint = preTriage.triageComplaint(sessionId, complaint);
         PreTriageService.Readiness readiness =
                 preTriage.assessReadiness(sessionId, completeComplaint);
-        if (!readiness.ready() && !preTriage.hasPrioritySafetySignal(sessionId, completeComplaint)) {
+        if (!readiness.ready()
+                && !preTriage.hasPrioritySafetySignal(sessionId, completeComplaint)) {
             throw new BizException("信息尚不完整，请先补充：" + String.join("、", readiness.missing()));
         }
         TriageResult r = agent.triage(sessionId, ownPatientId, completeComplaint);

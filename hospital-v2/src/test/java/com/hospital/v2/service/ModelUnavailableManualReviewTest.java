@@ -21,10 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 模型服务不可用时的降级路径：不能向患者直接抛 503 且不留任何记录，
- * 必须生成一条 PENDING 的人工复核建议（不可挂号），同时红旗硬拦截仍然生效。
- */
+/** 模型服务不可用时的降级路径：不能向患者直接抛 503 且不留任何记录， 必须生成一条 PENDING 的人工复核建议（不可挂号），同时红旗硬拦截仍然生效。 */
 @SpringBootTest
 @Transactional
 class ModelUnavailableManualReviewTest {
@@ -57,14 +54,15 @@ class ModelUnavailableManualReviewTest {
         assertTrue(String.valueOf(res.suggestion().get("reason")).contains("模型服务暂不可用"));
 
         Map<String, Object> row =
-                db.queryOne("SELECT status, reason FROM triage_suggestion WHERE id=:id",
+                db.queryOne(
+                        "SELECT status, reason FROM triage_suggestion WHERE id=:id",
                         Map.of("id", ((Number) res.suggestion().get("suggestion_id")).longValue()));
         assertEquals("PENDING", row.get("status"), "必须落人工复核队列");
         assertTrue(String.valueOf(row.get("reason")).contains("模型服务暂不可用"));
         assertEquals(
                 "DONE",
-                db.queryOne("SELECT status FROM agent_run WHERE id=:id",
-                        Map.of("id", res.runId())).get("status"));
+                db.queryOne("SELECT status FROM agent_run WHERE id=:id", Map.of("id", res.runId()))
+                        .get("status"));
     }
 
     @Test

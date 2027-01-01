@@ -186,10 +186,7 @@ class KnowledgeEmbeddingVersioningTest {
                 ((Number) fresh.get("rrfScore")).doubleValue()
                         > ((Number) stale.get("rrfScore")).doubleValue(),
                 "同一向量空间内的片段 RRF 应高于旧向量片段");
-        assertEquals(
-                1L,
-                ((Number) hits.get(0).get("id")).longValue(),
-                "同一向量空间内的片段应排在旧向量片段之前");
+        assertEquals(1L, ((Number) hits.get(0).get("id")).longValue(), "同一向量空间内的片段应排在旧向量片段之前");
         assertEquals(1, service.vectorSpaceMismatchCount());
     }
 }

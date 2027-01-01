@@ -51,11 +51,11 @@ An end-to-end outpatient workspace connecting patient pre-triage, evidence-groun
 
 ## Project status
 
-Measured on `main@1bfdb3d` (2026-12-31) from CI runs and local build output; numbers move with commits — quote the commit alongside them.
+Measured on main after the QA remediation merge (2026-12-31) from CI runs and local build output; numbers move with commits — quote the commit alongside them.
 
 | Area | Current status |
 | --- | --- |
-| **Backend tests** | **276 tests / 0 failures** in the local remediation workspace (upstream `main@8ed7ca9`: 251 tests); `mvn test` (including isolated MySQL in CI) covers `FOR UPDATE` slot locking, transaction rollback, full 156-endpoint × 7-role RBAC matrix, server-side patient evidence whitelist projection, embedding-space versioning, bounded login-window lockout, pre-triage safety gate alignment with the red-flag rule table, negation edge cases, and the 120-case offline ablation |
+| **Backend tests** | **287 tests / 0 failures** (61 test classes, 7 MySQL-group tests skipped locally); `mvn test` (including isolated MySQL in CI) covers `FOR UPDATE` slot locking, transaction rollback, full 156-endpoint × 7-role RBAC matrix, cross-patient object-level IDOR (evidence / triage suggestion / registration), server-side patient evidence whitelist projection, embedding-space versioning, bounded login-window lockout, pre-triage safety gate alignment with the red-flag rule table (self-harm vs somatic crisis copy, pregnancy-preparation and past-history scope), negation edge cases, and the 120-case offline ablation |
 | **120-case benchmark & ablation** | **100% deterministic offline loop** across 13 departments (24 red flags, 20 negation traps, 14 population bounds, 10 prompt injections); see [docs/EVALUATION_ABLATION_REPORT.md](docs/EVALUATION_ABLATION_REPORT.md) |
 | **Frontend tests & build** | **Vitest passing**; `npm run build` passes (`TOKEN_GUARD:0` → domain self-check 13/13 → contract 7/7 → `tsc -b` → Vite) |
 | **E2E & accessibility** | **46 cases** (45 passed + 1 mobile-conditional skip): `console.spec.ts` 5 + `a11y.spec.ts` 18 × desktop / mobile; axe WCAG 2.1 AA on **18 workstation tabs + login** |
@@ -163,7 +163,7 @@ Open `http://localhost:8080/CareNexus/` (seeded demo data + offline mock LLM by 
 ```bash
 # Backend (port 18092, H2 by default)
 cd hospital-v2
-mvn test              # 251 tests on upstream main@8ed7ca9; 276 tests / 58 classes with local P0-P1 fixes
+mvn test              # 287 tests / 61 classes
 mvn spring-boot:run
 
 # Frontend (port 5194)

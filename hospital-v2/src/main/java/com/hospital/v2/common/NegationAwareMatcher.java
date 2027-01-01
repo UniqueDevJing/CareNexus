@@ -14,8 +14,7 @@ public final class NegationAwareMatcher {
             Pattern.compile("^\\s*(?:是|均|都)?(?:未见|未发现|已排除|排除|不存在|没有的?|并未出现)");
     private static final Pattern CONDITIONAL = Pattern.compile("(如果|假如|要是|万一|一旦|倘若|担心|害怕|假设|若)");
     private static final Pattern THIRD_PERSON =
-            Pattern.compile(
-                    "(父亲|母亲|爸爸|妈妈|爷爷|奶奶|外公|外婆|家族|家人|家属|朋友|同事|妻子|丈夫|老婆|老公|媳妇|配偶|爱人)");
+            Pattern.compile("(父亲|母亲|爸爸|妈妈|爷爷|奶奶|外公|外婆|家族|家人|家属|朋友|同事|妻子|丈夫|老婆|老公|媳妇|配偶|爱人)");
     private static final Pattern SELF_SUBJECT = Pattern.compile("(我|本人|患者|自己)");
     private static final Pattern CONTRAST = Pattern.compile("(但|但是|不过|而是|却)");
 

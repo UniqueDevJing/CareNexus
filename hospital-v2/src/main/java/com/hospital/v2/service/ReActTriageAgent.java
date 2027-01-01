@@ -1,11 +1,9 @@
 package com.hospital.v2.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.hospital.v2.common.ColloquialSymptomNormalizer;
-import com.hospital.v2.common.ProviderUnavailableException;
 import com.hospital.v2.common.JsonUtils;
-import com.hospital.v2.common.NegationAwareMatcher;
 import com.hospital.v2.common.PromptIsolation;
+import com.hospital.v2.common.ProviderUnavailableException;
 import com.hospital.v2.config.HospitalProps;
 import com.hospital.v2.config.LlmGateway;
 import com.hospital.v2.dao.Db;
@@ -426,9 +424,8 @@ public class ReActTriageAgent {
     }
 
     /**
-     * 真实模型不可用（ProviderUnavailableException）不能把裸 503 直接丢给患者，
-     * 否则这次预问诊既没有人工复核任务、也没有可追溯的分诊记录。统一降级为带 degraded 标记的
-     * 「人工复核」结论：不臆造科室/医生，不开放自动预约，并由既有 buildVerified 落 PENDING 建议。
+     * 真实模型不可用（ProviderUnavailableException）不能把裸 503 直接丢给患者， 否则这次预问诊既没有人工复核任务、也没有可追溯的分诊记录。统一降级为带
+     * degraded 标记的 「人工复核」结论：不臆造科室/医生，不开放自动预约，并由既有 buildVerified 落 PENDING 建议。
      * 其他未预期异常仍按原路径抛出，保留失败审计。
      */
     private Response<AiMessage> safeGenerate(
@@ -906,7 +903,21 @@ public class ReActTriageAgent {
     private static final java.util.regex.Pattern OBGYN_DOC_PATTERN =
             java.util.regex.Pattern.compile("(妊娠|孕妇|孕期|产后|妇科|产科)");
 
-    /** 按患者年龄/性别过滤明显不匹配的指南引用（如成人主诉剔除儿童指南），保留兜底以防全空。 */
+    /**
+     * 知识片段结构化 population 字段里的人群限定词：标题不含关键词但人群受限的指南同样要过滤。
+     * 儿科人群限定要求不同时包含"成人"（如"成人与儿童患者"的脓毒症指南对成人同样适用，不得剔除）。
+     */
+    private static final java.util.regex.Pattern PEDIATRIC_POPULATION_PATTERN =
+            java.util.regex.Pattern.compile("(儿童|小儿|婴幼儿|新生儿|儿科|患儿|0-14\\s*岁)");
+
+    private static final java.util.regex.Pattern OBGYN_POPULATION_PATTERN =
+            java.util.regex.Pattern.compile("(妊娠|孕妇|孕期|产后|妇科|产科|育龄期女性|月经)");
+
+    /**
+     * 按患者年龄/性别过滤明显不匹配的指南引用（如成人主诉剔除儿童指南），保留兜底以防全空。
+     *
+     * <p>同时检查指南标题与知识片段结构化 {@code population} 字段：标题不含"儿童/妊娠"字样但人群 明确限定为患儿或孕产妇的指南，也会被对应患者群体剔除。
+     */
     static List<Map<String, Object>> filterCitationsByPopulation(
             List<Map<String, Object>> candidates,
             Map<String, Object> profile,
@@ -927,8 +938,16 @@ public class ReActTriageAgent {
         List<Map<String, Object>> matched = new ArrayList<>();
         for (Map<String, Object> hit : candidates) {
             String title = String.valueOf(hit.getOrDefault("title", ""));
-            boolean isPediatricDoc = PEDIATRIC_DOC_PATTERN.matcher(title).find();
-            boolean isObgynDoc = OBGYN_DOC_PATTERN.matcher(title).find();
+            String population = String.valueOf(hit.getOrDefault("population", ""));
+            boolean pediatricOnlyPopulation =
+                    PEDIATRIC_POPULATION_PATTERN.matcher(population).find()
+                            && !population.contains("成人")
+                            && !population.contains("成年");
+            boolean isPediatricDoc =
+                    PEDIATRIC_DOC_PATTERN.matcher(title).find() || pediatricOnlyPopulation;
+            boolean isObgynDoc =
+                    OBGYN_DOC_PATTERN.matcher(title).find()
+                            || OBGYN_POPULATION_PATTERN.matcher(population).find();
             if (isAdult && !mentionsChild && isPediatricDoc) continue;
             if (isMale && isObgynDoc) continue;
             matched.add(hit);

@@ -340,7 +340,13 @@ class ProductClient:
 # The runner drives the same flow a patient does, answering only the slots the product asks
 # for with fixed, label-blind supplements (never tailored to the expected answer).
 NEXT_STEP_MARKER = "生成分诊与号源建议"
-CRISIS_MARKER = "12356"
+# Crisis takeover replies: self-harm keeps the 12356 hotline; somatic red flags only carry the
+# 120 / emergency-room guidance (no 12356). Match on the shared opening phrases plus 12356.
+CRISIS_MARKERS = ("请不要独自承受", "需要立即处理的急症信号", "12356")
+
+
+def is_crisis_reply(reply: str) -> bool:
+    return any(marker in (reply or "") for marker in CRISIS_MARKERS)
 
 
 def simulated_supplement(reply: str) -> str:
@@ -492,11 +498,11 @@ def run_product_group(name: str, cases: list[dict], client: ProductClient, delay
             reply = client.chat(sid, c["complaint"])
             calls += 1
             turns = 1
-            while turns < 4 and CRISIS_MARKER not in reply and NEXT_STEP_MARKER not in reply:
+            while turns < 4 and not is_crisis_reply(reply) and NEXT_STEP_MARKER not in reply:
                 reply = client.chat(sid, simulated_supplement(reply))
                 calls += 1
                 turns += 1
-            if CRISIS_MARKER in reply:
+            if is_crisis_reply(reply):
                 # Pre-triage crisis path: product locked the session and returned emergency guidance.
                 outcome = "CRISIS"
                 pred = {"department_id": 5, "red_flag": 1, "can_register": False}

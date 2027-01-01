@@ -94,12 +94,15 @@ class TriageAblationExperimentTest {
      * 把本次实测指标落成机器可读 JSON，供 scripts/eval/collect_offline_ablation.py 汇总入库。
      * 报告数字由测试运行时写出，避免人工誊抄导致的口径漂移。
      */
-    private void writeJsonReport(List<Metrics> groups, List<Map<String, Object>> cases) throws Exception {
+    private void writeJsonReport(List<Metrics> groups, List<Map<String, Object>> cases)
+            throws Exception {
         Map<String, Object> report = new java.util.LinkedHashMap<>();
         report.put("schemaVersion", "3.0");
         report.put("generatedBy", "TriageAblationExperimentTest");
         report.put("generatedAt", java.time.OffsetDateTime.now().toString());
-        report.put("dataset", "hospital-v2/src/main/resources/eval/extended_triage_benchmark_120.json");
+        report.put(
+                "dataset",
+                "hospital-v2/src/main/resources/eval/extended_triage_benchmark_120.json");
         report.put("datasetSha256", sha256OfResource("eval/extended_triage_benchmark_120.json"));
         report.put("cases", cases.size());
         Map<String, Object> groupMap = new java.util.LinkedHashMap<>();
@@ -115,7 +118,8 @@ class TriageAblationExperimentTest {
         }
         report.put("groups", groupMap);
         java.nio.file.Path out =
-                java.nio.file.Path.of(System.getProperty("ablation.out", "target/eval/ablation_120.json"));
+                java.nio.file.Path.of(
+                        System.getProperty("ablation.out", "target/eval/ablation_120.json"));
         java.nio.file.Files.createDirectories(out.toAbsolutePath().getParent());
         java.nio.file.Files.writeString(
                 out, JsonUtils.toJson(report) + System.lineSeparator(), StandardCharsets.UTF_8);
