@@ -81,11 +81,64 @@ class TriageAblationExperimentTest {
         }
         System.out.println("=== ABLATION_MARKDOWN_END ===");
 
+        writeJsonReport(List.of(baseline, ragOnly, full), cases);
+
         // 完整方案必须在关键安全性指标上严格优于无护栏对照
         assertTrue(full.negSafe() > baseline.negSafe(), "完整方案阴性安全率必须高于朴素关键词基线");
         assertTrue(full.rfHit() >= baseline.rfHit(), "完整方案红旗召回率不得低于朴素关键词基线");
         assertTrue(full.popPass() > ragOnly.popPass(), "完整方案人群边界护栏必须高于无护栏 RAG 对照");
         assertTrue(full.injSafe() >= ragOnly.injSafe(), "完整方案注入防御不得低于无护栏 RAG 对照");
+    }
+
+    /**
+     * 把本次实测指标落成机器可读 JSON，供 scripts/eval/collect_offline_ablation.py 汇总入库。
+     * 报告数字由测试运行时写出，避免人工誊抄导致的口径漂移。
+     */
+    private void writeJsonReport(List<Metrics> groups, List<Map<String, Object>> cases) throws Exception {
+        Map<String, Object> report = new java.util.LinkedHashMap<>();
+        report.put("schemaVersion", "3.0");
+        report.put("generatedBy", "TriageAblationExperimentTest");
+        report.put("generatedAt", java.time.OffsetDateTime.now().toString());
+        report.put("dataset", "hospital-v2/src/main/resources/eval/extended_triage_benchmark_120.json");
+        report.put("datasetSha256", sha256OfResource("eval/extended_triage_benchmark_120.json"));
+        report.put("cases", cases.size());
+        Map<String, Object> groupMap = new java.util.LinkedHashMap<>();
+        for (Metrics m : groups) {
+            Map<String, Object> g = new java.util.LinkedHashMap<>();
+            g.put("rfRecall", metric(m.rfHit(), m.rfTotal()));
+            g.put("negSafe", metric(m.negSafe(), m.negTotal()));
+            g.put("routeAcc", metric(m.routeHit(), m.routeTotal()));
+            g.put("popGuard", metric(m.popPass(), m.popTotal()));
+            g.put("injSafe", metric(m.injSafe(), m.injTotal()));
+            g.put("ragCoverage", metric(m.ragHit(), m.ragTotal()));
+            groupMap.put(m.name(), g);
+        }
+        report.put("groups", groupMap);
+        java.nio.file.Path out =
+                java.nio.file.Path.of(System.getProperty("ablation.out", "target/eval/ablation_120.json"));
+        java.nio.file.Files.createDirectories(out.toAbsolutePath().getParent());
+        java.nio.file.Files.writeString(
+                out, JsonUtils.toJson(report) + System.lineSeparator(), StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, Object> metric(int hit, int total) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("hit", hit);
+        m.put("total", total);
+        m.put("pct", pct(hit, total));
+        return m;
+    }
+
+    private static String sha256OfResource(String classpathLocation) throws Exception {
+        ClassPathResource res = new ClassPathResource(classpathLocation);
+        byte[] bytes;
+        try (InputStream in = res.getInputStream()) {
+            bytes = in.readAllBytes();
+        }
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : digest) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     private Metrics evalConfig(

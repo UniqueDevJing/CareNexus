@@ -143,7 +143,7 @@ public class PreTriageService {
                                java.util.function.Consumer<String> onComplete,
                                java.util.function.Consumer<Throwable> onError) {
         if (isLocked(sessionId)) return false;
-        if (hasPrioritySafetySignal(userText)) {
+        if (hasPrioritySafetySignal(sessionId, userText)) {
             handleCrisisSignal(sessionId, userText);
             onToken.accept(CRISIS_REPLY);
             onComplete.accept(CRISIS_REPLY);
@@ -204,7 +204,7 @@ public class PreTriageService {
 
     public String generateReply(long sessionId, String userText) {
         if (isLocked(sessionId)) return "本次预问诊已结束并生成分诊建议，如需继续请咨询医生。";
-        if (hasPrioritySafetySignal(userText)) {
+        if (hasPrioritySafetySignal(sessionId, userText)) {
             handleCrisisSignal(sessionId, userText);
             return CRISIS_REPLY;
         }
@@ -314,8 +314,47 @@ public class PreTriageService {
         return messages;
     }
 
+    /**
+     * 预问诊安全门禁：除了硬编码的危机词表，还要与后台可维护的红旗规则表对齐。
+     *
+     * <p>只认 {@link #PRIORITY_SAFETY} 时，规则表里已收录的"一边脸歪 / 口角歪斜 / 抽搐 / 呕血"
+     * 等危急主诉在预问诊阶段不命中安全信号，会被完备性门禁当成"信息尚不完整"挡回，患者拿不到
+     * 急诊指引，会话也不会进入危机接管。规则匹配与分诊引擎共用 {@link RedFlagRuleMatcher}，
+     * 否定与口语同义词语义完全一致。
+     */
     public boolean hasPrioritySafetySignal(String text) {
-        return NegationAwareMatcher.firstPositive(text, PRIORITY_SAFETY) != null;
+        return firstCrisisSignal(text, false) != null;
+    }
+
+    /**
+     * 会话感知的安全门禁：除文本本身外，还结合就诊人档案的妊娠状态。
+     *
+     * <p>文本只说"出血"、档案里 is_pregnant=1 的孕妇同样属于产科急症；只按文本判断会漏掉
+     * "产后第三天阴道突然大量出血"这类不含"孕"字的主诉（档案标记妊娠、文本说产后）。
+     */
+    public boolean hasPrioritySafetySignal(long sessionId, String text) {
+        return firstCrisisSignal(text, sessionPregnant(sessionId)) != null;
+    }
+
+    /** 返回命中的危机/红旗信号词（用于任务详情，不带患者原文全文）；未命中返回 null。 */
+    private String firstCrisisSignal(String text, boolean pregnantInProfile) {
+        String signal = NegationAwareMatcher.firstPositive(text, PRIORITY_SAFETY);
+        if (signal != null) return signal;
+        RedFlagRuleMatcher.Match rule = RedFlagRuleMatcher.firstMatch(db, text, pregnantInProfile);
+        return rule == null ? null : rule.keyword();
+    }
+
+    private boolean sessionPregnant(long sessionId) {
+        Map<String, Object> row =
+                db.queryOne(
+                        "SELECT p.is_pregnant FROM pre_triage_session s "
+                                + "JOIN patient_profile p ON p.id=s.patient_id WHERE s.id=:id",
+                        Map.of("id", sessionId));
+        if (row == null || row.get("is_pregnant") == null) return false;
+        Object value = row.get("is_pregnant");
+        return Boolean.TRUE.equals(value)
+                || "1".equals(String.valueOf(value))
+                || "true".equalsIgnoreCase(String.valueOf(value));
     }
 
     /**
@@ -325,7 +364,7 @@ public class PreTriageService {
      */
     private void handleCrisisSignal(long sessionId, String userText) {
         appendAssistant(sessionId, CRISIS_REPLY);
-        String signal = NegationAwareMatcher.firstPositive(userText, PRIORITY_SAFETY);
+        String signal = firstCrisisSignal(userText, sessionPregnant(sessionId));
         try {
             if (episodes != null) episodes.onCrisisSignal(sessionId, signal == null ? "危机信号" : signal);
         } finally {

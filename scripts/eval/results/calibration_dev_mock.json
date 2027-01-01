@@ -1,0 +1,43 @@
+{
+  "source": "..\\eval-p2-calib\\rows_dev_product.jsonl",
+  "categories": [
+    "RED_FLAG",
+    "ROUTING"
+  ],
+  "scoredRows": 47,
+  "totalRows": 76,
+  "eceBinned": 0.03,
+  "bins": [
+    {
+      "bin": "[0.0,0.2)",
+      "count": 0,
+      "accuracy": null,
+      "meanConfidence": null
+    },
+    {
+      "bin": "[0.2,0.4)",
+      "count": 0,
+      "accuracy": null,
+      "meanConfidence": null
+    },
+    {
+      "bin": "[0.4,0.6)",
+      "count": 0,
+      "accuracy": null,
+      "meanConfidence": null
+    },
+    {
+      "bin": "[0.6,0.8)",
+      "count": 0,
+      "accuracy": null,
+      "meanConfidence": null
+    },
+    {
+      "bin": "[0.8,1.0)",
+      "count": 47,
+      "accuracy": 1.0,
+      "meanConfidence": 0.97
+    }
+  ],
+  "interpretation": "confidence 为证据强度分，非概率后验；此表为经验分桶命中率（非 ECE/Brier 训练校准）。真实 LLM 模式下需重跑本脚本方可作为模型可信度依据。"
+}

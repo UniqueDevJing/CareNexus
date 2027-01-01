@@ -1,6 +1,6 @@
 # CareNexus 测试用例与质量报告（基线归档）
 
-> 注：本报告最初形成于四端基线验证阶段；当前主干为 **Java 21 + Spring Boot 3.5 + LangChain4j 1.15** 与 **React 19 + Vite 6** 六角色闭环；最新用例数见 [README.md](README.md)「工程与运行数据」（`main@10a2240`：后端 155 条、Playwright 清单 26 条）。本报告正文的 30+4 等数字为当时基线快照。
+> 注：本报告最初形成于四端基线验证阶段；当前主干为 **Java 21 + Spring Boot 4 + LangChain4j** 与 **React 19 + Vite 6** 六角色闭环；最新用例数见 [README.md](README.md)「工程与运行数据」（上游 `main@8ed7ca9` 后端 251 条、Playwright 清单 46 条；本地优化工作区后端 276 条）。本报告正文的 30+4 等数字为当时基线快照。
 
 ## 1. 测试边界
 

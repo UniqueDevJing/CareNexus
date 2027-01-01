@@ -81,6 +81,18 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
             statement.executeUpdate(
                     "UPDATE red_flag_rule SET keywords='剧烈腹痛,板状腹' "
                             + "WHERE id=5 AND keywords IN ('剧烈腹痛,板状腹,持续加重','剧烈腹痛,板状腹')");
+            // 非特异词误当硬急诊规则：裸词「安眠药」「视物模糊」会把"按医嘱服安眠药""视物模糊两天"
+            // 这类普通主诉直接判成急诊/危机接管。预问诊安全门禁改为对齐规则表后，这两条会放大成
+            // 误锁会话，所以与上面「持续加重/大汗」同一原则收紧为带过量/急症语境的词组。
+            statement.executeUpdate(
+                    "UPDATE red_flag_rule SET keywords='血压骤升,视物模糊伴剧烈头痛,剧烈头痛伴呕吐' "
+                            + "WHERE id=9 AND keywords='血压骤升,视物模糊,剧烈头痛伴呕吐'");
+            statement.executeUpdate(
+                    "UPDATE red_flag_rule SET keywords='误服农药,误喝农药,喝了农药,农药,药物过量,一氧化碳中毒,中毒昏迷,"
+                            + "误服大量,误服了大量,误服了一大把,误服安眠药,安眠药过量,安眠药吃多了,安眠药吃了一把,"
+                            + "过量服用安眠药,吞服大量安眠药,吞了大量安眠药' "
+                            + "WHERE id=14 AND keywords='误服农药,误喝农药,喝了农药,农药,药物过量,一氧化碳中毒,"
+                            + "中毒昏迷,误服大量,安眠药'");
             // 规则 6 的关键词含「意识模糊」，成人同样会命中，但旧文案写死了「儿科急诊」，
             // 四十岁患者会收到去儿科的建议。改成不限定年龄的通用急诊指引。
             statement.executeUpdate(

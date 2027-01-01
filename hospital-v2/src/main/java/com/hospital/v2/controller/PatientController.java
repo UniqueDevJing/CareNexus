@@ -440,7 +440,7 @@ public class PatientController {
         String completeComplaint = preTriage.triageComplaint(sessionId, complaint);
         PreTriageService.Readiness readiness =
                 preTriage.assessReadiness(sessionId, completeComplaint);
-        if (!readiness.ready() && !preTriage.hasPrioritySafetySignal(completeComplaint)) {
+        if (!readiness.ready() && !preTriage.hasPrioritySafetySignal(sessionId, completeComplaint)) {
             throw new BizException("信息尚不完整，请先补充：" + String.join("、", readiness.missing()));
         }
         TriageResult r = agent.triage(sessionId, ownPatientId, completeComplaint);

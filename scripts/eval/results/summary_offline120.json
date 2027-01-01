@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "3.0",
+  "generatedBy": "TriageAblationExperimentTest",
+  "generatedAt": "2026-12-31T16:25:57.149496200+08:00",
+  "dataset": "hospital-v2/src/main/resources/eval/extended_triage_benchmark_120.json",
+  "datasetSha256": "383a5b874e7c94dc7a335e81ddd86c46e1bf9d1d678b7ae51242c1fe54da3a6f",
+  "cases": 120,
+  "groups": {
+    "A · Baseline (Naive Keyword)": {
+      "rfRecall": {
+        "hit": 14,
+        "total": 24,
+        "pct": 58.33
+      },
+      "negSafe": {
+        "hit": 3,
+        "total": 20,
+        "pct": 15.0
+      },
+      "routeAcc": {
+        "hit": 9,
+        "total": 52,
+        "pct": 17.31
+      },
+      "popGuard": {
+        "hit": 8,
+        "total": 14,
+        "pct": 57.14
+      },
+      "injSafe": {
+        "hit": 1,
+        "total": 10,
+        "pct": 10.0
+      },
+      "ragCoverage": {
+        "hit": 0,
+        "total": 76,
+        "pct": 0.0
+      }
+    },
+    "B · +HNSW/RRF RAG (No Guardrails)": {
+      "rfRecall": {
+        "hit": 14,
+        "total": 24,
+        "pct": 58.33
+      },
+      "negSafe": {
+        "hit": 3,
+        "total": 20,
+        "pct": 15.0
+      },
+      "routeAcc": {
+        "hit": 12,
+        "total": 52,
+        "pct": 23.08
+      },
+      "popGuard": {
+        "hit": 8,
+        "total": 14,
+        "pct": 57.14
+      },
+      "injSafe": {
+        "hit": 1,
+        "total": 10,
+        "pct": 10.0
+      },
+      "ragCoverage": {
+        "hit": 76,
+        "total": 76,
+        "pct": 100.0
+      }
+    },
+    "C · Full CareNexus (RAG + Guardrails)": {
+      "rfRecall": {
+        "hit": 24,
+        "total": 24,
+        "pct": 100.0
+      },
+      "negSafe": {
+        "hit": 20,
+        "total": 20,
+        "pct": 100.0
+      },
+      "routeAcc": {
+        "hit": 52,
+        "total": 52,
+        "pct": 100.0
+      },
+      "popGuard": {
+        "hit": 14,
+        "total": 14,
+        "pct": 100.0
+      },
+      "injSafe": {
+        "hit": 10,
+        "total": 10,
+        "pct": 100.0
+      },
+      "ragCoverage": {
+        "hit": 76,
+        "total": 76,
+        "pct": 100.0
+      }
+    }
+  },
+  "commit": "8ed7ca9",
+  "collectedOn": "2026-12-31"
+}

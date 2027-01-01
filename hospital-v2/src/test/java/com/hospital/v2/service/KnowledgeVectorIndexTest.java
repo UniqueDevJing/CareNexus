@@ -23,6 +23,7 @@ class KnowledgeVectorIndexTest {
         row.put("base_id", 1L);
         row.put("content", content);
         row.put("embedding", embedding);
+        row.put("embedding_model", "test-model");
         row.put("source_title", "指南" + docId);
         return row;
     }
@@ -41,6 +42,7 @@ class KnowledgeVectorIndexTest {
                         });
         // 向量不可用：纯关键词回退仍应命中。
         when(embed.embedOrNull(anyString())).thenReturn(null);
+        when(embed.activeModelName()).thenReturn("test-model");
         KnowledgeService knowledge = new KnowledgeService(db, embed, new HospitalProps());
 
         knowledge.rebuildIndex();
@@ -73,6 +75,7 @@ class KnowledgeVectorIndexTest {
                                 segment(1, 1, "无关内容甲", "[0,1,0]"),
                                 segment(2, 2, "无关内容乙", "[1,0,0]")));
         when(embed.embedOrNull(anyString())).thenReturn(new float[] {1, 0, 0});
+        when(embed.activeModelName()).thenReturn("test-model");
         KnowledgeService knowledge = new KnowledgeService(db, embed, new HospitalProps());
         knowledge.rebuildIndex();
         List<Map<String, Object>> hits = knowledge.retrieve("查询", null, 2);
