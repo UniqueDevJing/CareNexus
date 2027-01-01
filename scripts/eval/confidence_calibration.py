@@ -8,7 +8,7 @@ so the claim "calibrated confidence" is backed by measured numbers rather than
 a label alone.
 
 Usage:
-    python scripts/eval/confidence_calibration.py ../eval-p1-final/rows_dev_product.jsonl \
+    python scripts/eval/confidence_calibration.py hospital-v2/target/eval-out/rows_dev_product.jsonl \
         --out scripts/eval/results/calibration_dev_mock.json
 """
 from __future__ import annotations
@@ -17,19 +17,31 @@ import argparse
 import json
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 BINS = [(0.0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.0)]
+
+
+def confine_to_repo(raw: Path, label: str) -> Path:
+    """Resolve a CLI-supplied path and confine it to the repository checkout (path traversal guard)."""
+    root = REPO_ROOT.resolve()
+    resolved = raw.expanduser().resolve()
+    if not resolved.is_relative_to(root):
+        raise SystemExit(f"REFUSED: {label} must stay inside {root}: {resolved}")
+    return resolved
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("rows", type=Path, help="rows_<split>_<model|product>.jsonl")
-    ap.add_argument("--out", type=Path, default=None, help="write JSON report here")
+    ap.add_argument("rows", type=Path, help="rows_<split>_<model|product>.jsonl (inside the repo)")
+    ap.add_argument("--out", type=Path, default=None, help="write JSON report here (inside the repo)")
     ap.add_argument("--cats", default="ROUTING,RED_FLAG",
                     help="categories where `passed` measures route/emergency correctness")
     args = ap.parse_args()
 
+    rows_path = confine_to_repo(args.rows, "rows")
+    out_path = confine_to_repo(args.out, "--out") if args.out else None
     cats = {c.strip() for c in args.cats.split(",") if c.strip()}
-    rows = [json.loads(line) for line in args.rows.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [json.loads(line) for line in rows_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     rows = [r for r in rows if r.get("cat") in cats]
     bins = {f"[{a:.1f},{b:.1f})": {"n": 0, "correct": 0, "conf_sum": 0.0} for a, b in BINS}
     scored = 0
@@ -68,7 +80,7 @@ def main() -> int:
     ) if scored else None
 
     report = {
-        "source": str(args.rows),
+        "source": rows_path.relative_to(REPO_ROOT.resolve()).as_posix(),
         "categories": sorted(cats),
         "scoredRows": scored,
         "totalRows": len(rows),
@@ -79,16 +91,16 @@ def main() -> int:
             "真实 LLM 模式下需重跑本脚本方可作为模型可信度依据。"
         ),
     }
-    if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if out_path:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"scored={scored}/{len(rows)}  ECE-style gap={report['eceBinned']}")
     print("| confidence bin | n | accuracy | mean confidence |")
     print("| --- | --- | --- | --- |")
     for b in curve:
         print(f"| {b['bin']} | {b['count']} | {b['accuracy']} | {b['meanConfidence']} |")
-    if args.out:
-        print(f"wrote {args.out}")
+    if out_path:
+        print(f"wrote {out_path}")
     return 0
 
 

@@ -1,5 +1,5 @@
 {
-  "source": "..\\eval-p2-calib\\rows_dev_product.jsonl",
+  "source": "hospital-v2/target/eval-out/rows_dev_product.jsonl",
   "categories": [
     "RED_FLAG",
     "ROUTING"

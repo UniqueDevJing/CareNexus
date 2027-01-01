@@ -58,8 +58,21 @@ SPLIT_FILES = {
     "test": EVAL_DIR / "extended_triage_benchmark_240_test.json",
 }
 
-DEPT_NAME_TO_ID = {
-    "呼吸内科": 1, "呼吸": 1,
+def confine_to_repo(raw: str, label: str) -> Path:
+    """Resolve a CLI-supplied path and confine it to the repository checkout.
+
+    CLI arguments are untrusted input: refusing anything outside REPO_ROOT prevents a typo or a
+    malicious argument from reading/writing arbitrary files (path traversal). Outputs default to
+    scripts/eval/results; pass --out-dir with a path inside the repo (e.g. hospital-v2/target/eval-out).
+    """
+    root = REPO_ROOT.resolve()
+    resolved = Path(raw).expanduser().resolve()
+    if not resolved.is_relative_to(root):
+        raise SystemExit(f"REFUSED: {label} must stay inside {root}: {resolved}")
+    return resolved
+
+
+DEPT_NAME_TO_ID = {    "呼吸内科": 1, "呼吸": 1,
     "心血管内科": 2, "心血管": 2, "心内科": 2, "心内": 2,
     "消化内科": 3, "消化": 3,
     "神经内科": 4, "神经": 4,
@@ -641,7 +654,7 @@ def main() -> int:
         )
         return 2
 
-    out_dir = Path(args.out_dir)
+    out_dir = confine_to_repo(args.out_dir, "--out-dir")
     out_dir.mkdir(parents=True, exist_ok=True)
     test_stamp = out_dir / "test_split_run.lock"
     if args.split == "test":

@@ -137,6 +137,10 @@ python scripts/eval/confidence_calibration.py <rows_*.jsonl> \
     --out scripts/eval/results/calibration_dev_mock.json
 ```
 
+> 路径约束：`run_real_llm_ablation.py --out-dir` 与 `confidence_calibration.py` 的 `rows` / `--out`
+> 均经 `resolve()` 后限制在仓库目录内（默认 `scripts/eval/results/`，也可用 `hospital-v2/target/eval-out`），
+> 传入仓库外路径会直接 `REFUSED`（防止 CLI 参数路径穿越）。
+
 默认只对 `ROUTING,RED_FLAG` 计算（其余类别中"未选科室"也可能算安全通过，不能当作正确率标签）。
 当前的 dev Mock 联调样本 47 个可评分点全部落在 `[0.8,1.0)` 桶（均值 0.97、命中率 100%，
 ECE 式差距 0.03），**单桶结果不构成校准证据**，真实 LLM 下必须重跑。
