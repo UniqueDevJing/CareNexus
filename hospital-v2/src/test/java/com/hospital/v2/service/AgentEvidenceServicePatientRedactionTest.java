@@ -44,7 +44,7 @@ class AgentEvidenceServicePatientRedactionTest {
     private static List<Map<String, Object>> stepRows() {
         String rawRagOutput =
                 "[{\"title\":\"消化性溃疡诊疗指南\",\"content\":\"胃溃疡伴Hp阳性患者建议消化内科评估，排查肿瘤风险\","
-                        + "\"source_organization\":\"示例医院\",\"section_ref\":\"3.2\",\"score\":0.91,\"rrfScore\":0.032787,\"vecSim\":0.91,\"kwScore\":1.5}]";
+                        + "\"source_organization\":\"示例医院\",\"section_ref\":\"哮喘诊断\",\"score\":0.91,\"rrfScore\":0.032787,\"vecSim\":0.91,\"kwScore\":1.5}]";
         return List.of(
                 Map.of(
                         "id",
@@ -122,6 +122,8 @@ class AgentEvidenceServicePatientRedactionTest {
         assertTrue(String.valueOf(full.get("nextAction")).contains("溃疡"));
         // 临床/运维视角保留 #89 的 RRF 混合检索分数，便于追溯
         List<Map<String, Object>> fullCits = (List<Map<String, Object>>) full.get("citations");
+        assertEquals("示例医院", fullCits.get(0).get("organization"));
+        assertEquals("哮喘诊断", fullCits.get(0).get("sectionRef"));
         assertEquals(0.032787, fullCits.get(0).get("rrfScore"));
         assertEquals(0.91, fullCits.get(0).get("vecSim"));
         assertEquals(1.5, fullCits.get(0).get("kwScore"));
@@ -141,13 +143,13 @@ class AgentEvidenceServicePatientRedactionTest {
         assertFalse(action.contains("溃疡"));
         assertFalse(action.contains("炎症"));
 
-        // 依据来源仍可核验，但不下发指南标题与正文摘录
+        // 依据来源仍可核验，但标题、段落标签、机构名与正文摘录全部由服务端合成或不下发
         List<Map<String, Object>> cits = (List<Map<String, Object>>) patient.get("citations");
         assertEquals(1, cits.size());
         assertEquals("院内循证知识库", cits.get(0).get("title"));
-        assertEquals("示例医院", cits.get(0).get("organization"));
-        assertEquals("3.2", cits.get(0).get("sectionRef"));
+        assertEquals("循证依据 1", cits.get(0).get("sectionRef"));
         assertEquals(0.91, cits.get(0).get("score"));
+        assertFalse(cits.get(0).containsKey("organization"), "机构名也可能含疾病词，患者视角不下发");
         assertFalse(cits.get(0).containsKey("excerpt"), "患者视角不得下发指南原文摘录");
         assertFalse(cits.get(0).containsKey("content"));
         assertFalse(cits.get(0).containsKey("rrfScore"), "患者视角只保留可解释的最小字段集");

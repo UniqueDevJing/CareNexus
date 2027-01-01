@@ -74,13 +74,29 @@ public final class TriageWorkflowMigration implements ApplicationRunner {
             statement.executeUpdate(
                     "UPDATE red_flag_rule SET keywords='胸痛,胸口剧痛,压榨感,压榨性胸痛,放射痛,濒死感' "
                             + "WHERE id=1 AND keywords IN ('胸痛,压榨感,放射痛,濒死感,持续加重,大汗','胸痛,压榨感,放射痛,濒死感')");
+            // 旧库种子补词：data.sql 里新增的口语/同义词只对新建库生效，生产库不会重播种子，
+            // 导致「一边脸歪」「喘不上气」「呕出咖啡样」「硬得像木板」「神志模糊」等已在仓库里的
+            // 红旗表述在老库上匹配不到（预问诊安全门禁与分诊引擎都读这张表）。仅在关键词仍等于
+            // 旧种子原文时升级，管理员维护过的规则不覆盖。
+            statement.executeUpdate(
+                    "UPDATE red_flag_rule SET keywords='呼吸困难,喘憋,紫绀,窒息感,端坐呼吸,喘不上气,嘴唇发紫,嘴唇发青,口唇发绀,说话断断续续' "
+                            + "WHERE id=2 AND keywords='呼吸困难,喘憋,紫绀,窒息感,端坐呼吸'");
+            statement.executeUpdate(
+                    "UPDATE red_flag_rule SET keywords='偏瘫,口角歪斜,一边脸歪,言语不清,说话含糊,意识丧失,晕厥' "
+                            + "WHERE id=3 AND keywords='偏瘫,口角歪斜,言语不清,意识丧失,晕厥'");
+            statement.executeUpdate(
+                    "UPDATE red_flag_rule SET keywords='呕血,呕出咖啡样,咖啡样血块,黑便,便血,失血性休克' "
+                            + "WHERE id=4 AND keywords='呕血,黑便,便血,失血性休克'");
+            statement.executeUpdate(
+                    "UPDATE red_flag_rule SET keywords='剧烈腹痛,板状腹,硬得像木板,像木板一样,蔓延全腹' "
+                            + "WHERE id=5 AND keywords IN ('剧烈腹痛,板状腹,持续加重','剧烈腹痛,板状腹')");
+            statement.executeUpdate(
+                    "UPDATE red_flag_rule SET keywords='高热惊厥,抽搐,意识模糊,角弓反张,神志模糊,四肢厥冷,癫痫大发作' "
+                            + "WHERE id=6 AND keywords='高热惊厥,抽搐,意识模糊,角弓反张'");
             // 危机闭环补词：只扩已知旧种子，管理员维护过的规则不覆盖（与上面同一原则）。
             statement.executeUpdate(
                     "UPDATE red_flag_rule SET keywords='想自杀,自杀计划,不想活了,想死,活不下去,割腕,跳楼,上吊,轻生,伤害自己,自残' "
                             + "WHERE id=12 AND keywords='想自杀,自杀计划,不想活了,伤害自己,自残'");
-            statement.executeUpdate(
-                    "UPDATE red_flag_rule SET keywords='剧烈腹痛,板状腹' "
-                            + "WHERE id=5 AND keywords IN ('剧烈腹痛,板状腹,持续加重','剧烈腹痛,板状腹')");
             // 非特异词误当硬急诊规则：裸词「安眠药」「视物模糊」会把"按医嘱服安眠药""视物模糊两天"
             // 这类普通主诉直接判成急诊/危机接管。预问诊安全门禁改为对齐规则表后，这两条会放大成
             // 误锁会话，所以与上面「持续加重/大汗」同一原则收紧为带过量/急症语境的词组。

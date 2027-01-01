@@ -20,6 +20,7 @@ public class AgentEvidenceService {
     private static final String PATIENT_CARE_ACTION_TEMPLATE = "建议前往「%s」门诊就诊；请按预约时段到院，具体诊疗以医生面诊为准。";
     private static final String PATIENT_FALLBACK_ACTION = "暂未匹配到明确科室，建议到门诊服务台由工作人员协助分诊。";
     private static final String PATIENT_CITATION_TITLE = "院内循证知识库";
+    private static final String PATIENT_CITATION_SECTION_PREFIX = "循证依据 ";
 
     private final Db db;
 
@@ -80,13 +81,15 @@ public class AgentEvidenceService {
         Object rawCitations = full.get("citations");
         if (rawCitations instanceof List<?> citList) {
             List<Map<String, Object>> safeCits = new ArrayList<>();
+            int index = 0;
             for (Object item : citList) {
                 if (!(item instanceof Map<?, ?> c)) continue;
+                index++;
                 Map<String, Object> sc = new LinkedHashMap<>();
-                // 患者端只保留"依据来源可核验"这一层，不下发指南标题与正文摘录
+                // 患者端只保留"依据来源可核验"这一层：标题与段落标签均由服务端合成。
+                // 指南标题、机构名、原文 sectionRef（如"哮喘诊断"）与正文摘录都可能带疾病名，一律不透传。
                 sc.put("title", PATIENT_CITATION_TITLE);
-                if (c.get("organization") instanceof String org) sc.put("organization", org);
-                if (c.get("sectionRef") instanceof String sec) sc.put("sectionRef", sec);
+                sc.put("sectionRef", PATIENT_CITATION_SECTION_PREFIX + index);
                 if (c.get("score") != null) sc.put("score", c.get("score"));
                 safeCits.add(sc);
             }
