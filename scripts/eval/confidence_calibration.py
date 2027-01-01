@@ -56,8 +56,10 @@ def main() -> int:
         if not (0.0 <= c <= 1.0):
             continue
         scored += 1
-        for a, b in BINS:
-            if a <= c < b or (b == 1.0 and c == 1.0):
+        last = len(BINS) - 1
+        for idx, (a, b) in enumerate(BINS):
+            # 上界 1.0 闭区间用 idx 判断，避免浮点相等比较（c 已限制在 [0,1] 内）
+            if a <= c < b or (idx == last and c >= b):
                 key = f"[{a:.1f},{b:.1f})"
                 bins[key]["n"] += 1
                 bins[key]["correct"] += 1 if r.get("passed") else 0
